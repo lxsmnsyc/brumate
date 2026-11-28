@@ -8,7 +8,7 @@ Parts with `as` and their default element:
 - `a`: `Link` (a `span` without `href`).
 - `label`: `Label`. `span`: `Text`, `FieldError`, `SelectionIndicator`, `VisuallyHidden`. `kbd`: `Keyboard`. `header`: `Header`. `h3`: `Heading` (`h1` to `h6` by `level`). `h2`: `CalendarHeading`. `hr`: `Separator` (a `div` when vertical).
 - `section`: `Dialog`.
-- `div`: `Group`, `Transition`, `Toolbar`, `ToggleButtonGroup`, `Disclosure`, `DisclosureGroup`, `DisclosurePanel`, `RadioGroup`, `CheckboxGroup`, `Meter`, `ProgressBar`, `Toast`, `ToastRegion`, `Popover`, `Tooltip`, the fields (`TextField`, `SearchField`, `NumberField`, `DateField`, `TimeField`, `ColorField`, `Select`, `ComboBox`, `DateRangePicker`) and the collections (`ListBox`, `ListBoxItem`, `Menu`, `MenuItem`, `GridList`, `GridListItem`, `Tree`, `TreeItem`, `Tabs`, `TabList`, `Tab`, `TabPanel`, `TagGroup`, `TagList`, `Tag`).
+- `div`: `Alert`, `ColorScheme`, `PopoverGroup`, `Group`, `Transition`, `Toolbar`, `ToggleButtonGroup`, `Disclosure`, `DisclosureGroup`, `DisclosurePanel`, `RadioGroup`, `CheckboxGroup`, `Meter`, `ProgressBar`, `Toast`, `ToastRegion`, `Popover`, `Tooltip`, the fields (`TextField`, `SearchField`, `NumberField`, `DateField`, `TimeField`, `ColorField`, `Select`, `ComboBox`, `DateRangePicker`) and the collections (`ListBox`, `ListBoxItem`, `Menu`, `MenuItem`, `GridList`, `GridListItem`, `Tree`, `TreeItem`, `Tabs`, `TabList`, `Tab`, `TabPanel`, `TagGroup`, `TagList`, `Tag`).
 
 A part that has no `as` renders what its meaning needs, such as the native input of a `Checkbox`, a `Radio` or a `Switch`, and `Input`, `Table`, `Slider` and `Modal`.
 
@@ -84,8 +84,9 @@ A part that has no `as` renders what its meaning needs, such as the native input
 Use it with `<Toolbar as=Card aria-label="Tools">`, importing `Card` from its `.brm` file and passing the component itself, not a string.
 
 - A part passes its attributes to the component as props: the component spreads them.
-- Gaps: the live attributes of a part (`aria-selected`, `aria-pressed`, `data-selected`) do not update on a component target, and a `#template` that names the component only in `as=` can miss its import in the browser. Prefer an element name when the part has state that changes.
-- Type a signal that is bound to a component's `ref` as `$signal<any>()` if the checker rejects `$signal<HTMLElement>()`.
+- The live attributes of a part (`aria-selected`, `aria-pressed`, `data-selected`) reach the component as new props, so the component must spread them onto its root.
+- A `#template` may name the component only in `as=`: the page imports it in the browser too.
+- Gap: a `ToastRegion` with a component in `as` keeps a toast on screen after it leaves. Give a `ToastRegion` an element name.
 
 ## Props types
 

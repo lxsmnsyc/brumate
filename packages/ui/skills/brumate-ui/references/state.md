@@ -43,7 +43,7 @@ With `$bind(signal, request)`, the part calls your request with the next value. 
 - The part shows what you keep. A request that does not write leaves the old value on screen, in the inputs and in the `data-*` attributes.
 - The request runs at once, in the event. A request that accepts later reports through the signal, not through the handler.
 - A request that rounds gets the part showing the rounded value.
-- `TextField` and `SearchField` are the exception. After a refused edit the typed text stays in the input until a reset, and the Escape key of a `SearchField` does not clear it. The signal keeps the old text.
+- A request that decides later, such as an async check, leaves the typed text in a `TextField` or `SearchField` until it settles. The input shows the kept text again only if the request refused.
 
 ## Change handlers
 
@@ -58,8 +58,8 @@ With `$bind(signal, request)`, the part calls your request with the next value. 
 
 A `reset` of a form gives every form field the value that it started with, as a write: with `$bind(signal, request)`, your request can refuse it.
 
-- Form fields that reset: `TextField`, `SearchField`, `NumberField`, `TokenField`, `Checkbox`, `Switch`, `CheckboxGroup`, `RadioGroup`, `Select`, `ComboBox`, `Slider`, the color fields and sliders, `DateField`, `TimeField` and `DateRangePicker`.
-- `ToggleButton`, `Calendar`, `ListBox`, `Tabs`, `TagGroup` and the other parts that a form sends nothing of do not reset. Set their signal yourself.
+- Form fields that reset: `TextField`, `SearchField`, `NumberField`, `TokenField`, `Checkbox`, `Switch`, `CheckboxGroup`, `RadioGroup`, `Select`, `ComboBox`, `Slider`, `ColorField`, `ColorSlider`, `ColorArea`, `ColorWheel`, `DateField`, `TimeField` and `DateRangePicker`.
+- `ToggleButton`, `ToggleButtonGroup`, `Calendar`, `RangeCalendar`, `Autocomplete`, `ListBox`, `Tabs`, `TagGroup` and the other parts that a form sends nothing of do not reset. Set their signal yourself.
 - The start value is the one the part had when it rendered.
 
 ## The server render
@@ -79,6 +79,7 @@ On the server nothing writes, so every shape renders the value it starts with. T
 | `Select`                                                                                      | `selectedKey`, `isOpen`               |
 | `ComboBox`                                                                                    | `inputValue`, `selectedKey`, `isOpen` |
 | `Autocomplete`                                                                                | `inputValue`                          |
+| `ColorScheme`                                                                                 | `value`                               |
 | `Tabs`                                                                                        | `selectedKey`                         |
 | `ListBox`, `GridList`, `Menu`, `TagGroup`, `ToggleButtonGroup`                                | `selectedKeys`                        |
 | `Table`                                                                                       | `selectedKeys`, `sortDescriptor`      |
