@@ -12,6 +12,7 @@ import type {
   Site,
 } from './model.ts';
 
+/** @internal */
 export type GraphNode =
   | { kind: 'source'; declaration: Declaration }
   | { kind: 'memo'; declaration: Declaration; site: Site }
@@ -19,6 +20,7 @@ export type GraphNode =
   | { kind: 'block'; site: Site; block: Block }
   | { kind: 'effect'; site: Site };
 
+/** @internal */
 export interface Edge {
   from: GraphNode;
   to: GraphNode;
@@ -110,6 +112,7 @@ function findUnread(model: SemanticModel): Set<Declaration> {
   return unread;
 }
 
+/** @internal */
 export interface GraphOptions {
   /**
    * The props that a parent can change on the client. `*` means every prop.
@@ -626,6 +629,7 @@ export function isFunctionValue(site: Site): boolean {
   return false;
 }
 
+/** @internal */
 export function buildGraph(model: SemanticModel, options: GraphOptions = {}): Graph {
   const nodes: GraphNode[] = [];
   const edges: Edge[] = [];

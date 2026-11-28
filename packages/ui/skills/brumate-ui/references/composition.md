@@ -29,7 +29,7 @@ A field is a group of parts. The outer part holds the state and gives the inner 
 - The `Label` names the input, the `Text` describes it, and the `FieldError` shows only while the field is invalid.
 - `name`, `type`, `isRequired`, `minLength`, `maxLength`, `pattern`, `autoComplete`, `inputMode` and `placeholder` go to the input. `isDisabled`, `isReadOnly` and `isInvalid` set the state of the field and its input.
 - With the default `validationBehavior="native"`, the browser checks the field when its form is sent, and the `FieldError` shows the message of the browser. `validate` sets a message of your own. `validationBehavior="aria"` shows the errors of `validate` at once and never blocks the form.
-- The same shape holds for `SearchField`, `NumberField`, `DateField`, `TimeField`, `ColorField`, `TokenField`, `CheckboxGroup`, `RadioGroup`, `Slider`, `Select`, `ComboBox` and `DatePicker`: a `Label`, the part's own control, a `Text` and a `FieldError`.
+- The same shape holds for `SearchField`, `NumberField`, `DateField`, `TimeField`, `ColorField`, `CheckboxGroup`, `RadioGroup`, `Select`, `ComboBox`, `DatePicker` and `DateRangePicker`: a `Label`, the part's own control, a `Text` and a `FieldError`. A `TokenField` takes no `FieldError`. A `Slider` holds a `Label`, a `SliderOutput` and a `SliderTrack`, with no `Text` or `FieldError`.
 
 ## A form
 

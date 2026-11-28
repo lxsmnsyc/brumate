@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { inspect } from 'node:util';
 import { toJSON } from 'seroval';
-import { build, createServer } from 'vite';
+import { build, createBuilder, createServer } from 'vite';
 import type { InlineConfig, Rolldown, ViteDevServer } from 'vite';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { render } from '../src/runtime/server.ts';
@@ -852,6 +852,50 @@ describe('prerendering', () => {
     expect(assets.join('')).not.toContain('installDevtools');
     // A page that no link leads to is not rendered.
     expect(() => read('hidden/index.html')).toThrow('ENOENT');
+  });
+});
+
+describe('a server build without the hints of a client build', () => {
+  it('warns once that its pages load no client code, in a build of an environment too', async () => {
+    const app = fileURLToPath(new URL('./.output/no-hints-app/', import.meta.url));
+    rmSync(app, { recursive: true, force: true });
+    mkdirSync(`${app}src`, { recursive: true });
+    writeFileSync(`${app}src/Page.brm`, '<h1>Hi</h1>\n');
+    writeFileSync(
+      `${app}src/server.ts`,
+      "import { render } from 'brumate/server';\nimport Page from './Page.brm';\nexport const go = () => render(Page);\n",
+    );
+    const warnings: string[] = [];
+    const builder = await createBuilder({
+      ...config,
+      root: app,
+      plugins: [brumate({ merge: 0 })],
+      customLogger: {
+        info() {},
+        warn: (message) => void warnings.push(message),
+        warnOnce: (message) => void warnings.push(message),
+        error: (message) => void warnings.push(message),
+        clearScreen() {},
+        hasErrorLogged: () => false,
+        hasWarned: false,
+      },
+      // An environment build has no `build.ssr`, so the plugin tells it by `consumer`.
+      environments: {
+        server: {
+          consumer: 'server',
+          build: {
+            outDir: 'dist/server',
+            write: false,
+            rolldownOptions: { input: 'src/server.ts' },
+          },
+        },
+      },
+      builder: {},
+    });
+    await builder.build(builder.environments.server);
+    const found = warnings.filter((message) => message.includes('Build the client first'));
+    expect(found).toHaveLength(1);
+    expect(found[0]).toContain('load no client code');
   });
 });
 

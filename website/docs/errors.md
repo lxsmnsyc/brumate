@@ -1,3 +1,7 @@
+---
+type: reference
+---
+
 # Compile errors
 
 Each compile error of brumate has a code. The code is part of the message, and `brumate check` prints it with a link to its section here. A `{name}` in a message is a part that varies.

@@ -37,7 +37,10 @@ function printAttribute(item: Attribute): string {
   }
 }
 
-/** Prints the syntax tree, one node per line. */
+/**
+ * Prints the syntax tree, one node per line.
+ * @internal
+ */
 export function printAST(file: SFCFile): string {
   const lines: string[] = [];
   function write(depth: number, text: string): void {
@@ -239,7 +242,10 @@ function printDiagnostics(source: string, diagnostics: Diagnostic[], lines: stri
   }
 }
 
-/** Prints scopes, declarations, sites and diagnostics. */
+/**
+ * Prints scopes, declarations, sites and diagnostics.
+ * @internal
+ */
 export function printModel(source: string, model: SemanticModel): string {
   const lines: string[] = [];
   for (const scope of model.scopes) {
@@ -291,7 +297,10 @@ function nodeLabel(source: string, node: GraphNode): string {
   }
 }
 
-/** Prints the graph: nodes, what is live, what runs on the client and which scopes it creates. */
+/**
+ * Prints the graph: nodes, what is live, what runs on the client and which scopes it creates.
+ * @internal
+ */
 export function printGraph(source: string, graph: Graph): string {
   const lines: string[] = ['nodes'];
   for (const node of graph.nodes) {

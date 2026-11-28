@@ -138,6 +138,23 @@ The `brumate` package exports the compiler, for tools.
 
 `inspect` takes the options of `compile`, and `parents`, the parents that change each prop, from `analyzeProjectProps`.
 
+These exports go with them:
+
+| Export                                                               | What it is                                                                                                                                                               |
+| -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `CompileOptions`, `CompileResult`                                    | The options of `compile` and what it returns. `maps` holds a `SourceMap` (a version 3 map) for each module.                                                              |
+| `ReactiveModule`, `ResolveModule`                                    | A module of reactive logic, `{ path, source }`, and the type of the `resolveModule` option.                                                                              |
+| `ParseOptions`                                                       | The options of `parse`: `filename`, for messages.                                                                                                                        |
+| `InspectOptions`, `InspectReport`, `InspectEntry`                    | The options of `inspect`, and the report that it returns, as the lists of `roots`, `changes` and `state`.                                                                |
+| `formatReport(report)`                                               | The text of a report, as `brumate inspect` prints it.                                                                                                                    |
+| `CheckOutput`, `CheckMapping`                                        | What `toTypeScript` returns: the `code`, the `mappings` between offsets of the `.brm` file and of the code, and the syntax `error`, if any.                              |
+| `Location`, `getLocation(source, offset)`                            | A 1-based `line` and `column`, and the function that finds the one of an offset. `BrumateError` has it as `location`.                                                    |
+| `findError(message)`, `errorLink(code)`, `ErrorEntry`                | The entry of the [compile errors](./errors.md) that a message matches, the link to the section of a code, and the type of an entry.                                      |
+| `ProjectProps`, `Resolve`, `resolveRelative(specifier, importer)`    | The result of `analyzeProjectProps`, the type of the function that finds the file of an import (the second argument of the `analyzeProject` functions), and its default. |
+| `generateShared(module)`, `transformModuleSignals(module, resolve?)` | The shared module of a [module of reactive logic](./reactive-modules.md), as `{ code, map }`, and the code of a module with its signals and memos compiled.              |
+
+The other exports of `brumate` are internal. They serve the compiler, the language tools and the tests: the analysis and its graph (`analyze`, `buildGraph`, `summarize`, `isWithin`, `ComponentUsage`, `Edge`, `GraphNode`, `GraphOptions`), the printers (`printAST`, `printGraph`, `printModel`), the plan and the code generators (`createPlan`, `getComponentName`, `generateClient`, `generateRender`, `generateServer`, `Plan`, `ScopePlan`, `AnchorTarget`), and the helpers of shared modules (`sharedSites`, `SHARED_QUERY`, `SharedSite`). `CompileResult` has the `plan`, `file`, `table` and `locate` fields for these, so read them only through the exports above. They are not listed here, and they can change in any release.
+
 ## Related
 
 - [Deploying](./deploying.md): Nitro, a server of your own, prerendering and skew protection.

@@ -176,7 +176,7 @@ A `RangeCalendar` on its own has the shape of a `Calendar` and needs `aria-label
 A color is a string of CSS, such as `#e2445a` or `hsl(210, 50%, 40%)`. The value keeps the format it was given. An edit makes `value` and `onChange` change only when it makes another color.
 
 - `ColorField` edits hex, or one `channel` (`hue`, `saturation`, `lightness`, `brightness`, `red`, `green`, `blue`, `alpha`) with `colorSpace` (`rgb`, `hsl`, `hsb`). `value` is `null` when it is empty.
-- `ColorSlider` adjusts one `channel`. `ColorArea` adjusts two (`xChannel` and `yChannel`). `ColorWheel` adjusts the hue. Each holds a `ColorThumb`.
+- `ColorSlider` adjusts one `channel` and holds a `Label`, a `SliderOutput` and a `SliderTrack` with a `ColorThumb`. `ColorArea` adjusts two (`xChannel` and `yChannel`) and holds a `ColorThumb`. `ColorWheel` adjusts the hue, needs `outerRadius` and `innerRadius` in pixels, and holds a `ColorWheelTrack` and a `ColorThumb`.
 - `ColorSwatch` shows a color, and `ColorSwatchPicker` with `ColorSwatchPickerItem` picks one from a list.
 - `ColorPicker` holds one color for the parts inside it. It renders no element.
 

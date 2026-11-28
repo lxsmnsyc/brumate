@@ -561,6 +561,7 @@ function readProvidedValues(value: oxc.Node): oxc.Node[] {
   return [value];
 }
 
+/** @internal */
 export function analyze(
   file: SFCFile,
   moduleSignals: ReadonlyMap<string, SignalName> = new Map(),

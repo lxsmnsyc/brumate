@@ -20,6 +20,7 @@ import type { Declaration, DeclarationKind, Diagnostic, Scope, Site } from './mo
 
 export { blockBodies };
 
+/** @internal */
 export interface ScopePlan {
   scope: Scope;
   /** Declarations that client code reads, in slot order. */
@@ -39,9 +40,13 @@ function unparen(node: oxc.Node): oxc.Node {
   return current;
 }
 
-/** A markup node or a site that the client must find in the page. */
+/**
+ * A markup node or a site that the client must find in the page.
+ * @internal
+ */
 export type AnchorTarget = Markup | Site;
 
+/** @internal */
 export interface Plan {
   graph: Graph;
   /** The name of the component function, from the file name. */
@@ -226,7 +231,10 @@ const NO_SLOT = new Set<DeclarationKind>([
   'reset',
 ]);
 
-/** Returns the component name for a file name, such as `TodoList` for `todo-list.brm`. */
+/**
+ * Returns the component name for a file name, such as `TodoList` for `todo-list.brm`.
+ * @internal
+ */
 export function getComponentName(filename: string): string {
   const base = filename
     .split(/[\\/]/)
@@ -439,6 +447,7 @@ export function clientState(
   return { isLiveSite, clientSites, slots };
 }
 
+/** @internal */
 export function createPlan(
   file: SFCFile,
   graph: Graph,

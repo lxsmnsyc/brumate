@@ -4646,7 +4646,7 @@ export interface RouteOptions extends DocumentOptions, RequestOptions {
   functions?: Record<string, (...args: any[]) => unknown>;
   /**
    * The URLs of the modules that every page loads early: the loader, and the
-   * core that the first event loads. A page gets them as `Link` headers and
+   * core that the loader loads at start. A page gets them as `Link` headers and
    * as `<link rel="modulepreload">` in its head. `virtual:brumate/routes`
    * passes them from the client build.
    */

@@ -1737,6 +1737,20 @@ export default function brumate(options: BrumateOptions = {}): Plugin {
     return Array.isArray(read) ? { all: read, bundles: {} } : read;
   }
 
+  /** Whether a build said that the client build wrote no hints. A build says it once. */
+  let warnedHints = false;
+
+  /** Warns, once for each build, that a server build found no hints of a client build. */
+  function warnWithoutHints(warn: (message: string) => void): void {
+    if (warnedHints || clientHints().chunks) {
+      return;
+    }
+    warnedHints = true;
+    warn(
+      `No ${HINTS_FILE} in ${path.relative(root, clientDirectory())}, so the pages of this server load no client code. Build the client first`,
+    );
+  }
+
   /** The directory of the client build: the output of the client environment, such as Nitro's. */
   function clientDirectory(): string {
     const pages = options.prerender;
@@ -3097,6 +3111,7 @@ export default function brumate(options: BrumateOptions = {}): Plugin {
     },
 
     async buildStart() {
+      warnedHints = false;
       if (builtIn !== resolvedConfig) {
         builtEntry = undefined;
       } else if (!isServe && this.environment?.config.consumer === 'server') {
@@ -3126,11 +3141,7 @@ export default function brumate(options: BrumateOptions = {}): Plugin {
             );
           }
           // Without the bundles of the client, the pages name no client code, and stay static.
-          if (!clientHints().chunks) {
-            this.warn(
-              `No ${HINTS_FILE} in ${path.relative(root, client)}, so the pages of this server load no client code. Build the client first`,
-            );
-          }
+          warnWithoutHints((message) => this.warn(message));
         } else if (this.environment?.config.consumer !== 'server' || buildId === undefined) {
           // The servers of a build of several environments keep the ID of the client before them.
           buildId =
@@ -3290,6 +3301,8 @@ export default function brumate(options: BrumateOptions = {}): Plugin {
       }
       if (id === `\0${CLIENT_BUNDLES}`) {
         const hints = clientHints();
+        // A server build of an environment has no `build.ssr`, so only here is its render known.
+        warnWithoutHints((message) => this.warn(message));
         const bundles =
           hints.chunks && hints.members
             ? {

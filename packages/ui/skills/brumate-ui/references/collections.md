@@ -30,7 +30,7 @@ Selection props are the same on every collection: `selectionMode` (`none`, `sing
 
 ## Menu
 
-`MenuTrigger` holds a `Button` and a `Popover` with a `Menu`. `onAction` on the Menu (or on an item) gets the key of the item.
+`MenuTrigger` holds a `Button` and a `Popover` with a `Menu`. `onAction` on the Menu gets the key of the item. `onAction` on a `MenuItem` runs for that item and gets no key.
 
 ```brm
 <script>

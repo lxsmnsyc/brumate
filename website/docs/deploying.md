@@ -179,7 +179,7 @@ createServer(async (request, response) => {
 
 ## Early hints
 
-The client build writes the URLs of the loader and the core, which every page loads, to `.brumate/hints.json` in its output. A build of several environments, such as Nitro's, writes it to the client output too. A server build that finds none warns "Build the client first". The routes of the server build read it, so a page gets them three ways:
+The client build writes the URLs of the loader and the core, which every page loads, to `.brumate/hints.json` in its output. A build of several environments, such as Nitro's, writes it to the client output too. A server build that finds none warns once "Build the client first", also when it only calls `render()` and does not use the routes. The routes of the server build read it, so a page gets them three ways:
 
 - A `<link rel="modulepreload">` for each at the start of its head, so the browser loads the core with the HTML.
 - `Link` headers with the same URLs. Hosts such as Cloudflare turn them into `103 Early Hints` for the next visits.
