@@ -146,7 +146,7 @@ The options of `render`, and of every function that renders.
 | `printed`   | `boolean`                                   | False keeps printed raw HTML in the page state too. For tests.                                                        |
 | `bundles`   | `ClientBundles`                             | The bundles of the client build that the page state names, so the browser loads the code of the page. See below.      |
 
-In a build, a render names the bundles of the client build by default: the Vite plugin reads them from `.brumate/hints.json` of the client build and calls `setClientBundles(bundles)` when the server starts. A server that calls `render()` or `renderToStream()` itself needs no `bundles` option. Build the client first. A server build that uses the routes fails when it finds no client manifest. A server that only calls `render()` gets no bundles, so its pages load no client code. A `bundles` option wins over the default. The dev server loads each component by its module and names no bundles.
+In a build, a render names the bundles of the client build by default: the Vite plugin reads them from `.brumate/hints.json` of the client build and calls `setClientBundles(bundles)` when the server starts. A server that calls `render()` or `renderToStream()` itself needs no `bundles` option. Build the client first. A server build that uses the routes fails when it finds no client manifest. A server that only calls `render()` gets no bundles, so its pages load no client code, and its build warns once "Build the client first". A `bundles` option wins over the default. The dev server loads each component by its module and names no bundles.
 
 ### `DocumentOptions`
 
