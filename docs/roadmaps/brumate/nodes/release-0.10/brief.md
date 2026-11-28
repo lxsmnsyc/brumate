@@ -44,6 +44,12 @@ depends_on:
   - on: docs-audit
     kind: hard
     why: the docs match the code before the release (the maintainer, 2026-11-27)
+  - on: docs-audit-fixes
+    kind: hard
+    why: the code findings of the docs audit (the maintainer, 2026-11-28)
+  - on: ui-skill-audit
+    kind: hard
+    why: the ui skill, left out of the docs audit
 ---
 
 # Release brumate 0.10.0
