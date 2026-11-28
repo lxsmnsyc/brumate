@@ -10,8 +10,8 @@ export type { LoaderOptions, NavigateOptions } from './boot.ts';
 export { startWithoutNavigation } from './static-loader.ts';
 
 /**
- * Starts resuming the page. Listens to the events in `b-on` attributes
- * and loads `brumate/client` and the component's module on the first one.
+ * Starts resuming the page. Loads `brumate/client` at start, and listens to the events in
+ * `b-on` attributes to load the component's module on the first one.
  * Returns a function that removes the listeners and stops the core.
  */
 export function start(options: LoaderOptions): () => void {
