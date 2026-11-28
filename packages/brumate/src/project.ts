@@ -10,7 +10,10 @@ import { parse } from './parser.ts';
 
 export { forEachNode, getChildren } from './ast.ts';
 
-/** A component that a file renders, and the props it passes that can change. */
+/**
+ * A component that a file renders, and the props it passes that can change.
+ * @internal
+ */
 export interface ComponentUsage {
   /** The import specifier of the component. */
   source: string;
@@ -206,7 +209,10 @@ function append(map: Map<string, string[]>, key: string, value: string): void {
   }
 }
 
-/** Lists the components that a file renders, and the props it passes that can change. */
+/**
+ * Lists the components that a file renders, and the props it passes that can change.
+ * @internal
+ */
 export function summarize(file: SFCFile, graph: Graph): ComponentUsage[] {
   const liveProp = liveChecker(graph);
 

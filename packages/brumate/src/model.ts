@@ -281,7 +281,10 @@ export interface SemanticModel {
   pendingCalls: { reference: Reference; at: Range }[];
 }
 
-/** Returns true if `scope` is `ancestor` or inside it. */
+/**
+ * Returns true if `scope` is `ancestor` or inside it.
+ * @internal
+ */
 export function isWithin(scope: Scope, ancestor: Scope): boolean {
   for (let current: Scope | undefined = scope; current; current = current.parent) {
     if (current === ancestor) {

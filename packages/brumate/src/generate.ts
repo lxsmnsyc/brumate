@@ -9,17 +9,26 @@ import { generateServer as server } from './codegen/server.ts';
 import type { Plan } from './plan.ts';
 import { unmarked } from './sourcemap.ts';
 
-/** Generates the server module. */
+/**
+ * Generates the server module.
+ * @internal
+ */
 export function generateServer(file: SFCFile, plan: Plan): string {
   return unmarked(server(file, plan));
 }
 
-/** Generates the render module. */
+/**
+ * Generates the render module.
+ * @internal
+ */
 export function generateRender(file: SFCFile, plan: Plan): string {
   return unmarked(render(file, plan));
 }
 
-/** Generates the client entry and its parts. */
+/**
+ * Generates the client entry and its parts.
+ * @internal
+ */
 export function generateClient(
   file: SFCFile,
   plan: Plan,
