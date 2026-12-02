@@ -137,7 +137,9 @@ export function u6($$s) {
 2. Then the bindings, each once, in the order they were queued: `u5` sets text 1 to `1`, and `u6` sets text 2 to `2`.
 3. Then the effects, if any read the slots.
 
-The memos and bindings of a component run before those of the components inside it, so a child gets every new prop and context value before its memos compute. The effects of a child run before those of its parent. All of it runs before `set` returns, so code that writes `count` and then reads `double` reads the new value.
+The memos and bindings of a component run before those of the components inside it, so a child gets every new prop and context value before its memos compute. The effects of a child run before those of its parent.
+
+The click handler runs as one pass, so the bindings and effects run when it returns. A read of `double` in the handler after the write computes the memo first, so it reads the new value. A write outside a handler, such as one after an `await`, is a pass of its own, and all of it runs before `set` returns. See [Order of updates](#order-of-updates) and [When bindings run](./state.md#when-bindings-run).
 
 The page shows `1 / 2`. Nothing else ran: the heading, the button and the rest of the page were not touched.
 
@@ -177,7 +179,73 @@ The graph is static. The runtime records no subscriptions.
 - A memo or binding is live when something upstream of it can change in the browser. Only live nodes get client code.
 - A memo that no code reads has no client code and does not run in the browser. Neither does a memo that only such a memo reads. A memo that only an `await` reads still runs, so a rejection reaches the nearest `#try`.
 
-When a client root writes a signal, the runtime looks up the nodes that read that slot and runs their updates in order. It needs the edges of that signal only, not the whole component.
+When a client root writes a signal, the runtime looks up the nodes that read that slot. It runs their updates in the order that [Order of updates](#order-of-updates) describes. It needs the edges of that signal only, not the whole component.
+
+## Order of updates
+
+A write never shows a mix of old and new values to a memo, a binding or an effect. This holds when two paths lead from one signal to the same node, the shape that other libraries call a diamond:
+
+```brm
+<script>
+  import { $memo, $signal } from 'brumate/signals';
+
+  let count = $signal(1);
+  const double = $memo(count * 2);
+  const triple = $memo(count * 3);
+  const sum = $memo(double + triple);
+</script>
+
+<button onClick=(() => count++)>+</button>
+<p>{sum}</p>
+```
+
+```text
+count --> double --> sum --> {sum}
+count --> triple --> sum
+```
+
+The compiler numbers the memos in the order they are declared. The number is in the name of the export: `double` is `m1`, `triple` is `m2` and `sum` is `m3`. In a script a `const` can be read only after its declaration, so a memo reads only memos with a lower number. The graph that the client entry exports:
+
+```ts
+export const g = { 1: { 0: [[1, "m1"], [1, "m2"]], 1: [[1, "m3"]], 2: [[1, "m3"]], 3: [[1, "u5"]] } };
+```
+
+Slot 0 is `count`, slots 1 and 2 are `double` and `triple`, and slot 3 is `sum`.
+
+The runtime keeps a queue for each pass. Each entry is the scope and the name of an update, so an update that is queued twice runs once. The click runs:
+
+1. `count` becomes 2, which queues the memos `double` and `triple`.
+2. The memo with the lowest number runs first. `double` becomes 4, which queues `sum`.
+3. `triple` becomes 6, which queues `sum` again. It is already in the queue.
+4. `sum` computes once, as `4 + 6`, and becomes 10, which queues `{sum}`.
+5. No memo waits, so the bindings run as one round: `{sum}` shows 10.
+6. The effects run last.
+
+`sum` never computes with the new `double` and the old `triple`. Its number is higher than both, and the queue always runs the lowest number first. The browser keeps no graph to find this order: a number for each memo and a depth for each scope are enough.
+
+### Across scopes
+
+The queue keeps the updates of each depth of scopes apart:
+
+- A component is one level deeper than the scope that renders it. The body of a block is one level deeper than its scope. Children and templates that another component inserts are deeper than both the component that inserts them and the one that wrote them.
+- The lowest depth runs first: its memos by number, then its bindings as one round. After each memo or round, the runtime looks again from the top. A write can queue an update of a lower depth, such as a write through `$bind` into a parent.
+- A parent passes a prop through a binding, which writes the slot of the prop in the child. The child is deeper, so its memos run after every prop of the parent has its new value. A child memo that reads two props that both change computes once.
+- A `$setContext` value reaches its readers the same way: the provider writes it at its own depth, and the readers are deeper.
+- Effects run after every memo and binding of the pass, the deepest first. The writes of an effect start a new pass.
+
+### Other rules
+
+- A memo that computes the same value, by `Object.is`, queues nothing, so the nodes after it do not run.
+- In a handler, a read of a memo whose inputs changed computes the waiting memos of its scope first. The bindings wait until the handler returns, or until it calls `flush()`.
+- The first write to a component whose update code has not loaded waits for the code. The other writes of the pass that wait join it and run as one pass when the code arrives, and the effects wait for them.
+- A pass that runs 10000 rounds of bindings, or effects that run 1000 rounds, stops with error `BRM187`. An update that writes a value it reads causes it.
+
+The tests `updates of a signal and a memo of it` in `packages/brumate/test/resume.test.ts` cover these cases:
+
+- A diamond inside one component.
+- A child that gets both ends as props.
+- A value through a context and another through a prop.
+- A bound prop that the parent passes back a memo of.
 
 ## What ships for each node
 
