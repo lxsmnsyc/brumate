@@ -1,0 +1,52 @@
+---
+id: release-0.11
+title: Release brumate 0.11.0
+status: todo
+priority: must
+type: release
+story:
+early: false
+outline: true
+milestone: 0.11.0
+target: main
+ship: auto
+land: auto
+from: release/0.11
+size: S
+spike: false
+hypothesis:
+verify:
+exclusive: []
+fulfilled_by:
+gate: true
+added: 2026-12-06
+spent:
+owns: []
+shared:
+  - .changeset/*.md
+  - packages/*/package.json
+  - packages/*/CHANGELOG.md
+reserves: []
+provides: []
+depends_on:
+  - on: invariants
+    kind: hard
+    why: a must story of 0.11.0
+  - on: simplify
+    kind: hard
+    why: a must story of 0.11.0
+  - on: perf
+    kind: hard
+    why: a must story of 0.11.0
+  - on: browser-support
+    kind: hard
+    why: a must story of 0.11.0
+---
+
+# Release brumate 0.11.0
+
+## Goal
+
+Promote `release/0.11` to `main` and publish brumate 0.11.0, as release-0.10 did.
+
+Outline: refine it when `plan.py refine` lists it.

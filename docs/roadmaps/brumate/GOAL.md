@@ -1,5 +1,5 @@
 ---
-milestones: ["0.4.0", "0.4.1", "0.4.2", "0.4.3", "0.4.4", "0.5.0", "0.5.1", "0.6.0", "0.6.1", "0.6.2", "0.7.0", "0.7.1", "0.7.2", "0.8.0", "0.8.1", "0.9.0", "0.9.1", "0.10.0", backlog]
+milestones: ["0.4.0", "0.4.1", "0.4.2", "0.4.3", "0.4.4", "0.5.0", "0.5.1", "0.6.0", "0.6.1", "0.6.2", "0.7.0", "0.7.1", "0.7.2", "0.8.0", "0.8.1", "0.9.0", "0.9.1", "0.10.0", "0.11.0", backlog]
 # S, docs and chore nodes self-review; the rest, and gates, contracts, releases and hotfixes, get a fresh
 # reviewer (the maintainer, 2026-10-30; this is what ran since 2026-10-27, when an inline comment hid `fresh`).
 review: auto
@@ -78,6 +78,7 @@ Milestones are releases (the maintainer, 2026-10-29).
 - 0.8.1 (2026-11-12): patch fixes of 0.8.0 behavior, from `main` after the 0.8.0 promotion. Its five planned fixes moved to 0.8.0 on 2026-11-13 and back on 2026-11-15, still open: ref-element-writes, template-context, pending-read, children-rerender and resume-test-races. Bugs found on `main` during 0.9.0 work join it; with none, release-0.8.1 closes without a release. release-0.8.1 waits for them and merges `main` into `release/0.9`.
 - 0.9.0 (cut approved 2026-11-12, ../../debates/0.9.0-cut/debate.md): 9 features as must nodes after its amendments, on `release/0.9`, cut from `main` when release-0.8 ends: external-scripts, async-effects, produce-map-set, effect-copy-warning, style-scope-where, observability, style-files (a story, its spike first), module-signals and view-transitions. mcp-server was deferred to the backlog on 2026-11-18, and partial-route-responses was parked after the navigation debate (../../debates/navigation/debate.md); state-dedupe-spike (should, gated) came from that debate. skill-0-9-apis and server-components-spike (gated) are must too, uncounted; the spike was a no-go on 2026-11-19 and server-components stays parked. Should, shipped uncounted (re-cut 2026-11-19 by the maintainer): skill-blocks-typecheck, coverage-script and tsc-check-api. part-guides, clone-remaining-bodies, no-client-html and state-dedupe-spike moved to 0.10.0. release-0.9 waits only for the must nodes.
 - 0.10.0 (opened 2026-11-19): the four should nodes moved from 0.9.0. Its cut is not planned yet.
+- 0.11.0 (cut in chat 2026-12-06, on `release/0.11` once release-0.10 ends): four must stories, outlines until refined: invariants (find the implicit invariants, prove them or find counterexamples), simplify (trim as much code as the tests allow; after invariants), perf (a general performance pass; after simplify) and browser-support (`cover 95%, not ie 11`). release-0.11 waits for all four.
 - backlog: outlines, refined when a release takes them. Large features are outline stories (`type: story`); refining one means writing its children, which merge into `feat/<story id>`, and the story is one PR to its target.
 
 ## Constraints
