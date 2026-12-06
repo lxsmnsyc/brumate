@@ -1,7 +1,7 @@
 ---
 id: ui-skill-audit
 title: The @brumate/ui skill matches the code of 0.10.0
-status: active
+status: done
 priority: should
 type: docs
 story:
@@ -21,7 +21,7 @@ exclusive: []
 fulfilled_by:
 gate: false
 added: 2026-11-28
-spent:
+spent: 138764
 owns:
   - packages/ui/skills/brumate-ui/**
   - docs/roadmaps/brumate/nodes/ui-skill-audit/**
