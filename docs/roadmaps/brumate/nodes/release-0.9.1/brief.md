@@ -1,7 +1,7 @@
 ---
 id: release-0.9.1
 title: Release brumate 0.9.1
-status: todo
+status: released
 priority: should
 type: release
 story:
@@ -56,8 +56,8 @@ Publish brumate 0.9.1 with the hotfixes of the 0.9.1 milestone, then merge `main
 
 ## Acceptance
 
-- [ ] brumate 0.9.1 is on npm.
-- [ ] `release/0.10` holds `main` (merge pushed directly, after the checks).
+- [x] brumate 0.9.1 is on npm.
+- [x] `release/0.10` holds `main` (merge pushed directly, after the checks).
 
 ## Sizing
 

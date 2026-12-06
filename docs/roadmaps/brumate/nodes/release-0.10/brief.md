@@ -1,7 +1,7 @@
 ---
 id: release-0.10
 title: Release brumate 0.10.0
-status: todo
+status: active
 priority: must
 type: release
 story:
