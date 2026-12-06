@@ -47,6 +47,70 @@ import { copy, unmarked } from '../sourcemap.ts';
 import { insertValue } from '../runtime/html.ts';
 import { paragraphComponents } from '../nesting.ts';
 
+/**
+ * Elements whose content the parser reads as text, moves, keeps out of the document, or that a
+ * tag of raw HTML inside them can close. Raw HTML anywhere under one stays in the state.
+ */
+const NOT_PRINTABLE = new Set([
+  'template',
+  'textarea',
+  'title',
+  'script',
+  'style',
+  'noscript',
+  'xmp',
+  'iframe',
+  'noembed',
+  'noframes',
+  'plaintext',
+  'select',
+  'option',
+  'optgroup',
+  'datalist',
+  'table',
+  'caption',
+  'colgroup',
+  'thead',
+  'tbody',
+  'tfoot',
+  'tr',
+  'pre',
+  'listing',
+  'svg',
+  'math',
+  // A nested `<a>` or `<form>` in the HTML would be moved or dropped.
+  'a',
+  'form',
+  // A start tag in the HTML closes these from inside a `<div>`: `<li>`, `<dd>` and `<dt>` close
+  // an open one through `<div>`, `<button>` and `<nobr>` close one in scope, and a block closes
+  // a `<p>`.
+  'li',
+  'dd',
+  'dt',
+  'button',
+  'nobr',
+  'p',
+]);
+/** Elements that hold any flow content, so the parser closes nothing that raw HTML in them opens. */
+const PRINTABLE_PARENTS = new Set([
+  'div',
+  'article',
+  'section',
+  'main',
+  'aside',
+  'nav',
+  'header',
+  'footer',
+  'figure',
+  'figcaption',
+  'blockquote',
+  'details',
+  'dialog',
+  'body',
+  'fieldset',
+  'search',
+]);
+
 const VOID_ELEMENTS = new Set([
   'area',
   'base',
@@ -259,6 +323,22 @@ export type Fill = { kind: 'if'; renders: string[] } | { kind: 'for'; render: st
 /** The `$handler` calls that each patch has edited, since emitters of a file share its patch. */
 const handlerEdits = new WeakMap<Patch, Set<object>>();
 
+/** The tags that HTML and SVG both have, so the parent decides the namespace of the element. */
+const AMBIGUOUS_TAGS = new Set(['a', 'script', 'style', 'title']);
+
+/** True if markup has an element at its top that HTML and SVG both have. */
+function hasAmbiguousTop(nodes: Markup[]): boolean {
+  for (const node of nodes) {
+    if (node.kind === 'element' && AMBIGUOUS_TAGS.has(node.tag.toLowerCase())) {
+      return true;
+    }
+    if (node.kind === 'fragment' && hasAmbiguousTop(node.children)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 const CLIENT_HELPERS: Record<string, string> = {
   scope: 'createScope',
   slots: 'setSlots',
@@ -331,6 +411,32 @@ export function decodeAttribute(text: string): string {
 /** The text that markup text shows, with its character references read. */
 function decodeText(html: string): string {
   return decodeReferences(html);
+}
+
+/** Code that holds a place for nodes in HTML: a component, a dynamic tag or a block. */
+const PLACES = /^\$\$b\.(?:component|dynamic|nodes)\(/;
+
+/** The names of the parameters whose type is text: a string, a number or a boolean. */
+function textParameters(params: oxc.ParamPattern[]): Set<string> {
+  const names = new Set<string>();
+  for (const param of params) {
+    if (param.type !== 'Identifier') {
+      continue;
+    }
+    const type = param.typeAnnotation?.typeAnnotation.type;
+    if (type === 'TSStringKeyword' || type === 'TSNumberKeyword' || type === 'TSBooleanKeyword') {
+      names.add(param.name);
+    }
+  }
+  return names;
+}
+
+/** True when the compiler knows an expression is text: a literal, a template string or a text parameter. */
+function isText(node: oxc.Node, names: Set<string>): boolean {
+  if (node.type === 'Literal' || node.type === 'TemplateLiteral') {
+    return true;
+  }
+  return node.type === 'Identifier' && names.has(node.name);
 }
 
 /** The markup of an inserted literal, such as `{'<b>'}`, or undefined for other code. */
@@ -416,6 +522,12 @@ export class Emitter {
   private counter = 0;
   /** The tags of the elements around the node that renders, innermost last. */
   private readonly elements: string[] = [];
+  /**
+   * On the server, the place of markup at the top level of what renders now, as code: `$$place`
+   * at the root of the component and in children, which get it from where they are inserted,
+   * and `0` in a template or a `#head` or portal body, whose markup goes elsewhere. See `place`.
+   */
+  private topPlace = '$$place';
 
   constructor(file: SFCFile, plan: Plan, patch: Patch, options: EmitterOptions) {
     this.file = file;
@@ -425,6 +537,13 @@ export class Emitter {
     this.wait = options.mode === 'server' ? 'await ' : '';
     this.async = options.mode === 'server' ? 'async ' : '';
     this.ctxArgument = options.mode === 'server' ? '$$ctx' : 'undefined';
+    // The mark of an insert that may hold nodes (see `emitTemplate`) has a number that the source
+    // does not hold, so no text of the component reads as one.
+    let number = 0;
+    while (file.source.includes(`$$n${number}:`)) {
+      number++;
+    }
+    this.mark = `/*$$n${number}:`;
     // Only the dev server checks, so a build carries no hint.
     this.inParagraph =
       options.mode === 'server' && !plan.hideNames ? paragraphComponents(file) : new Set();
@@ -1901,34 +2020,81 @@ export class Emitter {
     }
   }
 
+  /**
+   * In the body of a template of the browser, the names of its parameters that are text by their
+   * type. Another value can be children or a template, which an insert renders where it is, so it
+   * gets the scope of its place if the template renders from HTML.
+   */
+  private templateText: Set<string> | undefined;
+
+  /** The start of the mark that an insert that may hold nodes gets in a template. */
+  private readonly mark: string;
+
+  /** The inserts of the template that have a scope, which hold a place when it renders from HTML. */
+  private templateInserts = 0;
+
   emitTemplate(template: TemplateDecl): void {
     const first = template.params[0];
     const last = template.params.at(-1);
     const params = first && last ? copy(this.file.source, first.start, last.end) : '';
     const type = this.options.mode === 'server' ? ': Promise<$$b.Raw>' : '';
     const scope = this.plan.bodyScopes.get(template.body)!;
-    // In the browser, a call of a template that updates in place makes a call that the insert
-    // renders, or updates, with the arguments. The template's code is `name$`.
-    const call = this.options.mode === 'client' && templateArgs(this.plan, this.file.source, scope);
-    const name = call ? `${template.name}$` : template.name;
-    if (call) {
-      // Each argument is passed with the default value that the parameter gives it.
-      const own = call.names ? call.params : '...$$a';
-      const given = call.names ? `[${call.names.join(', ')}]` : '$$a';
-      const owner = this.scopeVar(instanceScope(this.plan, scope.parent!));
-      const ref = JSON.stringify(`${this.plan.id}#T${scope.id}`);
-      this.line(
-        `function ${template.name}(${own}) { return $$b.templateCall(${ref}, ${owner}, ${name}, ${given}); }`,
-      );
-    }
+    // A call of a template makes a call that each insert renders, or updates in place with the
+    // arguments, so each insert has its own scope on the server and in the browser, and the page
+    // state can send the call. The template's code is `name$`.
+    const call = templateArgs(this.plan, this.file.source, scope);
+    const name = `${template.name}$`;
+    // Each argument is passed with the default value that the parameter gives it.
+    const own = call?.names ? call.params : '...$$a';
+    const given = call?.names ? `[${call.names.join(', ')}]` : '$$a';
+    const owner = this.scopeVar(instanceScope(this.plan, scope.parent!));
+    const ref = JSON.stringify(`${this.plan.id}#T${scope.id}`);
+    this.line(
+      `function ${template.name}(${own}) { return $$b.templateCall(${ref}, ${owner}, ${name}, ${given}); }`,
+    );
     this.line(`${this.async}function ${name}(${params})${type} {`);
+    const fn = this.currentFn;
     this.line(`let $$html = '';`);
     // A template can render anywhere, so its elements get the style variables.
-    this.atTopLevel(() => this.emitBody(template.body));
+    this.templateText =
+      this.options.mode === 'client' ? textParameters(template.params) : undefined;
+    const from = this.lines.length;
+    this.templateInserts = 0;
+    this.atTopLevel(() => this.emitBody(template.body), '0');
+    this.templateText = undefined;
     this.flush();
     // The output names the template's scope, which the insert links to where it is called.
     const at = this.plan.scopes.get(scope)!.needsId ? `, ${this.scopeVar(scope)}` : '';
-    this.line(`return $$b.raw($$html${at});`);
+    // In the browser, the template clones its markup when it can. A template can be called
+    // anywhere, so one whose top element is SVG or HTML by where it goes (`<a>`) renders from
+    // HTML, which the insert parses in its own context.
+    const cloned =
+      this.options.mode === 'client' &&
+      this.options.hoist !== undefined &&
+      !hasAmbiguousTop(template.body.children) &&
+      cloneLines(this, this.options.hoist, fn, template.body);
+    // The marks of the inserts that may hold nodes: the scope of their place for HTML, none for a clone.
+    const marks = new RegExp(`${this.mark.replace(/[$*/]/g, '\\$&')}([^*]*)\\*/`, 'g');
+    let places = false;
+    for (let index = from; index < this.lines.length; index++) {
+      this.lines[index] = this.lines[index]!.replace(marks, (_, scope: string) => {
+        places ||= !cloned;
+        return cloned ? '' : `, ${scope}`;
+      });
+    }
+    if (!cloned) {
+      // A template that renders from HTML holds a place for the nodes of a component, a dynamic
+      // tag or a block, and for an insert that has a scope. The browser needs the code that
+      // parses them. The parts are code, not the text that the markup writes.
+      for (const flush of this.flushes) {
+        for (const part of flush.parts) {
+          places ||= flush.line >= from && 'code' in part && PLACES.test(part.code);
+        }
+      }
+      places ||= this.templateInserts > 0;
+      this.plan.rawPlaces ||= places && this.options.mode === 'client';
+    }
+    this.line(cloned ? `return $$b.rawNodes($$f${at});` : `return $$b.raw($$html${at});`);
     this.close();
   }
 
@@ -1971,6 +2137,15 @@ export class Emitter {
         if (server && anchor) {
           rest = `${rest || ', undefined'}, ${anchor.index}`;
         }
+        // Raw HTML here can print between markers, which the page state reads back, when the
+        // place is 1. Children inserted here render at this place. See `Context.printRaw`.
+        const place = this.place();
+        if (place !== '0') {
+          this.plan.printed = true;
+          const tag = server && spacer !== undefined ? JSON.stringify(spacer) : 'undefined';
+          const index = server && anchor ? String(anchor.index) : 'undefined';
+          rest = `, ${tag}, ${index}, ${place}`;
+        }
         const at =
           // The output of a template links its scope to this insert, so a `#try` here catches
           // its errors. A function can return the output of one too.
@@ -1979,9 +2154,19 @@ export class Emitter {
             : '';
         // A primitive renders as text, so it needs neither the place of the insert nor an await.
         const inner = this.pended(this.expression(node.expression), node.expression, scope);
+        // In a template of the browser, a value that may hold nodes gets a mark, which becomes the
+        // scope of its place when the template renders from HTML: its insert holds a place there.
+        // A template that clones has no insert, so the mark goes.
+        const mark =
+          this.templateText && at === '' && !isText(node.expression.ast, this.templateText)
+            ? `${this.mark}${this.ctxArgument}, ${this.scopeVar(instanceScope(this.plan, scope))}*/`
+            : '';
+        if (this.templateText && (at !== '' || mark !== '')) {
+          this.templateInserts++;
+        }
         const value = this.isPrimitiveInsert(node.expression)
           ? `$$b.insert(${inner})`
-          : this.ready(`$$b.insert(${inner}${at})`);
+          : this.ready(`$$b.insert(${inner}${at}${mark})`);
         // A literal renders when the component compiles.
         const text = literalText(node.expression.ast);
         const settled = this.settledMemos(
@@ -2689,17 +2874,23 @@ export class Emitter {
     this.atTopLevel(() => this.emitNodes(node.children, scope));
   }
 
-  /** Runs a callback for markup that renders outside this component's elements, such as children. */
-  private atTopLevel(callback: () => void): void {
+  /**
+   * Runs a callback for markup that renders outside this component's elements, such as children.
+   * `place` is the place of its top level, as code. See `topPlace`.
+   */
+  private atTopLevel(callback: () => void, place = '$$place'): void {
     const nesting = this.nesting;
     const base = this.bodyBase;
+    const top = this.topPlace;
     // The elements around markup that renders elsewhere are not these.
     const elements = this.elements.splice(0);
     this.nesting = 0;
     this.bodyBase = 0;
+    this.topPlace = place;
     callback();
     this.nesting = nesting;
     this.bodyBase = base;
+    this.topPlace = top;
     this.elements.push(...elements);
   }
 
@@ -2716,7 +2907,7 @@ export class Emitter {
       const render = this.plan.childrenRenders.get(node);
       const ref = render ? `, ${JSON.stringify(`${this.plan.id}#${render.symbol}`)}` : '';
       this.line(
-        `const ${name} = $$b.children(${this.scopeVar(instanceScope(this.plan, scope))}, async ($$ctx) => {`,
+        `const ${name} = $$b.children(${this.scopeVar(instanceScope(this.plan, scope))}, async ($$ctx, $$at, $$place) => {`,
       );
       this.line(`let $$html = '';`);
       this.atTopLevel(() => this.emitNodes(nodes, scope));
@@ -2906,12 +3097,25 @@ export class Emitter {
     const anchor = this.anchor(scope, node);
     // The rendering scope becomes the owner of the child, so the child finds the contexts above it.
     const owner = this.scopeVar(instanceScope(this.plan, scope));
-    let link = anchor ? `, ${anchor.index}` : '';
+    // The anchor, where the component is in a `<p>`, and the place of its root, as far as given.
+    const args = [anchor ? String(anchor.index) : 'undefined', 'undefined', 'undefined'];
+    let given = anchor ? 1 : 0;
     if (this.inParagraph.has(node)) {
       // Where the component is, so the server can name it when its element closes the `<p>`.
       const before = this.file.source.slice(0, node.start).split('\n');
       const at = `${this.file.filename}:${before.length}:${before.at(-1)!.length + 1}`;
-      link = `${link || ', undefined'}, ${JSON.stringify(`<${node.name}> in ${at}`)}`;
+      args[1] = JSON.stringify(`<${node.name}> in ${at}`);
+      given = 2;
+    }
+    // The root of the child renders at this place. See `place`.
+    const place = this.place();
+    if (place !== '0') {
+      args[2] = place;
+      given = 3;
+    }
+    let link = '';
+    for (const arg of args.slice(0, given)) {
+      link += `, ${arg}`;
     }
     // The values of the props, without the handlers and functions, which the child can call
     // later, so the child does not wait for the memos that only they read.
@@ -3067,7 +3271,7 @@ export class Emitter {
     this.code(this.scopeVar(body));
     this.html('-->');
     this.headBlocks += block.kind === 'head' ? 1 : 0;
-    this.atTopLevel(() => this.emitBody(block.body, false));
+    this.atTopLevel(() => this.emitBody(block.body, false), '0');
     this.headBlocks -= block.kind === 'head' ? 1 : 0;
     this.html('<!--/P-->');
     this.flush();
@@ -3191,8 +3395,14 @@ export class Emitter {
    * the block, so the browser finds the body to hide while a memo of the header loads.
    */
   private emitLoadingBody(block: Block & { kind: 'loading' }, scope: Scope): void {
-    this.open(scope, block, '1');
-    this.emitBody(block.body);
+    if (this.options.mode === 'client') {
+      // The body writes its markers after its script, with its markup. For a body that waits
+      // at an `await`, that is the rest of the render, so the body clones its template.
+      this.emitBody(block.body, true, () => this.open(scope, block, '1'));
+    } else {
+      this.open(scope, block, '1');
+      this.emitBody(block.body);
+    }
     this.end(block);
   }
 
@@ -3336,11 +3546,7 @@ export class Emitter {
    * clone. `branchNodes` and `listNodes` write its markers, when it has them.
    */
   private emitNodesBlock(block: Block, scope: Scope): boolean {
-    if (
-      this.options.mode !== 'client' ||
-      !this.options.hoist ||
-      (block.kind === 'for' && block.window !== undefined)
-    ) {
+    if (this.options.mode !== 'client' || !this.options.hoist) {
       return false;
     }
     const anchor = this.anchor(scope, block);
@@ -3377,6 +3583,10 @@ export class Emitter {
       );
       return true;
     }
+    if (block.kind === 'for' && block.window !== undefined && anchor) {
+      this.emitWindowNodes(block, block.window, anchor);
+      return true;
+    }
     if (block.kind === 'for' || block.kind === 'repeat') {
       const item = this.unique('item');
       const index = this.unique('index');
@@ -3399,7 +3609,128 @@ export class Emitter {
       );
       return true;
     }
+    if (block.kind === 'offscreen') {
+      // The marker says which of the two it is: 1 for a body that renders, and -1 for one that
+      // has not rendered yet.
+      const body = this.bodyFunction(
+        '',
+        () => this.emitBody(block.body),
+        this.plan.bodyScopes.get(block.body),
+      );
+      this.code(
+        `$$b.nodes($$b.offscreenNodes(${marks}, ${this.expression(block.visible)}, ${body}))`,
+        this.settledMemos([block.visible], scope),
+      );
+      return true;
+    }
     return false;
+  }
+
+  /**
+   * In the browser, a windowed `#for` renders its first items, between spacers that give it the
+   * height of the rest, and starts the window of the browser. See `windowStart` of the core.
+   */
+  private emitWindowNodes(
+    block: Block & { kind: 'for' },
+    windowed: NonNullable<(Block & { kind: 'for' })['window']>,
+    anchor: { scope: string; index: number },
+  ): void {
+    const list = this.unique('list');
+    const shown = this.unique('shown');
+    // In the browser, the tag is known where the list is.
+    const spacer = this.parentSpacer() ?? 'div';
+    this.line('{');
+    this.line(`const ${list} = $$b.toList(${this.expression(block.list)});`);
+    this.line(
+      `const ${shown} = Math.min(${list}.length, ${windowed.count ? this.expression(windowed.count) : '20'});`,
+    );
+    const item = this.unique('item');
+    const index = this.unique('index');
+    const body = this.bodyFunction(
+      `${item}, ${index}`,
+      () => this.emitItem(block, item, index),
+      this.plan.bodyScopes.get(block.body),
+    );
+    const fallback = block.fallback;
+    const other =
+      fallback &&
+      this.bodyFunction('', () => this.emitBody(fallback), this.plan.bodyScopes.get(fallback));
+    this.html(
+      `<${spacer} data-window="before" aria-hidden="true" style="height: 0px"></${spacer}>`,
+    );
+    this.code(
+      `$$b.nodes($$b.listNodes(${anchor.scope}, ${anchor.index}, ${list}.slice(0, ${shown}), ${body}, ${other ?? 'undefined'}))`,
+    );
+    this.html(`<${spacer} data-window="after" aria-hidden="true" style="height: `);
+    this.code(`((${list}.length - ${shown}) * (${this.expression(windowed.height)}))`);
+    this.html(`px"></${spacer}><template b-b="`);
+    this.code(anchor.scope);
+    this.html(`:${anchor.index}" b-client="load=${this.plan.id}#w${anchor.index}"></template>`);
+    this.close();
+  }
+
+  /**
+   * In the browser, a `#try` that renders where it is gives its body and its `#catch` body as
+   * functions, so the markup around it and both bodies can clone. `tryNodes` runs the body, and
+   * the `#catch` body when it throws.
+   */
+  private emitTryNodes(block: Block & { kind: 'try' }, scope: Scope): void {
+    const body = this.bodyFunction(
+      '',
+      () => this.emitBody(block.body),
+      this.plan.bodyScopes.get(block.body),
+    );
+    const error = this.unique('error');
+    const fallback = this.bodyFunction(
+      error,
+      () => {
+        if (block.error) {
+          this.line(`const ${block.error.name} = ${error};`);
+        }
+        if (block.reset) {
+          this.line(`const ${block.reset.name} = undefined;`);
+        }
+        this.emitBody(block.fallback);
+      },
+      this.plan.bodyScopes.get(block.fallback),
+    );
+    // A wait of the body that fails ends in the boundary of the `#try`, and `fail` shows the
+    // `#catch` body in its place, as for any error of client code in the body.
+    const caught = this.plan.anchors.has(block) && tryCatchesClient(this.plan.graph.model, block);
+    this.open(scope, block);
+    this.code(`$$b.nodes($$b.tryNodes(${body}, ${fallback}${caught ? ', 1' : ''}))`);
+    this.end(block);
+  }
+
+  /**
+   * On the server, the place of markup here, as code. 1 when raw HTML inserted here stays between
+   * two comments around it, as siblings, in the browser's parse: the element around holds flow
+   * content, and no element above it reads its content as text, moves it (tables, `<select>`) or
+   * keeps it out of the document (`<template>`). 0 when it may not. At the top level of the
+   * component or of children, the elements above are the caller's, so the place comes from it:
+   * `$$place`, which is 2 at the top of the page, where the parser may move markup into the body.
+   */
+  private place(): string {
+    if (this.options.mode !== 'server') {
+      return '0';
+    }
+    for (const tag of this.elements) {
+      if (NOT_PRINTABLE.has(tag)) {
+        return '0';
+      }
+    }
+    const parent = this.elements.at(-1);
+    if (parent === undefined) {
+      return this.topPlace;
+    }
+    if (!PRINTABLE_PARENTS.has(parent)) {
+      return '0';
+    }
+    // In the `<body>` of the page, nothing of the caller is above.
+    if (this.elements.includes('body')) {
+      return '1';
+    }
+    return this.topPlace === '0' ? '0' : `${this.topPlace} && 1`;
   }
 
   /** The tag of a spacer in the element around, for a row of a table or an item of a list. */
@@ -3536,6 +3867,10 @@ export class Emitter {
         return;
       }
       case 'try': {
+        if (this.options.mode === 'client' && this.options.hoist) {
+          this.emitTryNodes(block, scope);
+          return;
+        }
         const before = this.unique('before');
         const error = this.unique('error');
         const server = this.options.mode === 'server';

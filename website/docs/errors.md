@@ -1,3 +1,7 @@
+---
+type: reference
+---
+
 # Compile errors
 
 Each compile error of brumate has a code. The code is part of the message, and `brumate check` prints it with a link to its section here. A `{name}` in a message is a part that varies.
@@ -2361,4 +2365,16 @@ A `<script>` in markup has `trigger` and `data-rerun`. A script with a trigger n
 
 ```brm
 <script src="https://example.com/chat.js" trigger="idle"></script>
+```
+
+## BRM217
+
+`#defer cannot be in the content of <{name}>, which can render it in the browser. Use #loading with a server function`
+
+A `#defer` is in the children of a component from another file, or in a `#template` that the page passes to it as a prop. The component can render them in the browser, such as an overlay that opens. The server cannot render the block again, so its body may never load.
+
+```brm
+#loading {
+  <Comments />
+}
 ```

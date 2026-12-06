@@ -1,3 +1,7 @@
+---
+type: concept
+---
+
 # Control flow
 
 Blocks start with `#`, such as `#if` and `#for`, and wrap their body in braces. A block's code ships to the browser only if what it depends on can change there. Otherwise the block is HTML only.
@@ -243,6 +247,8 @@ Type a note, then switch: the field empties, because the body renders again for 
 ```
 
 - A template can read the values of the component.
+- The body of a template runs once for each place that shows its call, and not at all for a call that no place shows. A call kept in a value, such as a `const`, a memo, a signal or a prop, runs where the value is inserted, so a call shown twice gives two copies. The page state sends such a call, so the browser can insert it again, such as in a block that opens later.
+- A handler can call a template, and a memo of a template call updates every place that shows it, also after the page resumes.
 - Declare templates at the top level of the markup or at the start of a block body.
 - A template can be passed as a prop, so a component renders your markup for its data. See [Components](./components.md#templates-as-props).
 
@@ -277,6 +283,7 @@ Type a note, then switch: the field empties, because the body renders again for 
 - An error in a component inside the body is caught too.
 - An error in the code of the body that runs in the browser is caught too. Both bodies ship when the body holds such code. See [Errors in the browser](./effects.md#errors-in-the-browser).
 - The markup of a `#template` counts as part of the body where it is called. An error of its browser code goes to the nearest `#try` around the call, wherever the template is declared and wherever else it is called.
+- A `#template` call that is kept in a value, such as `const row = item(1)` or a signal, a memo, a store, a module signal or a prop that holds it, renders where the value is inserted. An error of the template's markup goes to the `#try` around that insert, not to the one around the call. This holds on the server, after resume and in the browser, also when a later change makes the call throw, and for any expression of the insert that reads the value, such as `{row}`, `{box.row}` or `{row ? row : 0}`. A prop typed as strings, numbers or booleans only, a member or an element of a prop that the file types so (`{user.name}` with `{ user: { name: string } }`, `{items[0]}` with `string[]`), and a signal that starts as such a literal, cannot hold a call, so such a `#try` ships no code for it. A call that returns the value (`{wrap(item)}`) is not followed, and a signal that starts as a literal but is typed wider (`$signal<unknown>(0)`) counts as plain. An error in the arguments of the call, such as `item(load())`, is thrown where the call is written, so the `#try` around the call catches it, not the one around the insert.
 - When the body throws on the server, nothing it rendered reaches the page: not its markup, the blocks inside it, or the state of its components. A component's stylesheet that only the body rendered is sent with the next copy of the component, such as one in `#catch`.
 - `reset` runs in the browser. If the body throws again, `#catch` renders again.
 - In development, `error` is the real error. In production, it is a plain `Error` with the message of a `ServerError`, or a generic message such as "The page could not render this part". The real error is logged on the server, and no stack is ever sent.
@@ -374,3 +381,10 @@ Use it for tabs, steps of a form, or panels that the user switches between. Use 
 ## `#head`
 
 `#head` renders its body into the `<head>` of the page. See [`#head`](./page-metadata.md#head).
+
+## Related
+
+- [Blocks and markup](./reference-blocks.md): every block in one table.
+- [Markup](./markup.md): attributes, events and special elements.
+- [Async data](./async-data.md): `#loading` and `#defer`.
+- [State](./state.md): the values that blocks read.

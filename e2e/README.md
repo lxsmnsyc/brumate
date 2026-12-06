@@ -8,7 +8,7 @@ pnpm e2e
 
 ## Options
 
-- `--only website,todos,tracker,nitro,kit,ui,browser-async,scripts,transitions` runs only these suites.
+- `--only website,todos,tracker,nitro,kit,ui,browser-async,scripts,transitions,printed` runs only these suites.
 - `--no-build` uses the builds that are there. By default it runs `pnpm build`, then the build of each suite.
 - `--headed` shows the browser.
 - `--install-browser` downloads Playwright's Chromium when no Chrome is found.
@@ -42,7 +42,7 @@ Each check is a named step. Any uncaught error, console error or failed request 
 - Signing the guestbook calls a server function and refreshes the list. An empty name shows the error.
 - A link clicked before the core loads navigates, and the page works after it.
 
-`tracker` serves the production build of `examples/tracker` under the same policy. The prerendered `/about` is served as a file, without a policy, because its scripts have no nonce.
+`tracker` serves the Nitro build of `examples/tracker` with `serveNitro`: `node .output/server/index.mjs` behind a proxy that adds `require-trusted-types-for 'script'; trusted-types brumate` to each page. The entry of the app sends the nonce policy: it makes a nonce for each response, passes it to `handle`, which writes it on the default script tags, and sends `script-src 'nonce-…' 'strict-dynamic'; object-src 'none'; base-uri 'none'`. A page of the build is a file with no nonce, so it gets Trusted Types only. `serveNitro` fails the run when no page came with a nonce policy. The build prerenders `/about`, `/from`, `/team` and the pages of `/titles`. `/from` and `/titles` are files in `.output/public`. `/about` and `/team` have a `#defer` block, so they are written to the server assets, and the routes send them as the `shell`.
 
 - The list renders, and the activity feed streams in.
 - The search and the status filter the list.
@@ -54,8 +54,9 @@ Each check is a named step. Any uncaught error, console error or failed request 
 - Closing an issue shows before the server answers.
 - Delete opens a dialog that takes the focus. Esc closes it, and confirming deletes the issue.
 - A related issue that is gone shows the `#catch` of its `#try`.
-- Links and the back button load pages without a full page load, and `/about` opens from a link and as a file.
-- The `#defer` line of the prerendered `/about` renders on the server for the user who signed in, after a link and as a file.
+- Links and the back button load pages without a full page load, and `/about` opens from a link and directly.
+- The `#defer` line of `/about` renders on the server for the user who signed in, after a link and directly.
+- `/from` and the pages of `/titles` are served as files, with an etag and a length. `/about` and `/team` are sent as shells.
 - No page is wider than 320 px on a phone.
 - Without scripts, signing in works, and a short title shows its error with the title kept.
 
@@ -64,7 +65,7 @@ Each check is a named step. Any uncaught error, console error or failed request 
 - The page resumes, and its counter counts.
 - The form calls a server function and the list of notes refreshes, without loading a new page. An empty note shows the error.
 
-`kit` serves the production build of `examples/kit-app` under the same policy. Its page renders the components of `examples/ui-kit`, a package of components.
+`kit` serves the Nitro build of `examples/kit-app` with `serveNitro`, under the nonce policy of its entry and Trusted Types. Its page renders the components of `examples/ui-kit`, a package of components.
 
 - The components of the package render, with their scoped styles.
 - A handler of a package component resumes, and a memo of its module follows.
@@ -72,17 +73,24 @@ Each check is a named step. Any uncaught error, console error or failed request 
 - A server function of the package answers.
 - The app calls a module of reactive logic of the package.
 
-`ui` serves the production build of `examples/ui`, a page of every part of `@brumate/ui`, under the same policy.
+`ui` serves the Nitro build of `examples/ui`, a page of every part of `@brumate/ui`, with `serveNitro`, under the nonce policy of its entry and Trusted Types.
 
 - `VisuallyHidden`: the link that skips to the content takes no space until Tab reaches it, then shows, and a button with a hidden name has that name for screen readers.
 - axe-core finds no violations on the page.
 
-`browser-async` serves the production build of `examples/browser-async`, under the same policy. Each block opens in the browser, and the test settles its promises from the page, so no step waits on a timer.
+`browser-async` serves the Nitro build of `examples/browser-async` with `serveNitro`, under the nonce policy of its entry and Trusted Types. Each block opens in the browser, and the test settles its promises from the page, so no step waits on a timer.
 
 - `#if` branch and `#for` rows: a `#loading` fallback, an awaited memo and a promise in text, rows settling out of order.
 - Root boundary: a block outside every `#loading` keeps the old content until its memo settles.
 - `#loading (memo)`: the fallback shows again, and the same nodes and input value come back.
 - `#try`: a rejected wait shows the `#catch`.
+
+`printed` compiles small components with the built package, renders them in Node, and serves the pages. It checks the raw HTML that the page state leaves out and reads back from the page, in Chrome's parser.
+
+- Raw HTML in a `<div>` leaves the state, and the page reads it back with no marker left.
+- Raw HTML with `<html>` and `<body>` tags, in a `<button>`, in an `<li>`, or with a `<script>` stays in the state. The same HTML between markers shows that Chrome moves or changes it.
+- Raw HTML that copies the marker of a value, before or after it, leaves that value in the state, and the page reads no copy.
+- A `#try` whose `#loading` fails: in order, the `#catch` body replaces the whole body. Streamed, the page reads the value before the swap.
 
 ## Failures
 

@@ -167,6 +167,12 @@ export function skew(reason: 'call' | 'code' | 'defer'): void {
 /** The scopes of the page, by ID. */
 export const scopes: Map<ScopeId, Scope> = new Map();
 
+/**
+ * The scope of the template that made each node at the top of its clone. A clone names a scope
+ * on an element only when an update or a handler needs it, so a replace finds the rest here.
+ */
+export const templateNodes: WeakMap<Node, Scope> = new WeakMap();
+
 /** What modules of optional features add to the core. See `client-routes.ts` and `hot`. */
 export const hooks: {
   /** Changes a state record before its scopes are added, such as for a page that navigation added. */
@@ -250,9 +256,6 @@ export const valueRenders: Record<string, Component> = {};
 export const comments: Map<string, Comment> = new Map();
 
 export const elements: Map<string, Element> = new Map();
-
-/** The scopes whose bound elements appear more than once in the page: one render shown at two inserts. */
-export const sharedScopes: Set<ScopeId> = new Set();
 
 // Records of one render share references through an array, so a later record can settle a
 // promise of an earlier one. Each render on the page has its own array, by its `b-root`.

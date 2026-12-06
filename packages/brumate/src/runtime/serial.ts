@@ -165,7 +165,11 @@ const BindingPlugin = createPlugin<Binding, ReferenceNode>({
 const FunctionPlugin = createPlugin<object, ReferenceNode>({
   tag: 'brumate/function',
   skipPlainObjects: true,
-  test: (value) => typeof value === 'function' && functionReferences.has(value),
+  // An object is a call of a `#template`, which the browser makes again from its reference.
+  test: (value) =>
+    (typeof value === 'function' || typeof value === 'object') &&
+    value !== null &&
+    functionReferences.has(value),
   parse: parsers((value) => {
     const reference = functionReferences.get(value)!;
     // The arguments of a handler that `$handler` made go with it.
@@ -228,7 +232,11 @@ const InternalPlugin = createPlugin<Internal, { a: SerovalNode }>({
 const ChildrenPlugin = createPlugin<object, ReferenceNode>({
   tag: 'brumate/children',
   skipPlainObjects: true,
-  test: (value) => typeof value === 'object' && value !== null && CHILDREN_REF in value,
+  // Children with no export of their own hold the key with no reference, and send their HTML.
+  test: (value) =>
+    typeof value === 'object' &&
+    value !== null &&
+    (value as { [CHILDREN_REF]?: unknown })[CHILDREN_REF] !== undefined,
   parse: parsers((value) => {
     const reference = (value as { [CHILDREN_REF]: ChildrenReference })[CHILDREN_REF];
     const node: Record<string, unknown> = { a: reference.ref, b: reference.scope };
@@ -276,13 +284,50 @@ const PropPromisePlugin = createPlugin<PropPromise, { p: SerovalNode }>({
   deserialize: (node, ctx) => stateValues.q(ctx.deserialize(node.p)),
 });
 
+/**
+ * The raw HTML that a page printed between markers: the token of each value, the tokens that its
+ * state record wrote, and in development the component of each token, for the error of the
+ * browser when it cannot read one.
+ */
+export interface Printed {
+  tokens: WeakMap<object, string>;
+  /** The value of each token, so a token can be left out again. */
+  values: Map<string, object>;
+  used: Set<string>;
+  names?: Map<string, string>;
+}
+
+/** The raw HTML that the page being serialized printed. Set only around its state record. */
+let printed: Printed | undefined;
+
+/** Sets the raw HTML that the page printed with markers, for the state records that follow. */
+export function setPrinted(value: Printed | undefined): void {
+  printed = value;
+}
+
 /** HTML, such as the `children` of a component, so the client can insert it again. */
-const RawPlugin = createPlugin<Raw, { h: SerovalNode }>({
+const RawPlugin = createPlugin<Raw, { h: SerovalNode; t?: SerovalNode; n?: SerovalNode }>({
   tag: 'brumate/raw',
   skipPlainObjects: true,
   test: isRaw,
-  parse: parsers((value) => ({ h: rawHTML(value) })),
-  serialize: (node, ctx) => `$b.r(${ctx.serialize(node.h)})`,
+  // HTML that the page printed is read back from the page, by its token. See `setPrinted`.
+  parse: parsers((value): Record<'h' | 't' | 'n', unknown> => {
+    const token = printed?.tokens.get(value);
+    if (token === undefined) {
+      return { h: rawHTML(value) } as Record<'h' | 't' | 'n', unknown>;
+    }
+    printed!.used.add(token);
+    const name = printed!.names?.get(token);
+    return (name === undefined ? { t: token } : { t: token, n: name }) as Record<
+      'h' | 't' | 'n',
+      unknown
+    >;
+  }),
+  serialize: (node, ctx) =>
+    node.t === undefined
+      ? `$b.r(${ctx.serialize(node.h)})`
+      : `$b.d(${ctx.serialize(node.t)}${node.n === undefined ? '' : `,${ctx.serialize(node.n)}`})`,
+  // Data from the browser holds the HTML: only the page reads a token back.
   deserialize: (node, ctx) => stateValues.r(ctx.deserialize<string>(node.h)),
   validate: { h: v.string },
 });

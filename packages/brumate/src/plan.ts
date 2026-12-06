@@ -20,6 +20,7 @@ import type { Declaration, DeclarationKind, Diagnostic, Scope, Site } from './mo
 
 export { blockBodies };
 
+/** @internal */
 export interface ScopePlan {
   scope: Scope;
   /** Declarations that client code reads, in slot order. */
@@ -39,9 +40,13 @@ function unparen(node: oxc.Node): oxc.Node {
   return current;
 }
 
-/** A markup node or a site that the client must find in the page. */
+/**
+ * A markup node or a site that the client must find in the page.
+ * @internal
+ */
 export type AnchorTarget = Markup | Site;
 
+/** @internal */
 export interface Plan {
   graph: Graph;
   /** The name of the component function, from the file name. */
@@ -79,8 +84,18 @@ export interface Plan {
   childrenRenders: Map<ComponentNode | DynamicTagNode, { symbol: string; scope: Scope }>;
   /** True when the markup holds a `<script src>` or `<script inline>`, which the emit sets. */
   scripts: boolean;
+  /**
+   * True when a template of the browser renders from HTML and holds a place for nodes in it, which
+   * the emit sets. Its inserts need the code that parses the places.
+   */
+  rawPlaces: boolean;
   /** True when markup holds `viewTransition` or `viewTransitionName`, which the emit sets. */
   viewTransitions: boolean;
+  /**
+   * True when an insert of the server can print raw HTML between markers, which the page state
+   * reads back, which the emit sets. See `Emitter.place`.
+   */
+  printed: boolean;
   /**
    * The component whose children hold a block, for the blocks in children. The browser renders
    * the new bodies of such a block with the contexts of that component, as the server does.
@@ -216,7 +231,10 @@ const NO_SLOT = new Set<DeclarationKind>([
   'reset',
 ]);
 
-/** Returns the component name for a file name, such as `TodoList` for `todo-list.brm`. */
+/**
+ * Returns the component name for a file name, such as `TodoList` for `todo-list.brm`.
+ * @internal
+ */
 export function getComponentName(filename: string): string {
   const base = filename
     .split(/[\\/]/)
@@ -429,6 +447,7 @@ export function clientState(
   return { isLiveSite, clientSites, slots };
 }
 
+/** @internal */
 export function createPlan(
   file: SFCFile,
   graph: Graph,
@@ -852,7 +871,9 @@ export function createPlan(
     symbols,
     childrenRenders,
     scripts: false,
+    rawPlaces: false,
     viewTransitions: false,
+    printed: false,
     blockHolders,
     clientSites,
     diagnostics,

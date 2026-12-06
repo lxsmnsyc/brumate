@@ -1,7 +1,7 @@
 // Smoke tests in Chrome: builds the website and examples, serves each one,
 // and uses it as a person would. See README.md.
 //
-//   pnpm e2e [--only website,todos,tracker,nitro,kit,ui,browser-async,trace,scripts,transitions] [--no-build] [--headed] [--install-browser]
+//   pnpm e2e [--only website,todos,tracker,nitro,kit,ui,browser-async,trace,scripts,transitions,printed] [--no-build] [--headed] [--install-browser]
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { chromium } from 'playwright-core';
@@ -12,6 +12,7 @@ import { Runner, exec, indent, repo } from './lib.mjs';
 import * as browserAsync from './suites/browser-async/index.mjs';
 import * as kit from './suites/kit.mjs';
 import * as nitro from './suites/nitro.mjs';
+import * as printed from './suites/printed.mjs';
 import * as scripts from './suites/scripts.mjs';
 import * as transitions from './suites/transitions.mjs';
 import * as todos from './suites/todos.mjs';
@@ -31,6 +32,7 @@ const SUITES = {
   trace,
   scripts,
   transitions,
+  printed,
 };
 
 const { values } = parseArgs({
@@ -45,7 +47,7 @@ const { values } = parseArgs({
 
 if (values.help) {
   console.log(`pnpm e2e [options]
-  --only website,todos,tracker,nitro,kit,ui,browser-async,trace,scripts,transitions  run these suites (default: all)
+  --only website,todos,tracker,nitro,kit,ui,browser-async,trace,scripts,transitions,printed  run these suites (default: all)
   --no-build                              use the builds that are there
   --headed                                show the browser
   --install-browser                       download Playwright's Chromium when no Chrome is found`);
@@ -88,6 +90,26 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
   });
 }
 
+// The server treats an agent with "Headless" as a crawler and renders #loading and #defer bodies in
+// place, so no step would see streaming. Every context gets the agent of a real browser instead.
+// A step that wants the crawler passes its own userAgent.
+async function useBrowserAgent(target) {
+  const probe = await target.newPage();
+  const agent = (await probe.evaluate(() => navigator.userAgent)).replace(
+    'HeadlessChrome',
+    'Chrome',
+  );
+  await probe.close();
+  const newContext = target.newContext.bind(target);
+  target.newContext = (options) => newContext({ userAgent: agent, ...options });
+  target.newPage = async (options) => {
+    const context = await target.newContext(options);
+    const page = await context.newPage();
+    page.on('close', () => void context.close().catch(() => {}));
+    return page;
+  };
+}
+
 async function buildAll() {
   const steps = [['pnpm', ['build']], ...names.flatMap((name) => SUITES[name].build)];
   console.log('Building');
@@ -112,6 +134,7 @@ try {
     exitCode = 1;
   } else {
     browser = await chromium.launch({ ...launch, headless: !values.headed });
+    await useBrowserAgent(browser);
     for (const name of names) {
       console.log(`\n${name}`);
       const suite = SUITES[name];

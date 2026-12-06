@@ -24,10 +24,16 @@ import type { SourceMap } from './sourcemap.ts';
 import { Patch } from './codegen/patch.ts';
 import { planModuleSignals } from './module-signals.ts';
 
-/** The query of the shared module of a module of reactive logic. */
+/**
+ * The query of the shared module of a module of reactive logic.
+ * @internal
+ */
 export const SHARED_QUERY = '?brumate-shared';
 
-/** A piece of a module function that the shared module holds. */
+/**
+ * A piece of a module function that the shared module holds.
+ * @internal
+ */
 export interface SharedSite {
   /** The name of its export. */
   name: string;
@@ -236,7 +242,10 @@ function analyze(module: ReactiveModule): Analysis {
   return analysis;
 }
 
-/** The pieces of the functions of a module that its shared module holds, by their offset in the module. */
+/**
+ * The pieces of the functions of a module that its shared module holds, by their offset in the module.
+ * @internal
+ */
 export function sharedSites(module: ReactiveModule): Map<number, SharedSite> {
   const shared = new Map<number, SharedSite>();
   for (const [offset, { site }] of analyze(module).sites) {

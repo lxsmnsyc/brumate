@@ -32,23 +32,23 @@ The parts render no CSS. Style them with classes and the `data-*` attributes of 
 
 ## The attributes
 
-| Attribute            | When                                                                    |
-| -------------------- | ----------------------------------------------------------------------- |
-| `data-hovered`       | A mouse or a pen is over the part. A touch never hovers.                |
-| `data-pressed`       | A pointer or a key holds the part down.                                 |
-| `data-focused`       | The part, or its input, has focus.                                      |
-| `data-focus-visible` | The focus shows as a ring, as `:focus-visible` says, such as after Tab. |
-| `data-selected`      | A toggle, a box, a radio, an item or a tab is on.                       |
-| `data-disabled`      | The part is disabled.                                                   |
-| `data-invalid`       | A field has errors.                                                     |
-| `data-readonly`      | A field is read only.                                                   |
-| `data-required`      | A field is required.                                                    |
-| `data-pending`       | A `Button` has `isPending`.                                             |
-| `data-open`          | A `Select`, `ComboBox` or `DatePicker` has its list open.               |
-| `data-expanded`      | A `Disclosure`, a tree row or a panel is open.                          |
-| `data-placeholder`   | A `SelectValue` shows nothing chosen.                                   |
-| `data-orientation`   | A list, tabs, a toolbar or a slider: `horizontal` or `vertical`.        |
-| `data-placement`     | A `Popover`, `Tooltip` or `OverlayArrow`: the side it took.             |
+| Attribute            | When                                                                                                     |
+| -------------------- | -------------------------------------------------------------------------------------------------------- |
+| `data-hovered`       | A mouse or a pen is over the part. A touch never hovers.                                                 |
+| `data-pressed`       | A pointer or a key holds the part down.                                                                  |
+| `data-focused`       | The part, or its input, has focus.                                                                       |
+| `data-focus-visible` | The focus shows as a ring, as `:focus-visible` says, such as after Tab.                                  |
+| `data-selected`      | A toggle, a box, a radio, an item or a tab is on.                                                        |
+| `data-disabled`      | The part is disabled.                                                                                    |
+| `data-invalid`       | A field has errors.                                                                                      |
+| `data-readonly`      | A field is read only.                                                                                    |
+| `data-required`      | A field is required.                                                                                     |
+| `data-pending`       | A `Button` has `isPending`.                                                                              |
+| `data-open`          | A `Select`, `ComboBox`, `DatePicker` or `DateRangePicker` is open, or a `MenuItem` has its submenu open. |
+| `data-expanded`      | A `Disclosure`, a tree row or a panel is open.                                                           |
+| `data-placeholder`   | A `SelectValue` shows nothing chosen.                                                                    |
+| `data-orientation`   | A list, tabs, a toolbar or a slider: `horizontal` or `vertical`.                                         |
+| `data-placement`     | A `Popover`, `Tooltip` or `OverlayArrow`: the side it took.                                              |
 
 Each part lists its own attributes on its page.
 
@@ -95,7 +95,7 @@ A `Checkbox`, a `Radio` and a `Switch` hide their native input, which keeps work
 ## Overlays and transitions
 
 - An overlay renders in a layer at the end of `<body>`, so a rule that depends on a parent of the trigger does not reach it. Give the overlay its own class, and put custom properties of your theme on that class too.
-- `transition` on a `Popover`, `ModalOverlay`, `Tooltip`, `DisclosurePanel` or `ToastRegion` keeps it in the page while it leaves. Put the resting look on the class and the closed look on `[data-closed]`, with a `transition` on the class. The same rule plays in and out.
+- `transition` on a `Popover`, `ModalOverlay`, `Modal`, `Tooltip`, `DisclosurePanel` or `ToastRegion` keeps it in the page while it leaves. Put the resting look on the class and the closed look on `[data-closed]`, with a `transition` on the class. The same rule plays in and out.
 - `data-enter`, `data-leave` and `data-transition` mark the frames of the move, for a keyframe animation.
 - Wrap the rule in `@media (prefers-reduced-motion: reduce)` and set `transition: none`.
 
