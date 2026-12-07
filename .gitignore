@@ -9,3 +9,6 @@ dist/
 node_modules
 *.vsix
 .output/
+
+# Local state of wrangler pages dev
+.wrangler/

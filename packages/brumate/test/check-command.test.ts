@@ -111,7 +111,7 @@ describe('codes', () => {
     for (const entry of ERRORS) {
       expect(page).toContain(`\n## ${entry.code}\n`);
       expect(entry.link).toBe(
-        `https://brumate-docs.vercel.app/docs/errors#${entry.code!.toLowerCase()}`,
+        `https://brumate-docs.pages.dev/docs/errors#${entry.code!.toLowerCase()}`,
       );
     }
   });
@@ -208,11 +208,11 @@ describe('check', () => {
         severity: 'error',
         message: 'Unexpected closing tag',
         code: 'BRM009',
-        link: 'https://brumate-docs.vercel.app/docs/errors#brm009',
+        link: 'https://brumate-docs.pages.dev/docs/errors#brm009',
         source: 'brumate',
       }),
     ).toBe(
-      'A.brm:5:3: error BRM009: Unexpected closing tag\n  https://brumate-docs.vercel.app/docs/errors#brm009',
+      'A.brm:5:3: error BRM009: Unexpected closing tag\n  https://brumate-docs.pages.dev/docs/errors#brm009',
     );
   });
 });
@@ -327,7 +327,7 @@ describe('brumate check', () => {
     expect(files(records)).toEqual(['A.brm', 'B.brm']);
     for (const record of records) {
       expect(record.code).toMatch(/^BRM\d{3}$/);
-      expect(record.link).toMatch(/^https:\/\/brumate-docs\.vercel\.app\/docs\/errors#brm\d{3}$/);
+      expect(record.link).toMatch(/^https:\/\/brumate-docs\.pages\.dev\/docs\/errors#brm\d{3}$/);
       expect(record.range!.start.line).toBeGreaterThan(0);
     }
   });
