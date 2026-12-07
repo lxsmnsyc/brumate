@@ -23,7 +23,7 @@ export interface ErrorEntry {
  */
 
 /** The address of the docs site. Change it here when the site moves. */
-export const DOCS_SITE = 'https://brumate-docs.vercel.app';
+export const DOCS_SITE = 'https://brumate-docs.pages.dev';
 
 /** The page of the docs that explains every code, with one anchor for each. */
 export const ERRORS_PAGE: string = `${DOCS_SITE}/docs/errors`;

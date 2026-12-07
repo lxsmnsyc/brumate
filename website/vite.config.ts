@@ -63,16 +63,8 @@ function scriptNames(manifest: Record<string, { file: string }>): string {
   return `<link rel="script-names" href="${base}${file}">`;
 }
 
-/**
- * The address of the site, for link previews, which need absolute URLs. `SITE_URL` sets it.
- * On Vercel it is the production domain of the project.
- */
-const siteUrl = (
-  process.env.SITE_URL ??
-  (process.env.VERCEL_PROJECT_PRODUCTION_URL
-    ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
-    : 'http://localhost:5180')
-).replace(/\/$/, '');
+/** The address of the site, for link previews, which need absolute URLs. `SITE_URL` sets it. */
+const siteUrl = (process.env.SITE_URL ?? 'https://brumate-docs.pages.dev').replace(/\/$/, '');
 
 export default defineConfig({
   base,
