@@ -7,8 +7,8 @@ const repo = fileURLToPath(new URL('../../..', import.meta.url));
 
 /** Folders of the repository that an app never writes the Vite client tag in. */
 const ROOTS = ['examples', 'website/docs', 'benchmarks', 'website/scripts'];
-/** Folders that hold no source, and the benchmark that is pinned to brumate 0.3.0. */
-const SKIPPED = new Set(['node_modules', 'dist', '.output', '.vite', 'brumate-0.3']);
+/** Folders that hold no source. */
+const SKIPPED = new Set(['node_modules', 'dist', '.output', '.vite']);
 function listFiles(directory: string, found: string[]): string[] {
   for (const entry of readdirSync(directory, { withFileTypes: true })) {
     if (SKIPPED.has(entry.name)) {
