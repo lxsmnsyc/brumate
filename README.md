@@ -112,7 +112,7 @@ Minor work (features, minor fixes, docs of unreleased work) goes to pull request
 
 ## Benchmarks
 
-[`benchmarks`](./benchmarks) builds the same three pages with brumate, brumate 0.3.0, Qwik 1, Qwik 2 and Marko 6: a small counter and todo app, a dashboard with 50 rarely used widgets, and a table of rows from js-framework-benchmark. It compares the client code each page loads, the size of the server-rendered HTML, how fast the server renders, and the work of the browser after a click. It needs a local Chrome for the browser metrics.
+[`benchmarks`](./benchmarks) builds the same three pages with brumate, Qwik 1, Qwik 2 and Marko 6: a small counter and todo app, a dashboard with 50 rarely used widgets, and a table of rows from js-framework-benchmark. It compares the client code each page loads, the size of the server-rendered HTML, how fast the server renders, and the work of the browser after a click. It needs a local Chrome for the browser metrics.
 
 ```bash
 pnpm bench
