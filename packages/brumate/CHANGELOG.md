@@ -1,5 +1,48 @@
 # brumate
 
+## 0.10.0
+
+### Minor Changes
+
+- db74098: - `handle` of `virtual:brumate/routes` sends the client scripts when you pass no `scripts`. A `scripts` you pass, including `''`, still wins.
+  - The dev server gets the Vite client and the client entry of the app (the first non-HTML `input` of the client build), or the start module when the app has none. A production build gets the tag of the same entry from the client manifest.
+  - The default tags carry the `nonce` option of the render.
+  - The dev scripts follow `base`.
+  - A server build that uses the routes fails when the client build is missing. Build the client first.
+  - The new `clientOutDir` option names the output directory of the client build. A client built to a directory other than `dist/client` (or the client environment's output) needs it, or the server build fails.
+  - The client build writes `.vite/manifest.json` unless `build.manifest` is set.
+- f4f3c32: - `vite dev` serves the pages of `src/routes`, so an app needs no `server.ts` in development.
+  - The plugin sets `appType: 'custom'` for the dev server when the config leaves it unset. That turns off Vite's fallback to a root `index.html`.
+  - The pages are not served with `server.middlewareMode` or with Nitro. With `appType: 'spa'` or `'mpa'` they are not served either, and a warning says why.
+- 2d2f4dd: - The page state leaves out raw HTML of 256 characters or more that the page printed in a flow element such as a `<div>`. The browser reads it back from the page while it parses, so navigation responses of the website are 17 to 20% smaller gzipped.
+  - Raw HTML in an `<a>`, a `<p>`, a `<button>`, a list item, a table, a `<template>` or a `#head` body stays in the state.
+  - So does raw HTML that the parser would change, such as an unclosed element, a `<script>` or a `<pre>` that starts with a newline.
+  - A render in order, which crawlers get, keeps every value in the state.
+  - The markers come from the route, so a static build gives the same pages each time.
+  - An app with no insert where raw HTML can print this way gets no reader in its client code.
+- 05eccff: - The server gives each place that shows a `#template` call its own scope, also when a memo, signal, `const`, prop or context holds it.
+  - A `#template` body runs once for each place that shows its call, and not at all for a call that no place shows.
+  - The page state sends such a call, so the browser can insert it again, such as in a block that opens later.
+  - A memo of the call of a `#template` that a prop passes no longer breaks the page state.
+  - A `const` of a template call shown twice keeps both copies in markup that the browser renders.
+  - A handler that calls a `#template` no longer throws that the template is not defined.
+
+### Patch Changes
+
+- e81e390: - A `#defer` block in the children of an overlay from another file is a compile error (BRM217). Such a block never loaded its body.
+  - `analyzeProjectDefers` finds these blocks across a project. The Vite plugin and `brumate check` use it.
+- 039a8ba: - The body of a `#defer` block keeps the rules of its block `<style>` after a client navigation. The request for the body sends the style of the component that holds the block, because navigation removes a stylesheet that no element uses while only the fallback shows.
+  - The `#defer` bodies that a prerendered page fills in its own response wait for their stylesheets before they swap in, as the bodies of a request do. The `#loading` bodies wait for the stylesheets that their markup links too. The fallback of the next `#reveal` and the head of the body apply after the body. The swap script of a streamed page grows by about 390 bytes gzipped.
+- a8f7207: The links in compiler errors and in the brumate skill point to https://brumate-docs.pages.dev, where the documentation moved. Links to https://brumate-docs.vercel.app redirect there.
+- f270f98: A server build that finds no `.brumate/hints.json` now warns "Build the client first" once, also when it is a build of an environment and only calls `render()`. Before, only a build with `build.ssr` warned, and the pages loaded no client code without a message.
+- 0f7c50d: - `prerender` writes pages in a Nitro build. Pages with `#defer` blocks become server assets that `handle` sends as the `shell`, and the other pages are files in the client output. A shell's script tags get the request's nonce.
+  - A build of several environments writes `.brumate/hints.json` and `build.json` to the client output, and the server and the client share one build ID, so skew protection compares the same ID.
+- 56768df: - The `handle` options of `virtual:brumate/routes` are typed as `RouteOptions`.
+- 050eb5a: Update seroval and seroval-plugins to 1.9.0, and @seroval/transport to 0.2.0.
+- 4673289: - The brumate skill tells agents never to write the client script tags: `handle` adds them.
+- 58a6ce7: - A `#template` call that a signal, a store, a module signal or a prop holds now throws into the `#try` around its insert in the browser when a change makes its markup throw, as it does on the server. This holds for any insert expression that reads the value, such as `{box.row}` or `{c ? c : 0}`. The page shows the `#catch` body and no longer logs an uncaught error.
+  - A `#try` whose body inserts such a value now ships its `#catch` body and an error table, about 0.9 kB of raw code for each such component. This happens for a prop typed `unknown`, an object or a named type, and for a signal that does not start as a literal. A prop typed as strings, numbers or booleans, a plain member or element of a typed prop, a literal signal, a context value and `children` add nothing.
+
 ## 0.9.1
 
 ### Patch Changes
