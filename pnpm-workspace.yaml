@@ -16,5 +16,6 @@ allowBuilds:
   esbuild: false
 
 minimumReleaseAgeExclude:
-  - seroval@1.7.0
-  - seroval-plugins@1.7.0
+  - seroval@1.9.0
+  - seroval-plugins@1.9.0
+  - '@seroval/transport@0.2.0'

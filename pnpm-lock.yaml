@@ -502,8 +502,8 @@ importers:
   packages/brumate:
     dependencies:
       '@seroval/transport':
-        specifier: ^0.1.0
-        version: 0.1.0(seroval@1.8.0)
+        specifier: ^0.2.0
+        version: 0.2.0(seroval@1.9.0)
       '@twinkleplop/core':
         specifier: 0.3.1
         version: 0.3.1
@@ -526,11 +526,11 @@ importers:
         specifier: ^7.1.6
         version: 7.1.6
       seroval:
-        specifier: ^1.8.0
-        version: 1.8.0
+        specifier: ^1.9.0
+        version: 1.9.0
       seroval-plugins:
-        specifier: ^1.8.0
-        version: 1.8.0(seroval@1.8.0)
+        specifier: ^1.9.0
+        version: 1.9.0(seroval@1.9.0)
     devDependencies:
       '@opentelemetry/api':
         specifier: ^1.10.0
@@ -2525,8 +2525,8 @@ packages:
     resolution: {integrity: sha512-Nqc90v4lWCXyakD6xNyNACBJNJ0tNCwj2WNk/7ivyacYHxiITVgmLUFXTBOeCdy79iz6HtN9Y31uw/jbLrdOAg==}
     engines: {node: '>=20.0.0'}
 
-  '@seroval/transport@0.1.0':
-    resolution: {integrity: sha512-T3sCgShGYz74KcZwHVP4YV/IneoQV7RhorGOyiLs8vsuCb1qP+pH7yyPPd1xP9tlPacyfmHYLeSkheINMZiC0w==}
+  '@seroval/transport@0.2.0':
+    resolution: {integrity: sha512-/k74q0gpRS7+DXgu8yRf/69QGDwAdd2/UY2MxMUGJM+AOx/EkWSYNm/0+Xbps+9YJJdZnXU3NwaiLhRZBlSU3A==}
     engines: {node: '>=20'}
     peerDependencies:
       seroval: ^1.8.0
@@ -4200,14 +4200,14 @@ packages:
     engines: {node: '>=10'}
     hasBin: true
 
-  seroval-plugins@1.8.0:
-    resolution: {integrity: sha512-96vBb12rDvPPwdKUgWw1op3fGq8AVBFOr0IllbnM72yR5J9WWXF18cQ4g1XfDO7HCyh2dt70P3XdtyRayP8FWg==}
+  seroval-plugins@1.9.0:
+    resolution: {integrity: sha512-ddtf+2TXibqr8vjqbRCgszdiXrP8Zj1J6Xp+oyJHSIAv2ug66FCjBlJfjYYZEs3UUn9J4QuKxlGMpaFS9+YsEg==}
     engines: {node: '>=20'}
     peerDependencies:
       seroval: ^1.8.0
 
-  seroval@1.8.0:
-    resolution: {integrity: sha512-W5N4cMPc58lypAsScCmhGTyZxNZ6gPHvLHtMqtyvDFpfyNDsH1QjU0nI9Lr34+Q5ZLPsWeqOhkgTY5XtaPVQ4A==}
+  seroval@1.9.0:
+    resolution: {integrity: sha512-i/AC8EzI3LzDwAsFSZagNXviWzaOu3WXm9s740209cC1QMURLgfu0FCDhzgY2M6IExuMgjBJJDvd9IxLL5BSiA==}
     engines: {node: '>=20'}
 
   shell-quote@1.12.0:
@@ -5993,9 +5993,9 @@ snapshots:
 
   '@secretlint/types@10.2.2': {}
 
-  '@seroval/transport@0.1.0(seroval@1.8.0)':
+  '@seroval/transport@0.2.0(seroval@1.9.0)':
     dependencies:
-      seroval: 1.8.0
+      seroval: 1.9.0
 
   '@sindresorhus/merge-streams@2.3.0': {}
 
@@ -7772,11 +7772,11 @@ snapshots:
 
   semver@7.8.5: {}
 
-  seroval-plugins@1.8.0(seroval@1.8.0):
+  seroval-plugins@1.9.0(seroval@1.9.0):
     dependencies:
-      seroval: 1.8.0
+      seroval: 1.9.0
 
-  seroval@1.8.0: {}
+  seroval@1.9.0: {}
 
   shell-quote@1.12.0: {}
 
