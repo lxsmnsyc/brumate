@@ -512,8 +512,8 @@ importers:
   packages/brumate:
     dependencies:
       '@seroval/transport':
-        specifier: ^0.1.0
-        version: 0.1.0(seroval@1.9.0)
+        specifier: ^0.2.0
+        version: 0.2.0(seroval@1.9.0)
       '@twinkleplop/core':
         specifier: 0.3.1
         version: 0.3.1
@@ -2535,8 +2535,8 @@ packages:
     resolution: {integrity: sha512-Nqc90v4lWCXyakD6xNyNACBJNJ0tNCwj2WNk/7ivyacYHxiITVgmLUFXTBOeCdy79iz6HtN9Y31uw/jbLrdOAg==}
     engines: {node: '>=20.0.0'}
 
-  '@seroval/transport@0.1.0':
-    resolution: {integrity: sha512-T3sCgShGYz74KcZwHVP4YV/IneoQV7RhorGOyiLs8vsuCb1qP+pH7yyPPd1xP9tlPacyfmHYLeSkheINMZiC0w==}
+  '@seroval/transport@0.2.0':
+    resolution: {integrity: sha512-/k74q0gpRS7+DXgu8yRf/69QGDwAdd2/UY2MxMUGJM+AOx/EkWSYNm/0+Xbps+9YJJdZnXU3NwaiLhRZBlSU3A==}
     engines: {node: '>=20'}
     peerDependencies:
       seroval: ^1.8.0
@@ -4226,21 +4226,11 @@ packages:
     engines: {node: '>=10'}
     hasBin: true
 
-  seroval-plugins@1.8.0:
-    resolution: {integrity: sha512-96vBb12rDvPPwdKUgWw1op3fGq8AVBFOr0IllbnM72yR5J9WWXF18cQ4g1XfDO7HCyh2dt70P3XdtyRayP8FWg==}
-    engines: {node: '>=20'}
-    peerDependencies:
-      seroval: ^1.8.0
-
   seroval-plugins@1.9.0:
     resolution: {integrity: sha512-ddtf+2TXibqr8vjqbRCgszdiXrP8Zj1J6Xp+oyJHSIAv2ug66FCjBlJfjYYZEs3UUn9J4QuKxlGMpaFS9+YsEg==}
     engines: {node: '>=20'}
     peerDependencies:
       seroval: ^1.8.0
-
-  seroval@1.8.0:
-    resolution: {integrity: sha512-W5N4cMPc58lypAsScCmhGTyZxNZ6gPHvLHtMqtyvDFpfyNDsH1QjU0nI9Lr34+Q5ZLPsWeqOhkgTY5XtaPVQ4A==}
-    engines: {node: '>=20'}
 
   seroval@1.9.0:
     resolution: {integrity: sha512-i/AC8EzI3LzDwAsFSZagNXviWzaOu3WXm9s740209cC1QMURLgfu0FCDhzgY2M6IExuMgjBJJDvd9IxLL5BSiA==}
@@ -6029,7 +6019,7 @@ snapshots:
 
   '@secretlint/types@10.2.2': {}
 
-  '@seroval/transport@0.1.0(seroval@1.9.0)':
+  '@seroval/transport@0.2.0(seroval@1.9.0)':
     dependencies:
       seroval: 1.9.0
 
@@ -6499,8 +6489,8 @@ snapshots:
       oxc-parser: 0.154.0
       postcss: 8.5.31
       postcss-selector-parser: 7.1.6
-      seroval: 1.8.0
-      seroval-plugins: 1.8.0(seroval@1.8.0)
+      seroval: 1.9.0
+      seroval-plugins: 1.9.0(seroval@1.9.0)
     optionalDependencies:
       less: 4.9.1(supports-color@7.2.0)
       sass: 1.105.2
@@ -7824,15 +7814,9 @@ snapshots:
 
   semver@7.8.5: {}
 
-  seroval-plugins@1.8.0(seroval@1.8.0):
-    dependencies:
-      seroval: 1.8.0
-
   seroval-plugins@1.9.0(seroval@1.9.0):
     dependencies:
       seroval: 1.9.0
-
-  seroval@1.8.0: {}
 
   seroval@1.9.0: {}
 
