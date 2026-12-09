@@ -1,7 +1,7 @@
 ---
 id: browser-build-target
 title: Set the client build target from the browser query
-status: todo
+status: active
 priority: must
 type: feature
 story: browser-support

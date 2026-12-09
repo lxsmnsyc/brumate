@@ -1,7 +1,7 @@
 ---
 id: browser-compat-check
 title: Check shipped client code against the browser query
-status: active
+status: done
 priority: must
 type: chore
 story: browser-support
