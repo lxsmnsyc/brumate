@@ -1,7 +1,7 @@
 ---
 id: release-0.10
 title: Release brumate 0.10.0
-status: active
+status: released
 priority: must
 type: release
 story:
@@ -67,9 +67,9 @@ Promote `release/0.10` to `main` and publish brumate 0.10.0 and @brumate/ui, wit
 
 ## Acceptance
 
-- [ ] Open should and could nodes of 0.10.0 are moved to the next milestone, and the changesets on `release/0.10` are merged.
-- [ ] All checks pass; the results and the todos size are in the outcome.
-- [ ] The maintainer merges the promotion and the Version Packages pull requests, and brumate 0.10.0 is on npm.
+- [x] Open should and could nodes of 0.10.0 are moved to the next milestone, and the changesets on `release/0.10` are merged.
+- [x] All checks pass; the results and the todos size are in the outcome.
+- [x] The maintainer merges the promotion and the Version Packages pull requests, and brumate 0.10.0 is on npm.
 
 ## Sizing
 

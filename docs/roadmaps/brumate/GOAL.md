@@ -22,14 +22,15 @@ branches:
   # merged into it after every patch release from `main`.
   # After 0.8.0 merged (the maintainer, 2026-11-18): 0.9.0 work targets `release/0.9`, cut from `main`.
   # After 0.9.0 merged (the maintainer, 2026-11-25): 0.10.0 work targets `release/0.10`, cut from `main`.
-  feature: release/0.10
-  fix: release/0.10
-  docs: release/0.10
-  chore: release/0.10
-  refactor: release/0.10
-  spike: release/0.10
+  # After 0.10.0 merged (the maintainer, 2026-12-09): 0.11.0 work targets `release/0.11`, cut from `main`.
+  feature: release/0.11
+  fix: release/0.11
+  docs: release/0.11
+  chore: release/0.11
+  refactor: release/0.11
+  spike: release/0.11
   hotfix: main
-  promote: release/0.10 -> main
+  promote: release/0.11 -> main
 ---
 
 # brumate
@@ -77,7 +78,7 @@ Milestones are releases (the maintainer, 2026-10-29).
 - 0.8.0 (cut approved 2026-11-09, ../../debates/0.8.0-cut/debate.md; 8 features after its amendments: for-leave is parked and editor-sizes is dropped): 10 features as must nodes, on `release/0.8`: dev-dock-redesign, devtools-copy, color-scheme, context-menu, popover-group-alert (counted once), derived-stores, head-rerun-scripts, block-styles (the 0.7.0 reserve, from the backlog), dev-setup-in-plugin and editor-sizes. Should, shipped uncounted: partial-route-responses, tsc-check-api, part-guides, skill-tasks, skill-blocks-typecheck, clone-remaining-bodies, no-client-html, render-memo-reads, cold-paths-spike, coverage-script, seroval-1-8 (added 2026-11-09). Could: inlining-spike, store-lens-spike, loader-preload-spike. Should fixes (moved from 0.8.1 on 2026-11-13, since 0.8.0 was not released): ref-element-writes, template-context, pending-read, children-rerender and resume-test-races; all five were still open when release-0.8 started (2026-11-15) and moved back to 0.8.1. release-0.8 waits only for the must nodes.
 - 0.8.1 (2026-11-12): patch fixes of 0.8.0 behavior, from `main` after the 0.8.0 promotion. Its five planned fixes moved to 0.8.0 on 2026-11-13 and back on 2026-11-15, still open: ref-element-writes, template-context, pending-read, children-rerender and resume-test-races. Bugs found on `main` during 0.9.0 work join it; with none, release-0.8.1 closes without a release. release-0.8.1 waits for them and merges `main` into `release/0.9`.
 - 0.9.0 (cut approved 2026-11-12, ../../debates/0.9.0-cut/debate.md): 9 features as must nodes after its amendments, on `release/0.9`, cut from `main` when release-0.8 ends: external-scripts, async-effects, produce-map-set, effect-copy-warning, style-scope-where, observability, style-files (a story, its spike first), module-signals and view-transitions. mcp-server was deferred to the backlog on 2026-11-18, and partial-route-responses was parked after the navigation debate (../../debates/navigation/debate.md); state-dedupe-spike (should, gated) came from that debate. skill-0-9-apis and server-components-spike (gated) are must too, uncounted; the spike was a no-go on 2026-11-19 and server-components stays parked. Should, shipped uncounted (re-cut 2026-11-19 by the maintainer): skill-blocks-typecheck, coverage-script and tsc-check-api. part-guides, clone-remaining-bodies, no-client-html and state-dedupe-spike moved to 0.10.0. release-0.9 waits only for the must nodes.
-- 0.10.0 (opened 2026-11-19): the four should nodes moved from 0.9.0. Its cut is not planned yet.
+- 0.10.0 (opened 2026-11-19; cut in chat 2026-11-25, released 2026-12-09): one must story, client-scripts, on `release/0.10`. Should, all shipped: the four nodes moved from 0.9.0 (part-guides, clone-remaining-bodies, no-client-html, state-dedupe-spike), fixed-walks, state-printed-html, the `#defer` and `#template` fixes, and the docs and ui skill audits. i18n and brumate-node were dropped.
 - 0.11.0 (cut in chat 2026-12-06, on `release/0.11` once release-0.10 ends): four must stories, outlines until refined: invariants (find the implicit invariants, prove them or find counterexamples), simplify (trim as much code as the tests allow; after invariants), perf (a general performance pass; after simplify) and browser-support (`cover 95%, not ie 11`). release-0.11 waits for all four.
 - backlog: outlines, refined when a release takes them. Large features are outline stories (`type: story`); refining one means writing its children, which merge into `feat/<story id>`, and the story is one PR to its target.
 
