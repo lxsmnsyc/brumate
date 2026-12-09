@@ -1,7 +1,7 @@
 ---
 id: invariants-server-streaming
 title: Property tests for server rendering order and streaming
-status: todo
+status: active
 priority: must
 type: feature
 story: invariants

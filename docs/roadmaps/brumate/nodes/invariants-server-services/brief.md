@@ -2,7 +2,7 @@
 id: invariants-server-services
 title: Property tests for batch, cache and rate limit
 status: todo
-priority: should
+priority: must
 type: feature
 story: invariants
 early: false
