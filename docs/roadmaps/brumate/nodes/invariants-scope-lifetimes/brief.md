@@ -1,7 +1,7 @@
 ---
 id: invariants-scope-lifetimes
 title: Property tests for scopes and cleanups that end with their block
-status: active
+status: done
 priority: must
 type: feature
 story: invariants

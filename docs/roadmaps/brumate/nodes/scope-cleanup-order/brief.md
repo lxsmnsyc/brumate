@@ -1,7 +1,7 @@
 ---
 id: scope-cleanup-order
 title: Cleanups of a closing block run in the order of the markup on both paths
-status: todo
+status: active
 priority: must
 type: fix
 story: invariants
@@ -49,6 +49,7 @@ When a block closes, the cleanups of its components run in the order of the mark
 ## Acceptance
 
 - [ ] The `it.fails` tests of the markup order in `test/property/scope-lifetimes/` is a passing `it`, and asserts markup order on both paths.
+- [ ] The plain tests under `describe('the order of the cleanups today')` that pin the old orders are removed or changed to the markup order.
 - [ ] `pnpm --filter brumate test` passes; snapshot diffs are explained.
 - [ ] The todos gzip size is recorded (`pnpm bench --only brumate --scenario todos`).
 - [ ] A patch changeset for `brumate`.
