@@ -1,7 +1,7 @@
 ---
 id: scope-cleanup-order
 title: Cleanups of a closing block run in the order of the markup on both paths
-status: active
+status: todo
 priority: must
 type: fix
 story: invariants
