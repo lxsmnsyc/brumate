@@ -1,7 +1,7 @@
 ---
 id: invariants
 title: Find the implicit invariants, then prove them or find counterexamples
-status: todo
+status: active
 priority: must
 type: story
 outline: false

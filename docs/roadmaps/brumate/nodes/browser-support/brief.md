@@ -1,7 +1,7 @@
 ---
 id: browser-support
 title: Brumate runs in 95% of browsers
-status: todo
+status: active
 priority: must
 type: story
 outline: false

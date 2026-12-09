@@ -1,7 +1,7 @@
 ---
 id: property-harness
 title: Add fast-check and shared helpers for property tests
-status: todo
+status: active
 priority: must
 type: chore
 story: invariants
