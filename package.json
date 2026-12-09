@@ -14,13 +14,21 @@
     "format:check": "oxfmt --check",
     "changeset": "changeset",
     "version": "changeset version",
-    "release": "pnpm build && changeset publish"
+    "release": "pnpm build && changeset publish",
+    "check:browsers": "node scripts/check-browsers.ts",
+    "test:scripts": "vitest run --root scripts"
   },
   "devDependencies": {
     "@changesets/cli": "^3.0.3",
+    "@mdn/browser-compat-data": "^8.1.12",
+    "@types/node": "^24.0.0",
+    "browserslist": "^4.29.6",
+    "oxc-parser": "^0.154.0",
     "oxfmt": "^0.73.0",
     "oxlint": "^1.88.0",
-    "typescript": "^7.0.2"
+    "postcss": "^8.5.34",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
   },
   "engines": {
     "node": ">=22"
