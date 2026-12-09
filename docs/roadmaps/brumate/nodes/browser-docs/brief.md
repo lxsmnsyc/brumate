@@ -1,0 +1,72 @@
+---
+id: browser-docs
+title: Document the supported browsers and check them in CI
+status: todo
+priority: must
+type: docs
+story: browser-support
+early: false
+outline: false
+milestone: 0.11.0
+target:
+ship: auto
+land: auto
+from:
+size: S
+risk: low
+spike: false
+verify: pnpm --filter website test
+exclusive: []
+fulfilled_by:
+gate: false
+owns:
+  - website/docs/browsers.md
+  - website/docs/index.md
+  - README.md
+  - .github/workflows/test.yml
+  - .changeset/browser-support.md
+shared:
+  - website/docs/page-format.md
+reserves: []
+provides: []
+depends_on:
+  - on: browser-compat-check
+    kind: hard
+    why: the page states what this node found or built
+  - on: browser-build-target
+    kind: hard
+    why: the page states what this node found or built
+  - on: browser-old-engines
+    kind: hard
+    why: the page states what this node found or built
+---
+
+# Document the supported browsers and check them in CI
+
+## Goal
+
+Add the page `website/docs/browsers.md` and run `pnpm check:browsers` in CI, so the floor stays true.
+
+## Context
+
+- Source: story [browser-support](../browser-support/brief.md). Read the outcomes of the three dependencies for the facts. Follow the docs-site skill (a reference page with the query, the floor, limits, related) and the plain-writing skill.
+- The page says: the query and the floor on the date of the release (from `npx browserslist`, not copied from here), that a project can set its own browserslist and `build.target`, what the plugin sets by default, which engines the project tests in (from the old-engines outcome) and that Safari is checked by lint only, what `pnpm check:browsers` checks, and that IE 11 is out (no ES modules, no Proxy).
+- Add the page to the docs navigation the way other pages are listed (see [where-to-start.md](../../../../architecture/where-to-start.md), docs page). `pnpm --filter website check:samples` must still pass.
+- CI (`.github/workflows/test.yml`) runs on a public repository only: check `gh repo view --json visibility` before any workflow edit, and run the checks locally. Do not trigger a run.
+- A user-visible change needs a changeset. A minor bump for brumate (0.x), because the build target changes.
+
+## Acceptance
+
+- [ ] `website/docs/browsers.md` exists, is in the navigation, and `pnpm --filter website test && pnpm --filter website build` pass.
+- [ ] `pnpm --filter website check:samples` passes.
+- [ ] `.github/workflows/test.yml` has a `pnpm check:browsers` step after lint, and the command passes locally.
+- [ ] The README names the browser query in one line and links the page.
+- [ ] A changeset for `brumate` (minor) and `@brumate/ui` (patch) exists.
+
+## Sizing
+
+One page, one CI line, one changeset. Context low.
+
+## Notes for the worker
+
+- Do not claim a browser is supported that the old-engines outcome did not cover. Say "checked by lint" for those.
