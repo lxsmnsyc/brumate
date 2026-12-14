@@ -36,12 +36,13 @@ depends_on:
 
 ## Goal
 
-Test as properties the request invariants REQ-01 to REQ-04 of `nodes/invariants-inventory/inventory.md`: cross-site requests are refused unless their origin is listed, a kept page never holds the nonce of the request that made it, a skewed request gets the skew answer, and a route answer sets one status and never leaks the message of an unsafe error.
+Test as properties the request invariants REQ-01 to REQ-04 of `nodes/invariants-inventory/inventory.md`: cross-site requests are refused unless their origin is listed, a kept page never holds the nonce of the request that made it, a skewed request gets the skew answer, and a route answer sets one status and never leaks the message of an unsafe error. It also covers the codecs of form fields and cookies that turn request input into values.
 
 ## Context
 
 - Source: `packages/brumate/src/runtime/server.ts` (`isCrossSite`, `keepPage`, `isSkewed`, `skewAnswer`, `safeError`, `errorAnswer`; line numbers in the inventory).
 - Existing guards: `test/page-cache-nonce.test.ts`, `test/skew.test.ts`. `simplify-server-runtime` cuts in these functions, so this is its safety net.
+- Form and cookie codecs (added 2026-12-14 from a test-strategy audit): `runtime/forms.ts` `parsePath`/`formatPath`, `runtime/submission.ts` `parseSubmission` and `runtime/cookies.ts` read request input and `simplify-runtime-rest` cuts in them. Properties: `parsePath(formatPath(p))` equals `p` for any path of string and index segments, and `parsePath` of any string returns a path or `undefined`, never throws; `parseSubmission` of any `FormData` returns a result or a validation failure, never throws; `parseCookies` of any header string never throws, and a cookie the runtime sets reads back to the same value.
 - Method: generated requests (method, `Origin`, `Sec-Fetch-Site`, cookies, build ID, route outcome) sent through `handle`, checked against a small model of the expected answer.
 - Added on 2026-12-09 from the gaps of invariants-inventory.
 
