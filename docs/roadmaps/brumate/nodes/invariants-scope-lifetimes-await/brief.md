@@ -1,7 +1,8 @@
 ---
 id: invariants-scope-lifetimes-await
 title: Scope lifetime properties for await, loading and context
-status: active
+status: done
+spent: 790000
 priority: must
 type: feature
 story: invariants
