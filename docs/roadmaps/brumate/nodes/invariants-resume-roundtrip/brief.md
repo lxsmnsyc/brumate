@@ -1,7 +1,7 @@
 ---
 id: invariants-resume-roundtrip
 title: Property tests that the browser resumes what the server rendered
-status: todo
+status: active
 priority: must
 type: feature
 story: invariants

@@ -1,7 +1,8 @@
 ---
 id: invariants-request-handling
 title: Property tests for request handling in the server runtime
-status: active
+status: done
+spent: 490000
 priority: must
 type: feature
 story: invariants
