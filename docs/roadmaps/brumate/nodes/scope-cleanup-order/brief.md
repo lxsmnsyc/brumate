@@ -1,6 +1,6 @@
 ---
 id: scope-cleanup-order
-title: Cleanups of a closing block run in the order of the markup on both paths
+title: Cleanups of a closing block run children first on both paths
 status: active
 priority: must
 type: fix
@@ -37,14 +37,14 @@ depends_on:
 
 ## Goal
 
-When a block closes, the cleanups of its components run in the order of the markup, whether the server rendered the block open or the browser opened it. `website/docs/effects.md` (the `$client` section) already says "in the order of the markup".
+When a block closes, cleanups run children first: the cleanups of a component or row run after those of every component and block inside it, and siblings run in markup order (first to last, also after rows move). This holds whether the server rendered the block open or the browser opened it, and on every path that destroys a scope. Changed on 2026-12-16 by the maintainer, after comparing React (parent first), Svelte 5 (children first, siblings forward) and Solid (children first, reverse): brumate follows Svelte 5. `website/docs/effects.md:319` said "in the order of the markup" and changes to this rule.
 
 ## Context
 
 - Found by invariants-scope-lifetimes (seed 20261209): a boxed host with no rows starts closed, opens, then closes. The browser-opened block runs the cleanup of `box` then `top`; the server-rendered block runs `top` then `box`.
 - Cause guess: `destroy` (`runtime/client/scopes.ts` about lines 60 and 71) walks `children` then `owned`, while the server-rendered path finds components through the DOM scan in `destroyNodes` (about line 153).
 - The fresh review found a second break: both paths close rows before their parent (`in2,row2,...`) and run `top` after the rows. The fix covers rows and components.
-- The docs are the contract (decided by the orchestrator on 2026-12-09, following the docs). Neither path follows them today, so check both against markup order.
+- The rule is the maintainer's (2026-12-16): children first, siblings in markup order. Update `website/docs/effects.md:319` to say so.
 
 ## Acceptance
 
