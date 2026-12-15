@@ -75,9 +75,10 @@ function register(graph: Graph): Driver {
 
 /**
  * Runs one pass of the runtime: a scope that holds the values `before`, and the writes made with
- * `set` inside `pass`, as the code of a handler does. No page and no DOM are involved.
+ * `set` inside `pass`, as the code of a handler does. With `read`, the handler then reads that
+ * node with `get`. No page and no DOM are involved.
  */
-export function drive(graph: Graph, before: Values, writes: Write[]): Driven {
+export function drive(graph: Graph, before: Values, writes: Write[], read?: number): Driven {
   let driver = drivers.get(graph);
   if (!driver) {
     driver = register(graph);
@@ -90,6 +91,10 @@ export function drive(graph: Graph, before: Values, writes: Write[]): Driven {
     pass(() => {
       for (const write of writes) {
         set(scope, write.state, write.value);
+      }
+      // A handler that reads a memo after its writes: the read settles the memos that wait.
+      if (read !== undefined) {
+        get(scope, read);
       }
     });
   } finally {
