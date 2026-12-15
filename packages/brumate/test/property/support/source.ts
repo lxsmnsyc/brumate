@@ -154,6 +154,9 @@ export function printComponent(spec: ComponentSpec): string {
   if (spec.props.length > 0) {
     imports.push('$props');
   }
+  if (spec.memos.length > 0) {
+    imports.push('$memo');
+  }
   if (spec.states.length > 0 || spec.lists.length > 0) {
     imports.push('$signal');
   }
@@ -172,7 +175,7 @@ export function printComponent(spec: ComponentSpec): string {
     script.push(`let ${list.name} = $signal<number[]>([${list.items.join(', ')}]);`);
   }
   for (const memo of spec.memos) {
-    script.push(`const ${memo.name} = ${memo.reads.join(' + ')};`);
+    script.push(`const ${memo.name} = $memo(${memo.reads.join(' + ')});`);
   }
   script.push('', '$effect(() => {');
   script.push('  const log = ((globalThis as any).propertyLog ??= []);');
