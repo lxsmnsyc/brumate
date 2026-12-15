@@ -1,7 +1,8 @@
 ---
 id: invariants-update-order
 title: Property tests for update order and glitch-free memos
-status: active
+status: done
+spent: 360000
 priority: must
 type: feature
 story: invariants
