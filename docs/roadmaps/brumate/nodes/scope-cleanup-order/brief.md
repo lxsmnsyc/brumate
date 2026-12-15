@@ -1,7 +1,8 @@
 ---
 id: scope-cleanup-order
 title: Cleanups of a closing block run children first on both paths
-status: active
+status: done
+spent: 412000
 priority: must
 type: fix
 story: invariants

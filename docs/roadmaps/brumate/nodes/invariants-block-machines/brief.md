@@ -1,7 +1,7 @@
 ---
 id: invariants-block-machines
 title: Model-based tests for the block state machines
-status: todo
+status: active
 priority: must
 type: feature
 story: invariants
