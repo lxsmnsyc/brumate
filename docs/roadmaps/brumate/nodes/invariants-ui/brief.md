@@ -1,7 +1,8 @@
 ---
 id: invariants-ui
 title: Property and model tests for the helpers of @brumate/ui
-status: active
+status: done
+spent: 480000
 priority: must
 type: feature
 story: invariants
