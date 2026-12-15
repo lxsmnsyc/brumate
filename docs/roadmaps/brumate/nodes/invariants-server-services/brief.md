@@ -1,7 +1,8 @@
 ---
 id: invariants-server-services
 title: Property tests for batch, cache and rate limit
-status: active
+status: done
+spent: 470000
 priority: must
 type: feature
 story: invariants
