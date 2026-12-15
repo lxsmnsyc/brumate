@@ -1,7 +1,7 @@
 ---
 id: invariants-stores-navigation
 title: Property and model tests for stores, guesses, search params and navigation
-status: todo
+status: active
 priority: must
 type: feature
 story: invariants
