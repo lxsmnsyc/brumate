@@ -45,9 +45,9 @@ Test as properties the TypeScript helpers of `@brumate/ui` that the `simplify-ui
 - Added on 2026-12-14 from a test-strategy audit. The `simplify` story estimates 850 to 2000 of its 3.1k to 7.1k removable lines in `packages/ui`, but no other child of `invariants` covers `packages/ui`. The `simplify-ui-*` nodes depend on the story `invariants`, so this node now gates them.
 - Existing guards: example tests in `packages/ui/test/` (for example `color-*.test.ts`, `datefield.test.ts`) and `e2e/suites/ui/*`. None checks a statement over generated input.
 - Properties to cover at least:
-  - `color.ts`: `parseColor(formatColor(c, f))` equals `c` within channel rounding for every format; `parseColor` of any string returns a color or throws its documented error, never another exception; hue normalization is idempotent and lands in `[0, 360)`.
+  - `color.ts`: `parseColor(formatColor(c, f))` equals `c` within channel rounding for every format; `parseColor` of any string returns a color or throws its documented error, never another exception; hue normalization lands in `[0, 360]` and keeps the same angle (360 stays 360, the slider max; a second pass may differ by one ulp).
   - `token-field.ts`: `normalize` is idempotent, keeps the text of its input, and leaves no two adjacent text segments; `tokenize` of any string never throws and its segments join back to the input text.
-  - `segments.ts`: `parseDateParts` of any valid date string round-trips through its formatter; `null` and malformed strings give empty parts, never an exception.
+  - `segments.ts`: `parseDateParts` of any valid date string round-trips through its formatter; `null` gives empty parts; a malformed string throws, since `value` is `YYYY-MM-DD` or null (`website/ui/date-field.md`).
   - `toast.ts`: a model test of `ToastQueue` with generated sequences of add, close, pause, resume and timer ticks (fake timers): visible toasts never exceed the limit, a closed toast never returns, and order follows the model.
   - `style.ts` `mergeStyle`: the own value wins for each property it sets, and merging with `undefined` changes nothing.
   - `table.ts`: `nextSort` on a new column starts ascending and on the same column flips the direction; `clampWidth` always lands in `[min, max]` and is idempotent; `cssWidth` gives a valid CSS length for every `ColumnSize`.
