@@ -1,7 +1,7 @@
 ---
 id: invariants-compiler-stages
 title: Property tests for compiler stage invariants
-status: todo
+status: active
 priority: must
 type: feature
 story: invariants
