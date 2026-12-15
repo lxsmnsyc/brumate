@@ -16,7 +16,7 @@ size: M
 risk: medium
 spike: false
 hypothesis:
-verify: pnpm --filter brumate test property/block-machines/loading
+verify: pnpm --filter brumate test property/block-machines/loading property/scope-lifetimes/body
 exclusive: []
 fulfilled_by:
 gate: false
@@ -26,10 +26,14 @@ owns:
   - packages/brumate/src/runtime/client/branches.ts
   - packages/brumate/src/runtime/client/errors.ts
   - packages/brumate/test/property/block-machines/loading.test.ts
+  - packages/brumate/test/property/scope-lifetimes/body.test.ts
 shared: []
 reserves: []
 provides: []
 depends_on:
+  - on: invariants-scope-lifetimes-await
+    kind: hard
+    why: its it.fails tests pin the first-load case
   - on: invariants-block-machines
     kind: hard
     why: its it.fails test pins the bug
@@ -50,9 +54,12 @@ A `#loading(memo)` block that opens or resets in the browser while its memo load
 - Prove the bug first: the `it.fails` test fails as a plain `it` on `feat/invariants`. Record command, commit and result in `log.md`.
 - `client/**` and `boot.ts` are size-critical: report the gzip size of `todos` (`pnpm bench --only brumate --scenario todos`, run alone) against a fresh base build. Budget 0.3 kB.
 
+- Widened 2026-12-16: invariants-scope-lifetimes-await found the same one-shot wait from another trigger. `countLoads` (`waits.ts` ~695) counts the promise the browser render reads once and never follows a newer load of the memo, so a browser-rendered `#loading` body follows the first load, not the latest (`website/docs/async-data.md` ~240: only the latest run is written). Pins 1a-1c in `property/scope-lifetimes/body.test.ts`: the empty body shows while a newer load is pending; the fallback stays after the latest settles first; a replaced first load that rejects reaches `onError`. The fix must also drop the `canRun` rule of `bump` in `body.test.ts`.
+
 ## Acceptance
 
 - [ ] The `it.fails` tests `loading-reopen-pending`, `loading-reopen-error` and the reset-while-pending case are passing `it` tests, and the loading machine no longer skips those steps.
+- [ ] Pins 1a-1c in `body.test.ts` are passing `it` tests and the `canRun` rule of `bump` is gone.
 - [ ] `pnpm --filter brumate test` passes; snapshot diffs are explained in `outcome.md`.
 - [ ] `pnpm lint && pnpm format:check && pnpm typecheck` pass.
 - [ ] The todos gzip size is in `outcome.md`.
