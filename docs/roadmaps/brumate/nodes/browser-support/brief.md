@@ -34,7 +34,7 @@ Brumate and @brumate/ui work in the browsers of Vite's default `build.target` (t
 - On 2026-12-09 the oldest browsers of the old query were Chrome 103, Firefox 115, Safari and iOS 15.6, Samsung 29, UC 15.5 and QQ 14.9 (unchanged from 2026-12-06; `npx browserslist` with caniuse-lite).
 - A survey at commit 55b519eb found few violations. The 39 uses of `popover` in ui are the `Popover` component, not the HTML `popover` attribute: no `showPopover`, `popover=` or `:popover-open` exists, so no fallback or polyfill is planned. `requestIdleCallback`, `startViewTransition` and `checkVisibility` are guarded. `Array.prototype.at`, `Object.hasOwn` and `replaceAll` are inside the floor. No Set methods are used in the browser. Violations: `toSorted`/`toReversed` in the devtools panel (6 uses, Chrome 110, dev only) and one regex lookbehind in `packages/ui/src/token-field.ts` (Safari 16.4). UI CSS has no feature past the floor.
 - Under the new floor the lookbehind and `toSorted`/`toReversed` are inside it, and the plugin needs no `build.target`: Vite's default already is the floor, so browser-build-target is dropped. Four sites of the frozen list remain (`Symbol.dispose`, `startViewTransition`, a false positive on `calendar.ariaLabel`, `forced-color-adjust`); the fix nodes guard or mark them.
-- Playwright ships only current engines. Old Chrome and Firefox run through downloaded builds; Safari 16.4 cannot run locally (see `questions.md`).
+- Playwright ships only current engines. Old Chrome and Firefox run through downloaded builds; Safari 16.4 cannot run locally, and the maintainer chose to skip Safari runs (2026-12-15, `questions.md`): the lint is the only Safari check.
 
 ## Children
 

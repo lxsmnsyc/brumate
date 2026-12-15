@@ -46,7 +46,7 @@ depends_on:
 - Options surveyed (2026-12-09):
   - Old Chromium: Chrome for Testing starts at 113. For Chrome 111 use a Chromium snapshot by revision, downloaded with `@puppeteer/browsers` 3.3.1 (`install` with `browser: 'chromium'` and a build ID). Playwright can drive it with `executablePath` only when the protocol still matches. The worker tests this first, and falls back to the oldest Chrome for Testing build if Playwright cannot attach.
   - Firefox 114 (ESR 115 is the closest ESR): `@puppeteer/browsers` downloads old Firefox builds. Playwright cannot drive stock Firefox (it needs its patched build). `puppeteer-core` 26 can through WebDriver BiDi, but Firefox 114 and 115 have partial BiDi. Treat Firefox as best effort: if the e2e helpers (`e2e/lib.mjs`) cannot be ported in M effort, record it in `outcome.md` and keep Chrome only.
-  - Safari 16.4 cannot run locally. BrowserStack or Sauce Labs would run it as a paid service. See `questions.md` of the story.
+  - Safari is out of scope: the maintainer chose lint only (2026-12-15, `questions.md` of the story). Do not add a cloud service.
 - Downloads go to a cache folder outside the repo. Nothing is downloaded by `pnpm install`.
 
 ## Acceptance

@@ -13,3 +13,5 @@ Options:
 3. Automated runs on BrowserStack Automate or Sauce in e2e. Cost: a paid plan, an access key as a secret, a new network dependency for `pnpm e2e`, plus about one node of effort (M). e2e does not run in CI today, so the key would live on the maintainer's machine.
 
 Recommendation: option 2. The shipped code of Safari 16.4 is the same code the lint checks, and the likely failures (missing APIs, syntax) are what the lint finds. Option 3 costs a paid service for a check that runs a few times a year.
+
+**Answer (the maintainer, 2026-12-15): option 1.** Safari is not tested in a browser. `pnpm check:browsers` is the only Safari check.
