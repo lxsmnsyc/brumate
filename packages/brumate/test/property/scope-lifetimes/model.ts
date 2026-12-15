@@ -63,8 +63,23 @@ export class Model {
       if (this.inner) {
         names.push(`in${row}`);
       }
+      names.push(`after${row}`);
+    }
+    // `tail` is after the rows, and `end` after `tail`, in a block of its own.
+    names.push('tail');
+    if (this.inner) {
+      names.push('end');
     }
     return names;
+  }
+
+  /**
+   * The names whose cleanups run when the block closes, in order. Siblings go in the order of
+   * the markup, and each goes after what is in it, so the box, which holds the rest, is last.
+   */
+  closing(): string[] {
+    const names = this.names();
+    return this.boxed ? [...names.slice(1), 'box'] : names;
   }
 
   /** The text of the leaves in the page, in order. The box is not a leaf. */

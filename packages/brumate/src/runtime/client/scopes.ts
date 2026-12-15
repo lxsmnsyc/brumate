@@ -57,20 +57,36 @@ export function descendants(scope: Scope, kind: number, result: Scope[] = []): S
   return result;
 }
 
-export function destroy(scope: Scope): void {
+export function destroy(scope: Scope, ranks?: Map<Scope, number>): void {
   // A scope that a block already removed, such as one that is both owned and in the range.
   if (scopes.get(scope.id) !== scope) {
     return;
   }
-  if (scope.children?.size) {
-    for (const child of Array.from(scope.children ?? [])) {
-      destroy(child);
+  // The components that it rendered have no parent, so they go through their owner. They and the
+  // blocks go in the order of the markup, each after what is in it. Without the order of a closing
+  // block, a component goes after the components that it holds.
+  if (scope.owned?.size || scope.children?.size) {
+    const members = [...(scope.owned ?? []), ...(scope.children ?? [])];
+    if (ranks && members.length > 1) {
+      members.sort(byRank(ranks));
+    }
+    for (const member of members) {
+      if (!ranks) {
+        for (const held of scope.owned ?? []) {
+          if (held.t === member) {
+            destroy(held);
+          }
+        }
+      }
+      destroy(member, ranks);
     }
   }
-  // The components that it rendered have no parent, so they go through their owner.
-  if (scope.owned) {
-    for (const child of Array.from(scope.owned)) {
-      destroy(child);
+  // Its own cleanups run after those of what is in it. A cleanup that ran is deleted, so
+  // `removeScope` does not run it again.
+  if (scope.cleanups) {
+    for (const [key, cleanup] of scope.cleanups) {
+      scope.cleanups.delete(key);
+      cleanup();
     }
   }
   // The content of a `#portal` is elsewhere in the page, so it is removed by its markers.
@@ -85,6 +101,11 @@ export function destroy(scope: Scope): void {
   }
   removeScope(scope);
   sweepIndexes();
+}
+
+/** Compares scopes by their place in the markup. A scope with no place keeps its order, after. */
+function byRank(ranks: Map<Scope, number>): (a: Scope, b: Scope) => number {
+  return (a, b) => (ranks.get(a) ?? Infinity) - (ranks.get(b) ?? Infinity);
 }
 
 /**
@@ -135,9 +156,20 @@ export function removeScope(scope: Scope): void {
  * block rendered, whose owner can be `scope` itself, and the children that a component inserted
  * there. A scope that holds `scope` keeps its markers in the block, so it stays.
  */
-export function removeBlock(scope: Scope, kinds: number[], start: Node, end: Node): void {
-  disposeKinds(scope, kinds);
-  destroyRange(scope, start, end);
+export function removeBlock(
+  scope: Scope,
+  kinds: number[],
+  start: Node,
+  end: Node,
+  keep: Scope[] = [],
+): void {
+  const bodies: Scope[] = [];
+  for (const child of scope.children ?? []) {
+    if (kinds.includes(child.k) && !keep.includes(child)) {
+      bodies.push(child);
+    }
+  }
+  destroyNodes(scope, start.nextSibling, end, bodies);
   clear(start, end);
 }
 
@@ -149,44 +181,59 @@ function destroyRange(scope: Scope, start: Node, end: Node): void {
   destroyNodes(scope, start.nextSibling, end);
 }
 
-/** Destroys the scopes whose markup is from `first` up to `end`, or to the last sibling. */
-export function destroyNodes(scope: Scope | undefined, first: Node | null, end: Node | null): void {
-  if (scopes.size > 0 && first !== end) {
-    const above = new Set<Scope>();
-    for (let current = scope; current; current = current.p ?? current.o) {
-      above.add(current);
-    }
-    const inside = new Set<Scope>();
-    function add(id: string): void {
-      const found = scopes.get(parseId(id));
-      if (found && !above.has(found)) {
-        inside.add(found);
+/**
+ * Destroys the scopes in `extra` and those whose markup is from `first` up to `end`, or to the
+ * last sibling, in the order of the markup.
+ */
+export function destroyNodes(
+  scope: Scope | undefined,
+  first: Node | null,
+  end: Node | null,
+  extra: Scope[] = [],
+): void {
+  const above = new Set<Scope>();
+  for (let current = scope; current; current = current.p ?? current.o) {
+    above.add(current);
+  }
+  const inside = new Set<Scope>();
+  const ranks = new Map<Scope, number>();
+  // The place of a scope is that of its last marker, so it goes after what is in it. A scope
+  // that holds it, or contains it, goes after that.
+  let place = 0;
+  function note(found: Scope | undefined): void {
+    if (found && !above.has(found)) {
+      inside.add(found);
+      let depth = 0;
+      for (let up: Scope | undefined = found; up && !above.has(up); up = up.t ?? up.p ?? up.o) {
+        ranks.set(up, place + depth++ / 1e3);
       }
     }
-    for (let node = first; node && node !== end; node = node.nextSibling) {
-      const walker = document.createTreeWalker(
-        node,
-        NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_COMMENT,
-      );
-      for (let current: Node | null = walker.currentNode; current; current = walker.nextNode()) {
-        // The top of a template's clone, which may name no scope itself.
-        const top = HAS_TEMPLATES ? templateNodes.get(current) : undefined;
-        if (top && !above.has(top)) {
-          inside.add(top);
+  }
+  for (let node = first; node && node !== end; node = node.nextSibling) {
+    const walker = document.createTreeWalker(
+      node,
+      NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_COMMENT,
+    );
+    for (let current: Node | null = walker.currentNode; current; current = walker.nextNode()) {
+      place++;
+      // The top of a template's clone, which may name no scope itself.
+      note(HAS_TEMPLATES ? templateNodes.get(current) : undefined);
+      if (current.nodeType === 1) {
+        const key = (current as Element).getAttribute('b-b');
+        if (key !== null) {
+          note(scopes.get(parseId(key.slice(0, key.indexOf(':')))));
         }
-        if (current.nodeType === 1) {
-          const key = (current as Element).getAttribute('b-b');
-          if (key !== null) {
-            add(key.slice(0, key.indexOf(':')));
-          }
-        } else if (MARKER.test((current as Comment).data)) {
-          add((current as Comment).data.slice(1).split(':')[0]!);
-        }
+      } else if (MARKER.test((current as Comment).data)) {
+        note(scopes.get(parseId((current as Comment).data.slice(1).split(':')[0]!)));
       }
     }
-    for (const found of inside) {
-      destroy(found);
-    }
+  }
+  const all = [...extra, ...inside];
+  if (all.length > 1) {
+    all.sort(byRank(ranks));
+  }
+  for (const found of all) {
+    destroy(found, ranks);
   }
 }
 

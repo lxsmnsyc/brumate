@@ -183,6 +183,7 @@ async function run(
     state: State;
     model: Model;
     result: Awaited<ReturnType<typeof applyStep>>;
+    operation: Operation;
   }) => void,
 ): Promise<{ state: State; model: Model }> {
   // A run that failed leaves its page and log behind.
@@ -197,9 +198,42 @@ async function run(
   expect(log().toSorted(), 'the first render').toEqual(first);
   for (const operation of scenario.operations) {
     // oxlint-disable-next-line no-await-in-loop -- Each step depends on the page after the one before.
-    each({ state, model, result: await applyStep(model, operation) });
+    each({ state, model, result: await applyStep(model, operation), operation });
   }
   return { state, model };
+}
+
+/**
+ * Runs the steps, then closes the block. Rows move with `reverse` and leave one by one with the
+ * drop operations. It returns the cleanups that ran when rows left and when the block closed, with
+ * the order of the markup that the page had.
+ */
+async function closeAfterSteps(scenario: Scenario): Promise<{
+  removed: string[][];
+  expectedRemoved: string[][];
+  closing: string[];
+  markup: string[];
+}> {
+  const removed: string[][] = [];
+  const expectedRemoved: string[][] = [];
+  const { model } = await run(scenario, ({ result, operation }) => {
+    if (operation.kind === 'dropFirst' || operation.kind === 'dropLast') {
+      // The row that left: its leaf, the leaf of its inner block, then the leaf after the block.
+      const row = result.closed.find((name) => name.startsWith('row'));
+      const id = row?.slice(3);
+      const names = row === undefined ? [] : [row, `in${id}`, `after${id}`];
+      expectedRemoved.push(
+        names.filter((name) => result.closed.includes(name)).map((name) => `client-down:${name}`),
+      );
+      removed.push(downsOf(result.added));
+    }
+  });
+  if (!model.show) {
+    await applyStep(model, { kind: 'toggle' });
+  }
+  const markup = model.closing().map((name) => `client-down:${name}`);
+  const closing = downsOf((await applyStep(model, { kind: 'toggle' })).added);
+  return { removed, expectedRemoved, closing, markup };
 }
 
 describe('scope lifetimes', () => {
@@ -220,35 +254,16 @@ describe('scope lifetimes', () => {
     });
   }, 120_000);
 
-  // Today's orders, pinned so that a timeout or a render mismatch cannot pass as the finding below.
-  // The browser opens the block, then closes it; or the server renders it open, then the browser
-  // closes it. The rows run `in<r>` before `row<r>`, and the box and `top` swap places.
-  describe('the order of the cleanups today', () => {
-    const start = { startShow: false, startInner: true, startRows: [1, 2] };
-    const cases: [string, boolean, boolean, string[]][] = [
-      ['browser, boxed', true, false, ['in1', 'row1', 'in2', 'row2', 'box', 'top']],
-      ['server, boxed', true, true, ['in1', 'row1', 'in2', 'row2', 'top', 'box']],
-      ['browser, flat', false, false, ['in1', 'row1', 'in2', 'row2', 'top']],
-      ['server, flat', false, true, ['in1', 'row1', 'in2', 'row2', 'top']],
-    ];
-    for (const [label, boxed, rendered, order] of cases) {
-      it(`closes ${label}`, async () => {
-        const downs = await closingOrder({ ...start, startShow: rendered }, boxed, rendered);
-        expect(downs).toEqual(order.map((name) => `client-down:${name}`));
-      });
-    }
-  });
-
-  // Found by this node, see outcome.md (fix node `scope-cleanup-order`): website/docs/effects.md
-  // says the cleanups run in the order of the markup. Neither path does: the box and `top` swap
-  // places between the paths, and `in<r>` runs before `row<r>`.
-  it.fails('runs the cleanups of a closing block in the order of the markup', async () => {
+  // website/docs/effects.md says the cleanups of a component run after those of what is in it, and
+  // siblings run in the order of the markup, whether the server rendered the block open or the
+  // browser opened it.
+  it('runs the cleanups of a closing block children first, siblings in the order of the markup', async () => {
     await assertProperty(arbitraryScenario(), async (scenario) => {
       const markup: string[] = [];
       for (const name of new Model({
         ...scenario,
         start: { ...scenario.start, startShow: true },
-      }).names()) {
+      }).closing()) {
         markup.push(`client-down:${name}`);
       }
       for (const rendered of [false, true]) {
@@ -258,6 +273,27 @@ describe('scope lifetimes', () => {
       }
     });
   }, 120_000);
+
+  it('runs the cleanups in the order of the markup after rows moved and left', async () => {
+    await assertProperty(arbitraryScenario(), async (scenario) => {
+      const found = await closeAfterSteps(scenario);
+      expect(found.removed).toEqual(found.expectedRemoved);
+      expect(found.closing).toEqual(found.markup);
+    });
+  }, 120_000);
+
+  it.each([[true], [false]])(
+    'closes reversed rows in the new order, rendered: %s',
+    async (shown) => {
+      const found = await closeAfterSteps({
+        start: { startShow: shown, startInner: true, startRows: [1, 2, 3] },
+        boxed: true,
+        operations: [{ kind: 'reverse' }, { kind: 'dropFirst' }, { kind: 'push' }],
+      });
+      expect(found.removed).toEqual(found.expectedRemoved);
+      expect(found.closing).toEqual(found.markup);
+    },
+  );
 
   it('leaves no scope, no cleanup and no node of the closed block after the last step', async () => {
     await assertProperty(arbitraryScenario(), async (scenario) => {

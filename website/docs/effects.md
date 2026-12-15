@@ -316,7 +316,7 @@ A component can enter the page after it loads, such as in an `#if` that opens or
 - The callback runs after the markup of the component is in the page, so it can read the elements of that markup. It does not run before the browser has rendered it.
 - The trigger counts from that moment. `'idle'` waits for the browser to be idle, and `'visible'` waits for the element to enter the viewport.
 - Each component that opens runs its callback once. Components that open together run their callbacks in the order of the markup.
-- When the `#if` closes, the cleanup of each callback runs, in the order of the markup. When it opens again, the browser renders new components, and their callbacks run again.
+- When the `#if` closes, the cleanup of a component runs after the cleanups of the components and blocks inside it. Siblings run in the order of the markup, also after the rows of a `#for` moved. When it opens again, the browser renders new components, and their callbacks run again.
 - The callback of the parent runs once, when the page loads. An opening `#if` does not run it again.
 
 ## `#client` blocks

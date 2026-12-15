@@ -5,7 +5,7 @@ import { parseId } from '../shared.ts';
 import { blockStart, clear, rangeEnd } from './blocks.ts';
 import type { Render } from './branches.ts';
 import { insertHTML, refresh } from './insert.ts';
-import { destroy, disposeKinds, inPlace, removeBlock } from './scopes.ts';
+import { destroyNodes, disposeKinds, inPlace, removeBlock } from './scopes.ts';
 import { DEV, scopes } from './state.ts';
 import type { Scope } from './state.ts';
 import { isThenable } from './updates.ts';
@@ -102,7 +102,7 @@ export function list(
       park.items.set(id, { scope: item.scope, nodes });
       return;
     }
-    destroy(item.scope);
+    destroyNodes(scope, item.first, item.last.nextSibling, [item.scope]);
     for (let node: Node | null = item.first; node;) {
       const next: Node | null = node === item.last ? null : node.nextSibling;
       node.parentNode?.removeChild(node);
@@ -172,7 +172,7 @@ export function list(
   // When no item stays, the old ones go first, in one removal, and the new ones go in after.
   if (kept.length === 0 && previous.size > 0 && !park) {
     for (const item of previous.values()) {
-      destroy(item.scope);
+      destroyNodes(scope, item.first, item.last.nextSibling, [item.scope]);
     }
     previous.clear();
     clear(start, end);
@@ -373,7 +373,7 @@ export function windowList(
     for (const [id, parked] of window.parked) {
       if (!keys.has(id)) {
         window.parked.delete(id);
-        destroy(parked.scope);
+        destroyNodes(scope, parked.nodes.firstChild, null, [parked.scope]);
       }
     }
     before.style.height = `${from * size}px`;

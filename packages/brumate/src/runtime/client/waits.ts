@@ -632,13 +632,8 @@ export function swap(
     return out;
   }
   hold(start, key, renderNew, (out) => {
-    for (const child of Array.from(scope.children ?? [])) {
-      if (kinds.includes(child.k) && !made.includes(child)) {
-        destroy(child);
-      }
-    }
     const end = rangeEnd(start);
-    removeBlock(scope, [], start, end);
+    removeBlock(scope, kinds, start, end, made);
     mark?.();
     insertHTML(end, out);
   });

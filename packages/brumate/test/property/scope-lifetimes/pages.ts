@@ -67,6 +67,11 @@ const blocks = `<Leaf name="top" />
       #if (inner) {
         <Leaf name=(\`in\${row}\`) />
       }
+      <Leaf name=(\`after\${row}\`) />
+    }
+    <Leaf name="tail" />
+    #if (inner) {
+      <Leaf name="end" />
     }`;
 
 function host(boxed: boolean): string {
