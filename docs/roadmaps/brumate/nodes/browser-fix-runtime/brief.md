@@ -26,9 +26,9 @@ shared: []
 reserves: []
 provides: []
 depends_on:
-  - on: browser-compat-check
+  - on: browser-floor-vite
     kind: hard
-    why: works from the violation list in its outcome
+    why: works from the violation list under the new floor
 ---
 
 # Clear the runtime and compiled-code violations of the browser floor
@@ -39,7 +39,11 @@ Rewrite each use in the runtime, the devtools panel and the code the compiler wr
 
 ## Context
 
-- Known at commit 55b519eb: `toSorted` and `toReversed` in `runtime/devtools-panel/{search,page,activity,graph,issues}.ts` (6 uses, Chrome 110, dev only). Use `[...list].sort(...)` and `[...list].reverse()`. Server-side `toSorted`, `toReversed` and `findLast` in `runtime/server.ts` and `codegen/*` run on Node 22 and stay.
+- Floor since 2026-12-15: Vite's default `build.target` (Chrome 111, Edge 111, Firefox 114, Safari 16.4); see browser-floor-vite. `toSorted` and `toReversed` in the devtools panel (Chrome 110) are now inside it and stay.
+- Left from the frozen list of browser-compat-check under that floor:
+  - `runtime/client/updates.ts:1141` `Symbol.dispose` (Chrome 125). Read as a key, so a missing symbol gives `undefined`. Guard it so the check sees the guard, or mark it with the ignore that browser-floor-vite or this node adds to the script.
+  - `runtime/view-transitions.ts:159-160` `document.startViewTransition` (Firefox 144, Safari 18). The callers test `typeof` first. Add a local guard the check understands.
+  - `ClipboardItem` in `devtools-panel/copy.ts:387` (Firefox 127) is dev class and does not set the exit code; guard it if cheap.
 - `requestIdleCallback` in `boot.ts` falls back to `setTimeout`. `startViewTransition` in `navigate.ts` and `events.ts` is behind a `typeof` check. These stay. `boot.ts` keeps its arrow functions and Array methods on purpose.
 - The outcome of browser-compat-check is the list to work from. If it finds more in other files, such as `navigate.ts`, which other nodes edit, change only those lines and write the paths in `log.md`. Size is a requirement: report the gzip size of `todos` when `boot.ts` or `client/**` changes.
 
