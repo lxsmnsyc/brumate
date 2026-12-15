@@ -36,7 +36,7 @@ depends_on:
 
 ## Goal
 
-Test the invariants STO-01 to STO-04, RES-10, NAV-01 and NAV-02 of `nodes/invariants-inventory/inventory.md`: one value per send for store readers, store identity kept while its value changes, `$optimistic` puts back the source value when its call ends, `$searchParam` follows the URL, client navigation keeps shared layouts and a newer visit is never undone by an older one, and head elements compare by URL or component.
+Test the invariants STO-01 to STO-04, RES-10, NAV-01 and NAV-02 of `nodes/invariants-inventory/inventory.md`: one value per send for store readers, store identity kept while its value changes, `$optimistic` puts back the source value when the last call ends or the source changes (a guess made with no call out stays until a later call ends, per `docs/decisions.md`), `$searchParam` follows the URL, client navigation keeps shared layouts and a newer visit is never undone by an older one, and head elements compare by URL or component.
 
 ## Context
 
