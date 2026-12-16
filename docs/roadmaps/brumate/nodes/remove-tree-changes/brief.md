@@ -1,7 +1,7 @@
 ---
 id: remove-tree-changes
 title: Remove the unread treeChanges counter
-status: todo
+status: active
 priority: could
 type: refactor
 story: invariants

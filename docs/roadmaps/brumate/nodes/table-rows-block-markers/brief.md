@@ -1,7 +1,7 @@
 ---
 id: table-rows-block-markers
 title: A compile error for table parts the HTML parser wraps
-status: todo
+status: active
 priority: must
 type: fix
 story: invariants
