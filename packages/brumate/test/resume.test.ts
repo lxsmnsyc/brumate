@@ -9234,6 +9234,40 @@ describe('await $memo in a component that the browser renders', () => {
     expect(users()).toEqual(['ada1 ada101']);
   });
 
+  it('does not keep the owner of a component that threw before it made its scope', async () => {
+    await resume('waitHost', {});
+    const { component } = await import('../src/runtime/client/components.ts');
+    const { createScope, resolveScope } = await import('../src/runtime/client/scopes.ts');
+    const parent = resolveScope(createScope(1))!;
+    const failure = new Error('before createScope');
+    expect(() =>
+      component(
+        () => {
+          throw failure;
+        },
+        {},
+        undefined,
+        parent,
+      ),
+    ).toThrow(failure);
+    // The next component with a module is not owned by the parent of the one that threw.
+    const next = resolveScope(createScope(1, undefined, 'Next'))!;
+    expect(next.o).toBeUndefined();
+    expect(parent.owned).toBeUndefined();
+    // A component that does not throw still gives its owner to its own scope.
+    const child = component(
+      () => {
+        createScope(1, undefined, 'Child');
+        return '';
+      },
+      {},
+      undefined,
+      parent,
+    );
+    expect(child).toBeDefined();
+    expect(parent.owned?.size).toBe(1);
+  });
+
   // Contract tests of client-pending-boundary.
   describe('a boundary', () => {
     it('counts the waits of its body, holds its work, and runs done at 0', async () => {

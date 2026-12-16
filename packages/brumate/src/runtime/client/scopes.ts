@@ -334,8 +334,8 @@ export function makeId(scope: Scope | ScopeId, index: number): string {
   return `b${String(resolveScope(scope)!.id).replace(/\./g, '_')}-${index}`;
 }
 
-/** Sets the owner of the next component's root scope. */
-export function setOwner(scope: Scope | ScopeId): void {
+/** Sets the owner of the next component's root scope, or clears it. */
+export function setOwner(scope: Scope | ScopeId | undefined): void {
   owner = resolveScope(scope);
 }
 
