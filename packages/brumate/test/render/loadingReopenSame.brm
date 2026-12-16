@@ -1,0 +1,19 @@
+<script>
+  import { $memo, $signal } from 'brumate/signals';
+  import { loadUser } from './waitData.ts';
+
+  let open = $signal(false);
+  let id = $signal(1);
+  const a = $memo(loadUser(id).then(() => 1));
+  const b = $memo(loadUser(id).then(() => 1));
+</script>
+
+<button class="toggle" onClick=(() => (open = !open))>Toggle</button>
+<button class="next" onClick=(() => id++)>Next</button>
+#if (open) {
+  #loading (b) {
+    <p class="user">{a} {b}</p>
+  } #else {
+    <p class="fallback">loading</p>
+  }
+}

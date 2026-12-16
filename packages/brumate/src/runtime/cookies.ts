@@ -21,14 +21,16 @@ export interface CookieOptions {
 
 /** Reads the cookies of a `cookie` header. */
 export function parseCookies(header: string | null): Record<string, string> {
-  const result: Record<string, string> = {};
+  // No prototype: a cookie named `toString` is read, and a missing one is `undefined`.
+  const result: Record<string, string> = Object.create(null);
   for (const part of (header ?? '').split(';')) {
     const index = part.indexOf('=');
     if (index === -1) {
       continue;
     }
     const name = part.slice(0, index).trim();
-    if (name && !(name in result)) {
+    // `__proto__` stays dropped, and the first cookie of a name wins.
+    if (name && name !== '__proto__' && !(name in result)) {
       const value = part.slice(index + 1).trim();
       try {
         result[name] = decodeURIComponent(value);

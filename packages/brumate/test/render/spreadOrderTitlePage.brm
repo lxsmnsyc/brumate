@@ -1,0 +1,5 @@
+<script>
+  import SpreadOrderTitle from './SpreadOrderTitle.brm';
+</script>
+
+<SpreadOrderTitle title="z" />

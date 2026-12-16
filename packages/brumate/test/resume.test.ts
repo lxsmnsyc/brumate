@@ -309,6 +309,41 @@ describe('resume', () => {
     client.dispose();
   });
 
+  it('reads a Map, a Set or an object that holds itself in the order it had', async () => {
+    const { streamState } = await import('../src/runtime/server.ts');
+    const map = new Map<unknown, unknown>();
+    map.set(map, 1);
+    map.set(null, 2);
+    map.set('</s>', 3);
+    map.set('b', map);
+    const set = new Set<unknown>();
+    set.add(set);
+    set.add('x');
+    const object: Record<string, unknown> = {};
+    object.p0 = object;
+    object.p1 = 1;
+    const records: string[] = [];
+    await streamState({ 0: { k: 1, m: 'Test', s: [map, set, object] } }, (record) => {
+      records.push(stateScript(record, records.length === 0, { define: true }));
+    });
+    document.body.innerHTML = '';
+    vi.resetModules();
+    const client = await import('../src/runtime/client.ts');
+    client.init({ load: async () => ({ id: 'Test', props: {}, g: {} }), listen: () => {} });
+    appendChunk(records[0]!, document.body);
+    const scope = client.scopes.get(0)!;
+    const readMap = client.get(scope, 0) as Map<unknown, unknown>;
+    const readSet = client.get(scope, 1) as Set<unknown>;
+    expect([...readMap.keys()]).toEqual([readMap, null, '</s>', 'b']);
+    expect(readMap.get(readMap)).toBe(1);
+    expect(readMap.get('b')).toBe(readMap);
+    expect([...readSet]).toEqual([readSet, 'x']);
+    const readObject = client.get(scope, 2) as Record<string, unknown>;
+    expect(Object.keys(readObject)).toEqual(['p0', 'p1']);
+    expect(readObject.p0).toBe(readObject);
+    client.dispose();
+  });
+
   it('runs no callback of an element that left the page with its scope', async () => {
     document.body.innerHTML = '';
     vi.resetModules();
@@ -1124,6 +1159,55 @@ describe('resume', () => {
     expect(text('li:last-child')).toBe('New');
   });
 
+  describe('a #for with repeated keys', () => {
+    async function apply(list: number[]): Promise<void> {
+      const input = document.querySelector<HTMLInputElement>('.in')!;
+      input.value = JSON.stringify(list);
+      click(document.querySelector('.apply')!);
+      await waitFor(() => expect(document.querySelectorAll('li.row').length).toBe(list.length));
+    }
+
+    const rows = (): string =>
+      [...document.querySelectorAll('li.row')].map((li) => li.textContent).join();
+
+    it.each([
+      ['applying the same list', [0, 0], [[0, 0]]],
+      ['growing a key', [1, 1], [[1, 1, 1]]],
+      ['shrinking a key', [1, 1, 1], [[1, 1]]],
+      ['dropping a copy', [0, 0], [[0]]],
+      ['mixed keys', [1, 2, 1], [[2, 1, 1, 3], [1]]],
+    ] as [string, number[], number[][]][])(
+      'keeps one row per occurrence when %s, on a resumed page',
+      async (_name, start, steps) => {
+        await resume('repeatKeys', { start });
+        for (const list of steps) {
+          await apply(list);
+          expect(rows()).toBe(list.join());
+        }
+      },
+    );
+
+    it('gives the first old row of a key to the first new occurrence', async () => {
+      await resume('repeatKeys', { start: [1, 1, 1] });
+      const before = [...document.querySelectorAll('li.row')];
+      await apply([1, 1]);
+      const after = document.querySelectorAll('li.row');
+      expect(after[0]).toBe(before[0]);
+      expect(after[1]).toBe(before[1]);
+    });
+
+    it('keeps one row per occurrence when the browser renders the first list', async () => {
+      await resume('repeatKeys', { start: [] });
+      await apply([2, 2]);
+      await apply([2, 2]);
+      expect(rows()).toBe('2,2');
+      await apply([2, 2, 2]);
+      expect(rows()).toBe('2,2,2');
+      await apply([2]);
+      expect(rows()).toBe('2');
+    });
+  });
+
   it('changes a map and a set with $produce', async () => {
     await resume('produceMap', {});
     expect(text('.size')).toBe('1 tags');
@@ -1712,6 +1796,46 @@ describe('resume', () => {
     expect(target.hasAttribute('data-kind')).toBe(false);
   });
 
+  it('keeps a spread that comes after an attribute when the attribute updates', async () => {
+    await resume('spreadOrderTitlePage', {});
+    const target = document.querySelector('[data-order=title]')!;
+    expect(target.getAttribute('title')).toBe('z');
+    click(document.querySelector('.order-bump')!);
+    await waitFor(() => expect(text('.order-count')).toBe('1'));
+    await new Promise((done) => setTimeout(done, 20));
+    expect(target.getAttribute('title')).toBe('z');
+    expect(target.className).toBe('x');
+  });
+
+  it('writes a promise attribute again when a later spread drops the same key', async () => {
+    await resume('spreadOrderPromise', {});
+    const target = document.querySelector('[data-order=promise]')!;
+    expect(target.getAttribute('title')).toBe('p');
+    click(document.querySelector('.order-bump')!);
+    await waitFor(() => expect(target.getAttribute('title')).toBe('t'));
+    click(document.querySelector('.order-bump')!);
+    await waitFor(() => expect(text('.order-count')).toBe('2'));
+    await waitFor(() => expect(target.getAttribute('title')).toBe('p'));
+  });
+
+  it('writes only the attribute that changed, not the others of the element', async () => {
+    await resume('spreadOrderOthers', {});
+    const target = document.querySelector('[data-order=others]')!;
+    // Other code sets an attribute that the page also writes.
+    target.setAttribute('data-a', 'dom');
+    click(document.querySelector('.order-b')!);
+    await waitFor(() => expect(target.getAttribute('data-b')).toBe('1'));
+    expect(target.getAttribute('data-a')).toBe('dom');
+  });
+
+  it('adds the class of an attribute to the class of a spread when the spread updates', async () => {
+    await resume('spreadOrderClass', {});
+    const target = document.querySelector('[data-order=class]')!;
+    expect(target.className).toBe('x');
+    click(document.querySelector('.order-bump')!);
+    await waitFor(() => expect(target.className).toBe('x y'));
+  });
+
   it('passes handlers through a dynamic tag, also when it names a component', async () => {
     await resume('asPage', {});
     // The class of the caller adds to the class of the tag, for an element and for a component.
@@ -1896,6 +2020,87 @@ describe('resume', () => {
     });
   });
 
+  describe('an error value in the page state', () => {
+    const wrapped = (): Error =>
+      Object.assign(new RangeError('m', { cause: new Error('SECRET-cause') }), {
+        extra: 'SECRET-extra',
+      });
+
+    /** Resumes a page that holds the error, and reads what the browser holds of it. */
+    async function held(error: Error): Promise<{ page: string; shown: unknown }> {
+      // A page before this one in the same test stops first.
+      stop?.();
+      const server = await import(file('errorValue.brm.ts'));
+      const { html, state } = await renderParts(server.default, { value: error });
+      show(html + state);
+      await startLoader();
+      click(document.querySelector('.show')!);
+      await waitFor(() => expect(text('.shown')).not.toBe(''));
+      return { page: html + state, shown: JSON.parse(text('.shown')) };
+    }
+
+    it('keeps the class, name and message only', async () => {
+      const { page, shown } = await held(wrapped());
+      expect(shown).toEqual({
+        isError: true,
+        className: 'RangeError',
+        name: 'RangeError',
+        message: 'm',
+        cause: false,
+        own: ['message'],
+      });
+      expect(page).not.toContain('SECRET');
+    });
+
+    it('keeps the name of a subclass and sends an AggregateError as an Error named so', async () => {
+      class Custom extends TypeError {
+        override name = 'Custom';
+      }
+      const custom = await held(Object.assign(new Custom('c'), { token: 'SECRET-token' }));
+      expect(custom.shown).toMatchObject({ className: 'TypeError', name: 'Custom', message: 'c' });
+      expect(custom.page).not.toContain('SECRET');
+      document.body.innerHTML = '';
+      const aggregate = await held(new AggregateError([new Error('SECRET-inner')], 'agg'));
+      expect(aggregate.shown).toMatchObject({ className: 'Error', name: 'AggregateError' });
+      expect(aggregate.page).not.toContain('SECRET');
+    });
+  });
+
+  describe('an error that streams to the browser', () => {
+    const failure = (): Error =>
+      Object.assign(new RangeError('m', { cause: new Error('SECRET-cause') }), {
+        token: 'SECRET-token',
+      });
+
+    /** Renders the page, rejects the promise, and gives all the markup that the browser gets. */
+    async function streamed(name: string, props: (wait: Promise<unknown>) => unknown) {
+      const server = await import(file(`${name}.brm.ts`));
+      let reject!: (error: unknown) => void;
+      const wait = new Promise<string>((_, fail) => (reject = fail));
+      wait.catch(() => {});
+      const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+      onTestFinished(() => log.mockRestore());
+      const page = await renderParts(server.default, props(wait), {});
+      reject(failure());
+      let all = page.html + page.state;
+      for await (const chunk of page.pending) {
+        all += chunk;
+      }
+      return all;
+    }
+
+    it('sends a #loading body that fails without its cause and fields', async () => {
+      const all = await streamed('streamedFail', (wait) => ({ wait }));
+      expect(all).not.toContain('SECRET');
+    });
+
+    it('sends the reason of a rejected promise in the state without its cause and fields', async () => {
+      const all = await streamed('errorValue', (wait) => ({ value: { later: wait } }));
+      expect(all).toContain('RangeError');
+      expect(all).not.toContain('SECRET');
+    });
+  });
+
   describe('an error inside a streamed #loading body', () => {
     /** Shows a page with a memo that rejects after the page, and streams the rest. */
     async function streamed(name: string, dev: boolean): Promise<{ events: unknown[] }> {
@@ -2032,6 +2237,15 @@ describe('resume', () => {
     expect(document.querySelector('.error')).toBeNull();
   });
 
+  it('shows the #catch again on reset when a memo that the server held still fails', async () => {
+    await resume('heldReset', {});
+    expect(document.querySelector('.caught')).not.toBeNull();
+    click(document.querySelector('.reset')!);
+    await new Promise((done) => setTimeout(done, 300));
+    expect(document.querySelector('.caught')).not.toBeNull();
+    expect(document.querySelector('.r0')).toBeNull();
+  });
+
   it('renders the #catch body when a handler in the #try body throws, and resets', async () => {
     await resume('boom', {});
     expect(text('.count')).toBe('0');
@@ -2062,6 +2276,14 @@ describe('resume', () => {
     click(document.querySelector('.count-up')!);
     click(document.querySelector('.count-up')!);
     await waitFor(() => expect(text('.caught')).toBe('Error: Effect at 3'));
+  });
+
+  it('catches the error of a binding that throws on an update, with no other browser code in the #try', async () => {
+    await resume('tryBindingThrow', {});
+    expect(text('.ok')).toBe('ok1');
+    click(document.querySelector('.set')!);
+    await waitFor(() => expect(text('.caught')).toBe('Error: bad-2'));
+    expect(document.querySelector('.ok')).toBeNull();
   });
 
   it('catches the rejection of an async effect in the #try around it', async () => {
@@ -4481,6 +4703,74 @@ describe('children that a block inserts again', () => {
   });
 });
 
+describe('components with nothing that changes, in a block that closes', () => {
+  it('leaves no scope of a component that the browser rendered', async () => {
+    await resume('staticLeak', {});
+    const client = await import('../src/runtime/client.ts');
+    // The scope of the page exists once the first event has loaded it.
+    let before = -1;
+    for (let round = 0; round < 4; round++) {
+      click(document.querySelector('.static-toggle')!);
+      // oxlint-disable-next-line no-await-in-loop -- Each round opens the block again.
+      await waitFor(() => expect(document.querySelector('.static-leaf')).not.toBeNull());
+      click(document.querySelector('.static-toggle')!);
+      // oxlint-disable-next-line no-await-in-loop -- The block closes before the next round.
+      await waitFor(() => expect(document.querySelector('.static-leaf')).toBeNull());
+      before = round === 0 ? client.scopes.size : before;
+      expect(client.scopes.size).toBe(before);
+    }
+    // Only the scope of the page is left.
+    expect(before).toBe(1);
+  });
+});
+
+describe('components with nothing that changes, in the items of a list', () => {
+  it('keeps two scopes for each item that shows, and one for the page after the list empties', async () => {
+    await resume('staticRows', {});
+    const client = await import('../src/runtime/client.ts');
+    const press = (name: string) => click(document.querySelector(`.rows-${name}`)!);
+    const rows = () => document.querySelectorAll('.static-leaf').length;
+    press('add');
+    await waitFor(() => expect(rows()).toBe(1));
+    // The page, and an item and its component.
+    expect(client.scopes.size).toBe(3);
+    for (let round = 0; round < 6; round++) {
+      press('add');
+      // oxlint-disable-next-line no-await-in-loop -- Each press waits for its item.
+      await waitFor(() => expect(rows()).toBe(2));
+      press('drop');
+      // oxlint-disable-next-line no-await-in-loop -- Each press waits for its item.
+      await waitFor(() => expect(rows()).toBe(1));
+      expect(client.scopes.size).toBe(3);
+    }
+    press('clear');
+    await waitFor(() => expect(rows()).toBe(0));
+    expect(client.scopes.size).toBe(1);
+  });
+});
+
+describe('components with nothing that changes, in an insert that fills an element', () => {
+  it('leaves no scope of a component that the insert cleared, and keeps one that shows', async () => {
+    await resume('staticInsert', {});
+    const client = await import('../src/runtime/client.ts');
+    const leaves = () => document.querySelectorAll('.insert-holder .static-leaf').length;
+    let hidden = -1;
+    for (let round = 0; round < 4; round++) {
+      click(document.querySelector('.insert-next')!);
+      // oxlint-disable-next-line no-await-in-loop -- Each click waits for its write.
+      await waitFor(() => expect(leaves()).toBe(1));
+      const shown = client.scopes.size;
+      click(document.querySelector('.insert-next')!);
+      // oxlint-disable-next-line no-await-in-loop -- Each click waits for its write.
+      await waitFor(() => expect(leaves()).toBe(0));
+      hidden = round === 0 ? client.scopes.size : hidden;
+      expect(client.scopes.size).toBe(hidden);
+      // A component that shows has its scope.
+      expect(shown).toBeGreaterThan(hidden);
+    }
+  });
+});
+
 describe('a stopped loader', () => {
   it('starts nothing from markup that the core inserts after the stop', async () => {
     await resume('removedPortal', {});
@@ -5970,6 +6260,71 @@ describe('spreads on components', () => {
     // A spread that changes updates the props, and a later prop wins over it.
     click(document.querySelector('.relabel')!);
     await waitFor(() => expect(text('.child.second')).toBe('second: open'));
+  });
+});
+
+describe('a spread onto a component that the server rendered', () => {
+  it('drops a name that the server spread when the spread no longer has it', async () => {
+    await resume('spreadDrop', {});
+    expect(text('.drop-out')).toBe('0|undefined|7');
+    click(document.querySelector('.drop-b')!);
+    await waitFor(() => expect(text('.drop-out')).toBe('undefined|1|7'));
+    click(document.querySelector('.drop-none')!);
+    await waitFor(() => expect(text('.drop-out')).toBe('undefined|undefined|7'));
+  });
+
+  it('drops it for a dynamic tag that names a component', async () => {
+    await resume('spreadDropTag', {});
+    expect(text('.drop-out')).toBe('0|undefined|7');
+    click(document.querySelector('.drop-b')!);
+    await waitFor(() => expect(text('.drop-out')).toBe('undefined|1|7'));
+    click(document.querySelector('.drop-none')!);
+    await waitFor(() => expect(text('.drop-out')).toBe('undefined|undefined|7'));
+  });
+
+  it('lets a later spread win over a prop, and brings the prop back when the spread drops it', async () => {
+    await resume('spreadDropBetween', {});
+    expect(text('.drop-out')).toBe('0|2|7');
+    click(document.querySelector('.drop-second')!);
+    // The prop between the spreads comes back, as on the server.
+    await waitFor(() => expect(text('.drop-out')).toBe('0|5|7'));
+    // The first spread is before the prop, which wins over it.
+    click(document.querySelector('.drop-first')!);
+    await waitFor(() => expect(text('.drop-out')).toBe('undefined|5|7'));
+    click(document.querySelector('.own')!);
+    await waitFor(() => expect(text('.drop-out')).toBe('undefined|6|7'));
+  });
+
+  it('sends no names for a dynamic tag that changes, which renders again', async () => {
+    const server = await import(file('spreadDropTagSignal.brm.ts'));
+    const { state } = await renderParts(server.default, {});
+    expect(state).not.toContain('y:{');
+  });
+
+  it('keeps a name that a later spread without browser code provides', async () => {
+    await resume('spreadDropFixed', {});
+    expect(text('.drop-out')).toBe('9|1|7');
+    click(document.querySelector('.drop-none')!);
+    // `extra` drops `a` and `b`. The fixed spread, after it, still has `a`.
+    await waitFor(() => expect(text('.drop-out')).toBe('9|undefined|7'));
+  });
+
+  it('leaves the names of a spread without browser code out of the page state', async () => {
+    const server = await import(file('spreadDropFixed.brm.ts'));
+    const { state } = await renderParts(server.default, {});
+    expect(state).not.toContain('secretKey');
+    // The names of the spread that changes, apart from the one that the fixed spread wins.
+    expect(state).toContain('y:{1:["b"]}');
+  });
+
+  it('keeps a name that another spread of the component still has', async () => {
+    await resume('spreadDropTwice', {});
+    expect(text('.drop-out')).toBe('0|2|7');
+    click(document.querySelector('.drop-second')!);
+    // The first spread still has `b`, so it stays.
+    await waitFor(() => expect(text('.drop-out')).toBe('0|1|7'));
+    click(document.querySelector('.drop-first')!);
+    await waitFor(() => expect(text('.drop-out')).toBe('undefined|undefined|7'));
   });
 });
 
@@ -7552,6 +7907,23 @@ function pause(): Promise<void> {
 }
 
 describe('#offscreen', () => {
+  it('keeps the top-level text of a hidden body that the browser rendered empty when a write reaches it', async () => {
+    await resume('offscreenText', {});
+    // The body is hidden at first, so the browser renders it on the first show.
+    click(offscreenElement('.toggle'));
+    await waitFor(() => expect(text('main')).toContain('Total 0'));
+    click(offscreenElement('.toggle'));
+    await waitFor(() => expect(isOffscreenHidden('.body')).toBe(true));
+    // Only the hidden paragraph has text.
+    expect(text('main')).toBe('Body');
+    click(offscreenElement('.bump'));
+    await pause();
+    expect(text('main')).toBe('Body');
+    // The text shows the current value when the body shows again.
+    click(offscreenElement('.toggle'));
+    await waitFor(() => expect(text('main')).toContain('Total 1'));
+  });
+
   afterEach(() => {
     offscreenLog().length = 0;
   });
@@ -8116,6 +8488,15 @@ describe('batching', () => {
     expect(text('.double')).toBe('4');
     expect(text('.count')).toBe('2');
   });
+
+  it('computes a memo of two memos once, with both of them new, when a handler reads one', async () => {
+    await resume('batchingPair', {});
+    clearRuns();
+    click(document.querySelector('.write')!);
+    await waitFor(() => expect(text('.seen')).toBe('2'));
+    expect(text('.sum')).toBe('2 2');
+    expect(runsOf('m2')).toEqual(['m2 2 2']);
+  });
 });
 
 describe('$gate', () => {
@@ -8502,6 +8883,36 @@ describe('await $memo in a component that the browser renders', () => {
     expect(render).not.toContain('[user], (user)');
   });
 
+  it('runs the $client callbacks of a body that waits once the body is in the page', async () => {
+    await resume('awaitCallbackHost', {});
+    clearRuns();
+    click(document.querySelector('.toggle')!);
+    await waitFor(() => expect(loadedIds()).toEqual([1, 2]));
+    // One memo settled: the body is held, so no callback ran.
+    await settleUser(1);
+    await new Promise((done) => setTimeout(done, 20));
+    expect(users()).toEqual([]);
+    expect(runsOf('callback')).toEqual([]);
+    await settleUser(2);
+    await waitFor(() => expect(users()).toEqual(['ada1', 'ada2']));
+    await waitFor(() => expect(runsOf('callback')).toEqual(['callback ada1', 'callback ada2']));
+  });
+
+  it('runs no $client callback for a body that the block dropped while it waited', async () => {
+    await resume('awaitCallbackHost', {});
+    clearRuns();
+    click(document.querySelector('.toggle')!);
+    await waitFor(() => expect(loadedIds()).toEqual([1, 2]));
+    click(document.querySelector('.toggle')!);
+    await settleUser(1);
+    await new Promise((done) => setTimeout(done, 20));
+    await settleUser(2);
+    await new Promise((done) => setTimeout(done, 20));
+    expect(users()).toEqual([]);
+    expect(runsOf('callback')).toEqual([]);
+    expect(runsOf('cleanup')).toEqual([]);
+  });
+
   it('renders with a prop that changed during the wait', async () => {
     await resume('waitHost', {});
     click(document.querySelector('.toggle')!);
@@ -8687,6 +9098,140 @@ describe('await $memo in a component that the browser renders', () => {
     expect(errors).toEqual([]);
   });
 
+  it('shows the value of each of two awaited memos that no update reads', async () => {
+    await resume('waitTwoConstHost', {});
+    click(document.querySelector('.toggle')!);
+    await waitFor(() => expect(loadedIds()).toEqual([21, 22]));
+    await settleUser(21);
+    await settleUser(22);
+    await waitFor(() => expect(users()).toEqual(['ada21 ada22']));
+  });
+
+  it('shows the value of each of two memos that the markup awaits and no update reads', async () => {
+    await resume('waitTwoMarkupHost', {});
+    click(document.querySelector('.toggle')!);
+    await waitFor(() => expect(loadedIds()).toEqual([31, 32]));
+    await settleUser(31);
+    await settleUser(32);
+    await waitFor(() => expect(users()).toEqual(['ada31 ada32']));
+  });
+
+  it('gives a memo that awaits the value of an earlier memo it reads', async () => {
+    const errors: unknown[] = [];
+    function onError(event: Event): void {
+      errors.push((event as CustomEvent<{ error: unknown }>).detail.error);
+    }
+    window.addEventListener('brumate:error', onError);
+    onTestFinished(() => window.removeEventListener('brumate:error', onError));
+    await resume('readAwaitedMemoHost', {});
+    click(document.querySelector('.toggle')!);
+    await waitFor(() => expect(loadedIds()).toEqual([41]));
+    await settleUser(41);
+    await waitFor(() => expect(loadedIds()).toEqual([41, 42]));
+    await settleUser(42);
+    await waitFor(() => expect(users()).toEqual(['ada41 ada42']));
+    expect(errors).toEqual([]);
+  });
+
+  it('gives a memo that awaits the value of an earlier memo it reads in a callback', async () => {
+    const errors: unknown[] = [];
+    function onError(event: Event): void {
+      errors.push((event as CustomEvent<{ error: unknown }>).detail.error);
+    }
+    window.addEventListener('brumate:error', onError);
+    onTestFinished(() => window.removeEventListener('brumate:error', onError));
+    await resume('readAwaitedMemoNestedHost', {});
+    click(document.querySelector('.toggle')!);
+    await waitFor(() => expect(loadedIds()).toEqual([51]));
+    await settleUser(51);
+    await waitFor(() => expect(loadedIds()).toEqual([51, 52]));
+    await settleUser(52);
+    await waitFor(() => expect(users()).toEqual(['ada51 ada52']));
+    expect(errors).toEqual([]);
+  });
+
+  it('gives a memo without await the value of an earlier awaited memo it reads', async () => {
+    const errors: unknown[] = [];
+    function onError(event: Event): void {
+      errors.push((event as CustomEvent<{ error: unknown }>).detail.error);
+    }
+    window.addEventListener('brumate:error', onError);
+    onTestFinished(() => window.removeEventListener('brumate:error', onError));
+    await resume('readAwaitedMemoPlainHost', {});
+    click(document.querySelector('.toggle')!);
+    await waitFor(() => expect(loadedIds()).toEqual([61]));
+    await settleUser(61);
+    await waitFor(() => expect(users()).toEqual(['ADA61']));
+    expect(errors).toEqual([]);
+  });
+
+  it('lets a function declared before the await use a name declared after it', async () => {
+    const errors: unknown[] = [];
+    const onError = (event: ErrorEvent) => errors.push(event.error);
+    window.addEventListener('error', onError);
+    await resume('waitHoistedHost', {});
+    click(document.querySelector('.toggle')!);
+    await waitFor(() => expect(loadedIds()).toEqual([41]));
+    await settleUser(41);
+    await waitFor(() => expect(users()).toEqual(['ada41 5']));
+    window.removeEventListener('error', onError);
+    expect(errors).toEqual([]);
+  });
+
+  it('moves a function that uses a moved function and a name of a later await', async () => {
+    const errors: unknown[] = [];
+    const onError = (event: ErrorEvent) => errors.push(event.error);
+    window.addEventListener('error', onError);
+    await resume('waitHoistedTwoHost', {});
+    click(document.querySelector('.toggle')!);
+    await waitFor(() => expect(loadedIds()).toContain(51));
+    await settleUser(51);
+    await waitFor(() => expect(loadedIds()).toContain(52));
+    await settleUser(52);
+    await waitFor(() => expect(users()).toEqual(['ada51 ada52 1 7']));
+    window.removeEventListener('error', onError);
+    expect(errors).toEqual([]);
+  });
+
+  it('moves an arrow function declared before the await that uses a name declared after it', async () => {
+    const errors: unknown[] = [];
+    const onError = (event: ErrorEvent) => errors.push(event.error);
+    window.addEventListener('error', onError);
+    await resume('waitHoistedArrowHost', {});
+    click(document.querySelector('.toggle')!);
+    await waitFor(() => expect(loadedIds()).toEqual([61]));
+    await settleUser(61);
+    await waitFor(() => expect(users()).toEqual(['ada61 1']));
+    window.removeEventListener('error', onError);
+    expect(errors).toEqual([]);
+  });
+
+  it('keeps a function in place when a parameter shadows a name declared after the await', async () => {
+    const errors: unknown[] = [];
+    const onError = (event: ErrorEvent) => errors.push(event.error);
+    window.addEventListener('error', onError);
+    await resume('waitHoistedShadowHost', {});
+    click(document.querySelector('.toggle')!);
+    await waitFor(() => expect(loadedIds()).toEqual([71]));
+    await settleUser(71);
+    await waitFor(() => expect(users()).toEqual(['ada71 8 0']));
+    window.removeEventListener('error', onError);
+    expect(errors).toEqual([]);
+  });
+
+  it.fails('moves a variable function that code before the await reads (known gap)', async () => {
+    const errors: unknown[] = [];
+    const onError = (event: ErrorEvent) => errors.push(event.error);
+    window.addEventListener('error', onError);
+    await resume('waitHoistedEarlyHost', {});
+    click(document.querySelector('.toggle')!);
+    await waitFor(() => expect(loadedIds()).toEqual([81]));
+    await settleUser(81);
+    await waitFor(() => expect(users()).toEqual(['ada81 1']));
+    window.removeEventListener('error', onError);
+    expect(errors).toEqual([]);
+  });
+
   it('loads an async memo before the await once when it settles first', async () => {
     await resume('waitSideHost', {});
     click(document.querySelector('.toggle')!);
@@ -8697,6 +9242,40 @@ describe('await $memo in a component that the browser renders', () => {
     await new Promise((done) => setTimeout(done, 20));
     expect(loadedIds()).toEqual([101, 1]);
     expect(users()).toEqual(['ada1 ada101']);
+  });
+
+  it('does not keep the owner of a component that threw before it made its scope', async () => {
+    await resume('waitHost', {});
+    const { component } = await import('../src/runtime/client/components.ts');
+    const { createScope, resolveScope } = await import('../src/runtime/client/scopes.ts');
+    const parent = resolveScope(createScope(1))!;
+    const failure = new Error('before createScope');
+    expect(() =>
+      component(
+        () => {
+          throw failure;
+        },
+        {},
+        undefined,
+        parent,
+      ),
+    ).toThrow(failure);
+    // The next component with a module is not owned by the parent of the one that threw.
+    const next = resolveScope(createScope(1, undefined, 'Next'))!;
+    expect(next.o).toBeUndefined();
+    expect(parent.owned).toBeUndefined();
+    // A component that does not throw still gives its owner to its own scope.
+    const child = component(
+      () => {
+        createScope(1, undefined, 'Child');
+        return '';
+      },
+      {},
+      undefined,
+      parent,
+    );
+    expect(child).toBeDefined();
+    expect(parent.owned?.size).toBe(1);
   });
 
   // Contract tests of client-pending-boundary.
@@ -9866,7 +10445,7 @@ describe('#loading in markup that the browser renders', () => {
     expect(texts('.fallback')).toEqual([]);
     const render = readFileSync(join(output, 'LoadingSelf.brm.render.ts'), 'utf8');
     // The body counts the memo that it reads from outside.
-    expect(render).toContain('$$b.countLoads($$s1, [user]);');
+    expect(render).toContain('$$b.countLoads($$s1, [], [[$$s1, 1]]);');
   });
 
   it('shows the fallback until an awaited memo of a child component loads', async () => {
@@ -9913,6 +10492,203 @@ describe('#loading in markup that the browser renders', () => {
     await waitFor(() => expect(texts('.user')).toEqual(['ada2']));
     // No fallback on the way.
     expect(shown).toEqual(['ada2']);
+  });
+
+  describe('a block that opens while its memo loads or holds an error', () => {
+    /** The `brumate:error` events of the test. */
+    function watchErrors(): unknown[] {
+      const errors: unknown[] = [];
+      function onError(event: Event): void {
+        errors.push((event as CustomEvent<{ error: unknown }>).detail.error);
+      }
+      window.addEventListener('brumate:error', onError);
+      onTestFinished(() => window.removeEventListener('brumate:error', onError));
+      return errors;
+    }
+
+    /** Renders the page, whose server load of user 1 settles, and resumes it with the block closed. */
+    async function start(name = 'loadingReopen', ...ids: number[]): Promise<void> {
+      const server = await import(file(`${name}.brm.ts`));
+      const { html, state, pending } = await renderParts(server.default, {});
+      show(html + state);
+      await startLoader();
+      for (const id of ids.length > 0 ? ids : [1]) {
+        // oxlint-disable-next-line no-await-in-loop -- The loads settle in order.
+        await settleUser(id);
+      }
+      for await (const chunk of pending) {
+        appendChunk(chunk);
+      }
+    }
+
+    /** Clicks the button of the page and waits for the code of its handler. */
+    async function tap(name: string): Promise<void> {
+      click(document.querySelector(`.${name}`)!);
+      await new Promise((done) => setTimeout(done, 20));
+    }
+
+    it('shows the fallback when the block opens while the memo loads', async () => {
+      const errors = watchErrors();
+      await start();
+      await tap('toggle');
+      await waitFor(() => expect(texts('.user')).toEqual(['ada1']));
+      await tap('toggle');
+      expect(texts('.user')).toEqual([]);
+      await tap('next');
+      await waitFor(() => expect(loadedIds()).toEqual([1, 2]));
+      await tap('toggle');
+      await waitFor(() => expect(texts('.fallback')).toEqual(['loading']));
+      expect(texts('.user')).toEqual([]);
+      await settleUser(2);
+      await waitFor(() => expect(texts('.user')).toEqual(['ada2']));
+      expect(texts('.fallback')).toEqual([]);
+      expect(errors).toEqual([]);
+    });
+
+    it('shows the #catch body when the block opens while the memo holds an error', async () => {
+      const errors = watchErrors();
+      await start();
+      await tap('next');
+      await waitFor(() => expect(loadedIds()).toEqual([1, 2]));
+      await settleUser(2, new Error('boom2'));
+      await tap('toggle');
+      await waitFor(() => expect(texts('.caught')).toEqual(['Error: boom2']));
+      expect(texts('.user')).toEqual([]);
+      expect(texts('.fallback')).toEqual([]);
+      expect(errors).toEqual([]);
+    });
+
+    it('shows the fallback when a reset renders the body while the memo loads', async () => {
+      const errors = watchErrors();
+      await start();
+      await tap('toggle');
+      await waitFor(() => expect(texts('.user')).toEqual(['ada1']));
+      await tap('next');
+      await waitFor(() => expect(loadedIds()).toEqual([1, 2]));
+      await settleUser(2, new Error('boom2'));
+      await waitFor(() => expect(texts('.caught')).toEqual(['Error: boom2']));
+      await tap('next');
+      await waitFor(() => expect(loadedIds()).toEqual([1, 2, 3]));
+      await settleUser(3);
+      await tap('next');
+      await waitFor(() => expect(loadedIds()).toEqual([1, 2, 3, 4]));
+      await tap('reset');
+      await waitFor(() => expect(texts('.fallback')).toEqual(['loading']));
+      expect(texts('.user')).toEqual([]);
+      await settleUser(4);
+      await waitFor(() => expect(texts('.user')).toEqual(['ada4']));
+      expect(texts('.fallback')).toEqual([]);
+      expect(errors).toEqual([]);
+    });
+
+    it('counts a memo that only a #try reads, in the #loading body around it', async () => {
+      const errors = watchErrors();
+      await start('loadingReopenNested', 1, 101);
+      await tap('toggle');
+      await waitFor(() => expect(texts('.user')).toEqual(['ada1']));
+      await tap('toggle');
+      await tap('next');
+      await waitFor(() => expect(loadedIds()).toEqual([1, 101, 2, 102]));
+      await settleUser(2, new Error('boom2'));
+      await settleUser(102);
+      await tap('toggle');
+      await waitFor(() => expect(texts('.caught')).toEqual(['Error: boom2']));
+      expect(texts('.other')).toEqual(['ada102']);
+      expect(texts('.fallback')).toEqual([]);
+      expect(errors).toEqual([]);
+    });
+
+    it('follows the memo that the block names, not another with the same old value', async () => {
+      const errors = watchErrors();
+      await start('loadingReopenSame', 1, 1);
+      await tap('toggle');
+      await waitFor(() => expect(texts('.user')).toEqual(['1 1']));
+      await tap('toggle');
+      await tap('next');
+      await waitFor(() => expect(loadedIds()).toEqual([1, 1, 2, 2]));
+      await tap('toggle');
+      await waitFor(() => expect(texts('.fallback')).toEqual(['loading']));
+      // The first load of 2 is the memo `a`: the block waits for `b`.
+      await settleUser(2);
+      await new Promise((done) => setTimeout(done, 20));
+      expect(texts('.fallback')).toEqual(['loading']);
+      expect(texts('.user')).toEqual([]);
+      await settleUser(2);
+      await waitFor(() => expect(texts('.user')).toEqual(['1 1']));
+      expect(errors).toEqual([]);
+    });
+
+    it('shows the #catch of each #try that reads a memo that holds an error', async () => {
+      const errors = watchErrors();
+      // The server waits for the memo, since a `#try` that holds no `#loading` reads it.
+      const server = await import(file('loadingReopenTwo.brm.ts'));
+      const rendering = renderParts(server.default, {});
+      await waitFor(() => expect(loadedIds()).toEqual([1]));
+      await settleUser(1);
+      const { html, state } = await rendering;
+      show(html + state);
+      await startLoader();
+      await tap('toggle');
+      await waitFor(() => expect(texts('.one')).toEqual(['ada1']));
+      await tap('toggle');
+      await tap('next');
+      await waitFor(() => expect(loadedIds()).toEqual([1, 2]));
+      await settleUser(2, new Error('boom2'));
+      await tap('toggle');
+      await waitFor(() =>
+        expect(texts('.caught')).toEqual(['one Error: boom2', 'two Error: boom2']),
+      );
+      expect(errors).toEqual([]);
+    });
+
+    /** Closes the block, loads user 2 and 3, and opens the block while both load. */
+    async function reopenWithTwoLoads(): Promise<void> {
+      await start();
+      await tap('toggle');
+      await waitFor(() => expect(texts('.user')).toEqual(['ada1']));
+      await tap('toggle');
+      await tap('next');
+      await waitFor(() => expect(loadedIds()).toEqual([1, 2]));
+      await tap('toggle');
+      await waitFor(() => expect(texts('.fallback')).toEqual(['loading']));
+      await tap('next');
+      await waitFor(() => expect(loadedIds()).toEqual([1, 2, 3]));
+    }
+
+    it('follows the latest load when the first one settles while the latest is pending', async () => {
+      const errors = watchErrors();
+      await reopenWithTwoLoads();
+      await settleUser(2);
+      await new Promise((done) => setTimeout(done, 20));
+      expect(texts('.user')).toEqual([]);
+      expect(texts('.fallback')).toEqual(['loading']);
+      await settleUser(3);
+      await waitFor(() => expect(texts('.user')).toEqual(['ada3']));
+      expect(texts('.fallback')).toEqual([]);
+      expect(errors).toEqual([]);
+    });
+
+    it('shows the body when the latest load settles before the first', async () => {
+      const errors = watchErrors();
+      await reopenWithTwoLoads();
+      await settleUser(3);
+      await waitFor(() => expect(texts('.user')).toEqual(['ada3']));
+      expect(texts('.fallback')).toEqual([]);
+      await settleUser(2);
+      await new Promise((done) => setTimeout(done, 20));
+      expect(texts('.user')).toEqual(['ada3']);
+      expect(errors).toEqual([]);
+    });
+
+    it('drops the error of a load that a newer load replaced', async () => {
+      const errors = watchErrors();
+      await reopenWithTwoLoads();
+      await settleUser(2, new Error('boom2'));
+      await settleUser(3);
+      await waitFor(() => expect(texts('.user')).toEqual(['ada3']));
+      expect(texts('.caught')).toEqual([]);
+      expect(errors).toEqual([]);
+    });
   });
 
   it('drops a body whose block closed during the wait, and opens again', async () => {

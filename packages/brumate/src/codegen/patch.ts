@@ -287,6 +287,34 @@ function heldMemos(
       }
     }
   }
+  // A memo that reads a memo with `await` waits for it, so it is a promise too, and so is a memo
+  // that reads that one. It stays held: its read of the loading memo stops it, and it computes
+  // again once the memo settles.
+  const dependent = new Set<Declaration>();
+  const promised = new Set<Declaration>();
+  for (const site of sites) {
+    if (site.awaits && site.declaration) {
+      promised.add(site.declaration);
+    }
+  }
+  for (let changed = true; changed;) {
+    changed = false;
+    for (const site of sites) {
+      const memo = site.declaration;
+      if (site.kind !== 'memo' || !memo || site.awaits || inline.has(memo) || promised.has(memo)) {
+        continue;
+      }
+      for (const read of site.reads) {
+        if (promised.has(read.declaration) && read.declaration !== memo) {
+          promised.add(memo);
+          dependent.add(memo);
+          candidates.add(memo);
+          changed = true;
+          break;
+        }
+      }
+    }
+  }
   // The starts of the reads of those memos, which can throw.
   const candidateReads = new Set<number>();
   for (const memo of candidates) {
@@ -374,7 +402,7 @@ function heldMemos(
       changed = false;
       for (const site of sites) {
         const memo = site.declaration;
-        if (site.kind !== 'memo' || !memo || !held.has(memo)) {
+        if (site.kind !== 'memo' || !memo || !held.has(memo) || dependent.has(memo)) {
           continue;
         }
         let settles = false;
@@ -575,8 +603,16 @@ export function addValueEdits(
       }
     }
   }
+  // The memos that each memo with `await` reads, which it waits for before its body runs.
+  const waits = new Map<Declaration, Set<string>>();
   // Reads of other memos become reads of the memos, so a value that is still loading throws.
-  function readMemos(site: Site, node: oxc.Node, own?: Declaration, only?: Set<Declaration>): void {
+  function readMemos(
+    site: Site,
+    node: oxc.Node,
+    own?: Declaration,
+    only?: Set<Declaration>,
+    wait = false,
+  ): void {
     // A memo in a shorthand property, such as `{ id }`, keeps its key.
     const shorthands = new Set<number>();
     // `$isPending(memo)` and `$isBound(x)` become `false`, so their arguments are not reads.
@@ -627,13 +663,23 @@ export function addValueEdits(
         // A read with `await` is the read: the value throws when it is still loading.
         const range = read.await ?? read.range;
         const key = shorthands.has(range.start) ? `${read.declaration.name}: ` : '';
-        patch.replace(
-          range.start,
-          range.end,
+        const name = read.declaration.name;
+        // An async memo waits for each memo that it reads before its body runs, so the read gets
+        // the value. A throw of `readMemo` would reject its promise, since only a plain compute
+        // computes again.
+        if (wait && own && mode === 'render') {
+          let names = waits.get(own);
+          if (!names) {
+            names = new Set();
+            waits.set(own, names);
+          }
+          names.add(name);
+        }
+        const text =
           mode === 'render'
-            ? `${key}$$b.readMemo(${read.declaration.name})`
-            : `${key}$$b.read(${promiseName(read.declaration.name)})`,
-        );
+            ? `${key}$$b.readMemo(${name})`
+            : `${key}$$b.read(${promiseName(name)})`;
+        patch.replace(range.start, range.end, text);
         replaced.add(read);
         replacedAt.add(range.start);
       }
@@ -646,8 +692,30 @@ export function addValueEdits(
   if (mode === 'render') {
     held = heldMemos(file, sites, inline, settled);
     // A read of a memo that holds an error throws the error, as the server's does.
+    // A memo with `await` reads any earlier memo as a value: `readMemo` stops it until a memo
+    // that is still loading settles, and the memo runs again, so it never gets the handle.
+    // The memos with `await` are read as values too, by the memos that wait for them.
+    const reads = new Set(held);
     for (const site of sites) {
-      readMemos(site, site.node as oxc.Node, site.declaration, held);
+      if (site.awaits && site.declaration) {
+        reads.add(site.declaration);
+      }
+    }
+    for (const site of sites) {
+      // Only a memo reads a memo with `await` as a value here. Markup waits for it in place.
+      let only: Set<Declaration> | undefined = held;
+      if (site.awaits) {
+        only = undefined;
+      } else if (site.kind === 'memo') {
+        only = reads;
+      }
+      readMemos(
+        site,
+        site.node as oxc.Node,
+        site.declaration,
+        only,
+        site.awaits && site.kind === 'memo',
+      );
     }
   }
   if (mode === 'server') {
@@ -806,6 +874,9 @@ export function addValueEdits(
           // The render marks a promise, so `setSlots` starts the load. A throw is held as a
           // value, unless the memo cannot throw, or throws at once.
           let open = site!.awaits ? '$$b.renderMemo(async () => (' : '$$b.renderMemo(() => (';
+          for (const name of waits.get(declaration) ?? []) {
+            open += `await ${name}, `;
+          }
           if (settled.has(declaration)) {
             open = '$$b.memoNow(';
           }

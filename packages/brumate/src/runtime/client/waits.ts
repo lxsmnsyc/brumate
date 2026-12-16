@@ -12,7 +12,7 @@ import { insertHTML, markCloned, parseHTML, refresh } from './insert.ts';
 import { attr, attrs } from './inserts.ts';
 import { afterInsert, destroy, removeBlock, resolveScope } from './scopes.ts';
 import { appendText, keepText, setAttr, setSpread } from './templates.ts';
-import { loadingValues, scopes, updating, waiters } from './state.ts';
+import { loadingValues, loads as loadStarts, scopes, updating, waiters } from './state.ts';
 import type { Scope } from './state.ts';
 import { isThenable, noop, pend, pending, updated, writes } from './updates.ts';
 
@@ -401,6 +401,10 @@ export function fillRange(own: Boundary | undefined, end: Node, rest: () => Out)
   if (own?.w) {
     own.w[0].push(...rendered.splice(made));
     own.w[1].push(...afterInsert.splice(queued));
+    // The body is not in the page. Its insert scans the markup, so a `$client` callback in it
+    // starts after the swap, and never for a body that the block dropped.
+    end.parentNode!.insertBefore(toNodes(out, end), end);
+    return;
   }
   insertHTML(end, out);
 }
@@ -686,19 +690,111 @@ export function holdRow(list: Scope, render: () => Out): Out {
 }
 
 /**
+ * Counts one wait in the boundary of the render that ends when the memo in `slot` of `owner`
+ * stops loading, as its latest load settles. A load that a newer one replaced does not count. A
+ * memo that ends with an error reports it for `scope`, as a rejection does.
+ */
+function followLoading(scope: Scope, owner: Scope, slot: number, late?: boolean): void {
+  const own = join();
+  let value: unknown;
+  // True once the wait ended, which a failure and the end of the load both can cause.
+  let ended = false;
+  function check(): void {
+    if (ended) {
+      waiters.delete(check);
+    } else if (scopes.get(scope.id) !== scope) {
+      ended = true;
+      waiters.delete(check);
+      leave(own);
+    } else if (!pending(owner, slot)) {
+      waiters.delete(check);
+      // Outside the write that ended the load. The wait ends once the writes of the value have
+      // run, also the ones whose code still loads.
+      queueMicrotask(() => {
+        const settled = owner.s[slot];
+        if (ended) {
+          return;
+        }
+        if (scopes.get(scope.id) !== scope) {
+          ended = true;
+          leave(own);
+        } else if (settled instanceof MemoError) {
+          ended = true;
+          failOnce(scope, own, settled.error);
+        } else {
+          void updated().then(() => {
+            // A newer load can start while the writes run.
+            if (pending(owner, slot)) {
+              waiters.set(check, scope);
+            } else if (!ended) {
+              ended = true;
+              leave(own);
+            }
+          });
+        }
+      });
+    }
+  }
+  function begin(): void {
+    // A scope that is gone by now went with its block.
+    if (scopes.get(owner.id) !== owner) {
+      ended = true;
+      leave(own);
+      return;
+    }
+    value = owner.s[slot];
+    // The first load of a memo that a render made starts once the body is in the page, so nothing
+    // else reports its rejection. One that a newer load replaced is dropped, as for any memo.
+    if (isThenable(value)) {
+      const first = value;
+      Promise.resolve(first).then(undefined, (error: unknown) => {
+        if (!ended && owner.s[slot] === first && !loadStarts.has(`${owner.id}:${slot}`)) {
+          ended = true;
+          waiters.delete(check);
+          failOnce(scope, own, error);
+        }
+      });
+    }
+    waiters.set(check, scope);
+    check();
+  }
+  if (late) {
+    queueMicrotask(begin);
+  } else {
+    begin();
+  }
+}
+
+/**
  * Counts the memos that markup of a browser render reads and that still load, in the boundary of
  * the render, as the server waits for them. The compiler passes the memos of a scope that markup
  * outside every `#loading` body reads, and the memos that a `#loading` body reads from outside.
- * Each counts down when its value settles. A rejection goes to `fail` and `fault`, as in
- * `fillSettled`. Outside a boundary, the markup fills in when the values arrive.
+ * A memo with a slot is passed as its scope and slot (`memos`): the wait ends when the memo stops
+ * loading, as its latest load settles, and a load that a newer one replaced neither ends nor
+ * fails it. A value (`values`), such as a memo with no slot, counts down when it settles. A
+ * rejection goes to `fail` and `fault`, as in `fillSettled`. Outside a boundary, the markup fills
+ * in when the values arrive.
  */
-export function countLoads(id: ScopeId | Scope, values: unknown[]): void {
+export function countLoads(
+  id: ScopeId | Scope,
+  values: unknown[],
+  memos?: [ScopeId | Scope, number][],
+): void {
   if (!(HAS_LOADING || HAS_ROOT_WAIT) || !boundary) {
     return;
   }
+  const scope = resolveScope(id)!;
+  for (const [at, slot] of memos ?? []) {
+    const owner = resolveScope(at)!;
+    // The render of a component sets its slots after its body, so the memo is read once it has.
+    if (!(slot in owner.s)) {
+      followLoading(scope, owner, slot, true);
+    } else if (pending(owner, slot)) {
+      followLoading(scope, owner, slot);
+    }
+  }
   for (const value of values) {
     if (isThenable(value)) {
-      const scope = resolveScope(id)!;
       const own = join();
       // The wait ends once the writes of the value have run, also the ones whose code still loads.
       Promise.resolve(value).then(
@@ -802,12 +898,12 @@ function showTurns(group: Reveal): void {
 }
 
 /** What a body or a fallback rendered, as nodes. HTML holds clones that it parses back in. */
-function toNodes(out: Out): DocumentFragment {
+function toNodes(out: Out, near?: Node): DocumentFragment {
   if (typeof out !== 'string') {
     return out;
   }
   markCloned();
-  return parseHTML(out);
+  return parseHTML(out, near);
 }
 
 /**

@@ -1,0 +1,7 @@
+# Log: state-cycle-key-order
+
+- 2026-12-16 Base 749a64cf (release/0.10.1). Added the example test `reads a Map or a Set that holds itself in the order it had` to `packages/brumate/test/resume.test.ts`.
+- Command: `pnpm --filter brumate exec vitest run test/resume.test.ts -t "holds itself"` (from packages/brumate: `npx vitest run test/resume.test.ts -t "holds itself"`). On the base src the test failed: keys read as `[null, map, 'b']`, expected `[map, null, 'b']`.
+- Cause is in seroval 1.9.0 (`serializeMapEntry`, `serializeSetItem`): an entry that is a container still being written is written as an assignment after the container, so it moves behind later entries. `toJSON` shows it too, so it is not a brumate plugin.
+- Fix: in `serializeState` (server.ts), when the first record assigns to a Map or Set (`$R[n].set(` or `.add(`), `findOrderFixes` (serial.ts) walks the packed state for Maps and Sets with an entry that is on the write stack, and `fixOrder` wraps the record so each one is emptied and filled again from its own keys. Keys that the record cannot name (a Date, a class instance) leave that collection as seroval wrote it.
+- Checked with a throwaway fuzz (30000 random graphs of Map, Set, array, object with cycles, compared after reading the record): 0 differences in Map and Set order. Plain object key order also changes in some cycles (found by the same fuzz, not fixed here, see outcome).

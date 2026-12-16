@@ -22,6 +22,21 @@ function state(page: Page) {
   return JSON.parse(page.text('.state'));
 }
 
+it('finds the same tokens when the text is split over adjacent text segments', () => {
+  const split = tokenize(
+    [
+      { type: 'text', text: '@' },
+      { type: 'text', text: ' ' },
+    ],
+    '\\S+',
+  );
+  expect(split).toEqual(tokenize([{ type: 'text', text: '@ ' }], '\\S+'));
+  expect(split).toEqual([
+    { type: 'token', text: '@' },
+    { type: 'text', text: ' ' },
+  ]);
+});
+
 it('makes the words that match the pattern into tokens once a space follows them', () => {
   expect(tokenize([{ type: 'text', text: 'Hi @ann and #tag here' }], '[#@]\\S+')).toEqual([
     { type: 'text', text: 'Hi ' },

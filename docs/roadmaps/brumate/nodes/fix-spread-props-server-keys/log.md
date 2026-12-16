@@ -1,0 +1,23 @@
+# Log
+
+- 2026-12-16 base b5f8fd50 (release/0.10.1): new test `drops a name that the server spread when the spread no longer has it` in `packages/brumate/test/resume.test.ts`, fixtures `test/render/spreadDrop.brm` and `SpreadDropChild.brm`.
+  - Command: `pnpm vitest run test/resume.test.ts -t "drops a name that the server spread"` in `packages/brumate`, with `src` reverted to the base.
+  - Result: fails. After the click that sets `{b: 1}`, `a` stays 0 and the wait for `undefined|1|7` times out at 5 s.
+- Same command with the fix: passes.
+- `pnpm --filter brumate test`: 131 files, 3928 passed, 1 expected fail.
+- Bench `todos`: base 14.8 kB gzip before load, dist client JS 33.6 kB gzip. Fix: 14.8 kB and 33.7 kB.
+- Rebased check: `origin/release/0.10.1` is still b5f8fd50.
+- Added after review: dynamic tag naming a component (`spreadDropTag.brm`) and two live spreads on one component (`spreadDropTwice.brm`).
+  - Base (src at b5f8fd50): all 3 tests of `a spread onto a component that the server rendered` fail (5 s timeouts).
+  - Fix: the 3 pass.
+  - Two spreads found a second bug: an update wrote only its own spread, so dropping `second` set `b` to undefined while `first` still had `b: 1`. The component update now merges all spreads in order (`codegen/client.ts`). Expected after dropping `second`: `b` is 1.
+  - Dynamic tag: the update passes only the spread value to `attrs`, so the server names are the spread keys minus the own props, per live spread (`dynamicProps`). A tag that names an element sends nothing (`spreadNames` gets the tag).
+- `pnpm --filter brumate test`: 131 files, 3934 passed, 1 expected fail.
+- Rebased onto origin/release/0.10.1 at 26e53547 (attribute and spread update order) without conflicts; the element path in `codegen/client.ts` is untouched by this node.
+- Props between spreads: the component update now merges the props before the last spread with the spreads, in order (`codegen/client.ts`); `after` holds the props after the last spread. New test `lets a later spread win over a prop, and brings the prop back when the spread drops it` (`spreadDropBetween.brm`): fails with `codegen/client.ts` at the previous commit (5 s timeout), passes now.
+- `resume.test.ts` and `scope-ids.test.ts`: 746 passed, 1 expected fail. `-t attribute`: 83 passed. Full `pnpm --filter brumate test`: 131 files, 3948 passed, 1 expected fail. oxlint no errors, oxfmt clean, `pnpm typecheck` exit 0.
+- Review fixes (rebased on 92adf321):
+  - Only a spread whose site is live is wrapped in `spreadNames` (was: any client site). A spread after a live one that never changes in the browser goes through `spreadFixed`, which removes the names it provides from `y`. `spreadNames` dedupes. Tests `keeps a name that a later spread without browser code provides` (failed before: `a` went undefined) and `leaves the names of a spread without browser code out of the page state` (failed before: `y` held `secretKey`), fixture `spreadDropFixed.brm`.
+  - A dynamic tag whose tag is live (a `$signal`) renders again through its `#key` block, so it sends no names. Test `sends no names for a dynamic tag that changes` (`spreadDropTagSignal.brm`). A live tag that names a component does not drop names from `y`; its new render starts from the new props.
+  - Handlers and computed props before a later spread stay out of the merged update (a computed prop has browser code only when it cannot change, so a test cannot reach it). Documented in `website/docs/components.md`.
+  - `pnpm --filter brumate test`: 131 files, 3956 passed, 1 expected fail. oxlint no errors, oxfmt clean, `pnpm typecheck` exit 0, website `check:samples` 0 problems.

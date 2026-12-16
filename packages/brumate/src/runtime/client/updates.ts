@@ -43,7 +43,7 @@ import type { Scope } from './state.ts';
 
 // oxlint-disable-next-line typescript/no-explicit-any -- Slots hold any value.
 export function get(scope: Scope, slot: number): any {
-  if (dirty.size > 0 && !draining) {
+  if (dirty.size > 0 && !draining && settling !== scope) {
     settle(scope);
   }
   const value = scope.s[slot];
@@ -871,15 +871,26 @@ if (HAS_STORES) {
 // The scopes with memos that wait in the pass, so a read computes the ones of its scope.
 const dirty: Set<Scope> = new Set();
 
+// The scope that `settle` walks, so a memo that it computes does not walk the scope again.
+let settling: Scope | undefined;
+
 /** Computes the memos of a scope that wait, so code that reads one in a handler reads the new value. */
 function settle(scope: Scope): void {
-  // A memo that reads another memo of the scope settles it through `get`, so the order here does not matter.
   if (dirty.delete(scope)) {
-    for (const [rank, bucket] of (levels[getDepth(scope)]?.m ?? []).entries()) {
-      const key = `${scope.id}:m${rank}`;
-      const compute = bucket?.get(key);
-      bucket?.delete(key);
-      compute?.();
+    const before = settling;
+    settling = scope;
+    try {
+      // The ranks run in order, so each memo reads settled inputs. A memo that writes queues the
+      // scope again, and a read inside the walk must not start a second one that skips the memo
+      // it runs from and computes a later one with an old input.
+      for (const [rank, bucket] of (levels[getDepth(scope)]?.m ?? []).entries()) {
+        const key = `${scope.id}:m${rank}`;
+        const compute = bucket?.get(key);
+        bucket?.delete(key);
+        compute?.();
+      }
+    } finally {
+      settling = before;
     }
   }
 }

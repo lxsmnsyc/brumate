@@ -4,7 +4,15 @@
 import { HAS_TEMPLATES } from '../features.ts';
 import { parseId } from '../shared.ts';
 import type { ScopeId } from '../shared.ts';
-import { MARKER, clear, portals, rangeEnd, rendered, sweepIndexes } from './blocks.ts';
+import {
+  MARKER,
+  clear,
+  insertedScopes,
+  portals,
+  rangeEnd,
+  rendered,
+  sweepIndexes,
+} from './blocks.ts';
 import type { Render } from './branches.ts';
 import { loadComponent } from './code.ts';
 import {
@@ -182,8 +190,20 @@ function destroyRange(scope: Scope, start: Node, end: Node): void {
 }
 
 /**
- * Destroys the scopes in `extra` and those whose markup is from `first` up to `end`, or to the
- * last sibling, in the order of the markup.
+ * The scopes that inserts made before a node, which may have no
+ * marker in their markup. The next close of the block takes them.
+ */
+export function takeInserted(key: Node | null): Scope[] | undefined {
+  const held = key ? insertedScopes.get(key) : undefined;
+  if (held) {
+    insertedScopes.delete(key!);
+  }
+  return held;
+}
+
+/**
+ * Destroys the scopes in `extra`, those that inserts held before `end`, and those whose markup
+ * is from `first` up to `end`, or to the last sibling, in the order of the markup.
  */
 export function destroyNodes(
   scope: Scope | undefined,
@@ -191,9 +211,19 @@ export function destroyNodes(
   end: Node | null,
   extra: Scope[] = [],
 ): void {
+  // A scope that an insert held has no marker, so it ranks like one in `extra`.
+  const held = takeInserted(end);
+  if (scopes.size === 0 || (first === end && !held && !extra.length)) {
+    return;
+  }
   const above = new Set<Scope>();
   for (let current = scope; current; current = current.p ?? current.o) {
     above.add(current);
+  }
+  for (const found of held ?? []) {
+    if (!above.has(found)) {
+      extra = [...extra, found];
+    }
   }
   const inside = new Set<Scope>();
   const ranks = new Map<Scope, number>();
@@ -355,8 +385,8 @@ export function makeId(scope: Scope | ScopeId, index: number): string {
   return `b${String(resolveScope(scope)!.id).replace(/\./g, '_')}-${index}`;
 }
 
-/** Sets the owner of the next component's root scope. */
-export function setOwner(scope: Scope | ScopeId): void {
+/** Sets the owner of the next component's root scope, or clears it. */
+export function setOwner(scope: Scope | ScopeId | undefined): void {
   owner = resolveScope(scope);
 }
 

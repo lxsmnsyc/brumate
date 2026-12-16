@@ -1,5 +1,39 @@
 # @brumate/ui
 
+## 0.3.3
+
+### Patch Changes
+
+- ff7e4e7: Fix `tryParseColor` accepting a number that overflows (`hsl(1e999, 0%, 0%)`) and `toSpace` giving an infinite saturation for a color of a tiny chroma.
+- 3f09a57: Fix a token field that missed a token when its text came as adjacent text nodes, as after a paste or IME input.
+- Updated dependencies [26e5354]
+- Updated dependencies [8744ef1]
+- Updated dependencies [e580e5b]
+- Updated dependencies [d04823a]
+- Updated dependencies [f770e8a]
+- Updated dependencies [6a4ecce]
+- Updated dependencies [740228a]
+- Updated dependencies [d296efb]
+- Updated dependencies [5251951]
+- Updated dependencies [d6162ad]
+- Updated dependencies [3297a22]
+- Updated dependencies [a4f12cd]
+- Updated dependencies [9a9d06f]
+- Updated dependencies [59bb0e6]
+- Updated dependencies [827aa79]
+- Updated dependencies [472ba40]
+- Updated dependencies [6bd6452]
+- Updated dependencies [c6134d0]
+- Updated dependencies [92adf32]
+- Updated dependencies [554a446]
+- Updated dependencies [95bf5a4]
+- Updated dependencies [749a64c]
+- Updated dependencies [304bf70]
+- Updated dependencies [dc613c2]
+- Updated dependencies [b5f8fd5]
+- Updated dependencies [20adff0]
+  - brumate@0.10.1
+
 ## 0.3.2
 
 ### Patch Changes

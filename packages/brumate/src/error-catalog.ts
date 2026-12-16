@@ -1285,6 +1285,12 @@ const MODULES: ErrorEntry[] = [
     'A `#defer` is in the children of a component from another file, or in a `#template` that the page passes to it as a prop. The component can render them in the browser, such as an overlay that opens. The server cannot render the block again, so its body may never load.',
     '#loading {\n  <Comments />\n}',
   ),
+  entry(
+    'BRM218',
+    'Syntax error in the script code: {message}',
+    'The parser of the script code found a syntax error in a script, a `.brm.ts` module or an expression in markup. The message that follows is the one of the parser, and the place is where it stopped.',
+    'let total = 1 + 2;',
+  ),
 ];
 
 export const ERRORS: readonly ErrorEntry[] = [...SYNTAX, ...SCRIPT, ...OUTPUT, ...MODULES];

@@ -45,7 +45,7 @@ export async function POST(request: Request): Promise<Response> {
 
 ## Rate limits
 
-Server functions and endpoints answer anyone. `rateLimit` counts the calls of each key and refuses the ones over the limit with 429. A sign-in counts by the account that it guesses at, and an action of a signed-in user by the user. Otherwise it counts by the address of the client, which comes from the server, or from `X-Forwarded-For` when the server saw one of the proxies that the app names, never from a header alone. Without a key or an address, a limit throws in production rather than count every caller together. See [Rate limiting](./security.md#rate-limiting).
+Server functions and endpoints answer anyone. `rateLimit` counts the calls of each key and refuses the ones over the limit with 429. A sign-in counts by the account that it guesses at, and an action of a signed-in user by the user. Otherwise it counts by the address of the client, which comes from the server, or from `X-Forwarded-For` when the server saw one of the proxies that the app names, never from a header alone. Without a key or an address, a limit throws in production rather than count every caller together. The count slides over two windows, so up to `2 * max - 1` calls pass in a span of one window, and never more than `max` in one aligned window. See [Rate limiting](./security.md#rate-limiting).
 
 ## Secrets
 

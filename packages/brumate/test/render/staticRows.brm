@@ -1,0 +1,16 @@
+<script>
+  import { $signal } from 'brumate/signals';
+  import StaticLeaf from './StaticLeaf.brm';
+
+  let ids = $signal<number[]>([]);
+  let next = 1;
+</script>
+
+<button class="rows-add" onClick=(() => (ids = [...ids, next++]))>Add</button>
+<button class="rows-drop" onClick=(() => (ids = ids.slice(1)))>Drop</button>
+<button class="rows-clear" onClick=(() => (ids = []))>Clear</button>
+<ul>
+  #for (id of ids by id) {
+    <li><StaticLeaf name=String(id) /></li>
+  }
+</ul>

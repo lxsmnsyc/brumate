@@ -1,0 +1,9 @@
+<script>
+  import { $memo } from 'brumate/signals';
+  import { loadUser } from './waitData.ts';
+
+  const first = $memo(await loadUser(51));
+  const second = $memo(await loadUser([1].map(() => Number(first.name.slice(3)) + 1)[0]));
+</script>
+
+<p class="user">{first.name} {second.name}</p>

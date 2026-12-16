@@ -16,7 +16,7 @@ const output = new URL('./.output/order/', import.meta.url);
 
 beforeAll(() => {
   mkdirSync(output, { recursive: true });
-  for (const name of ['loading', 'deferred']) {
+  for (const name of ['loading', 'deferred', 'inOrderCatch']) {
     const { server } = compile(readFileSync(new URL(`${name}.brm`, input), 'utf8'), {
       filename: `${name}.brm`,
     });
@@ -67,6 +67,16 @@ describe('rendering in order', () => {
     expect(html).toContain('<p class="greeting">Hello Ada</p>');
     expect(html).not.toContain('b-defer');
     expect(html).not.toContain('fallback');
+  });
+
+  it('shows the #catch of a #try inside a #loading body, as the stream does', async () => {
+    const module = await load('inOrderCatch');
+    const rendered = render(module.default, {}, { inOrder: true });
+    module.settle();
+    const { html } = await rendered;
+    expect(html).toContain('<u>caught</u>');
+    expect(html).not.toContain('<i>wait</i>');
+    expect(html).not.toContain('outer');
   });
 
   it('keeps the fallback of a body that fails, and puts nested bodies in place', () => {

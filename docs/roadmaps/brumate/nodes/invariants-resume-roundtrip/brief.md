@@ -1,7 +1,8 @@
 ---
 id: invariants-resume-roundtrip
 title: Property tests that the browser resumes what the server rendered
-status: todo
+status: done
+spent: 805000
 priority: must
 type: feature
 story: invariants
@@ -42,6 +43,7 @@ Test as properties that the page state the server writes and the browser reads a
 - Source: `packages/brumate/src/runtime/server.ts` (state records through seroval), `runtime/client/resume.ts`, `state.ts`, `guesses.ts`; `website/docs/page-format.md`; `docs/decisions.md` on state records and dedupe.
 - Existing guards: `test/differential/` (a table of pages, props and known divergences), `test/resume.test.ts`, `test/state-dedupe.test.ts`, `test/same-data.test.ts`, `test/serial-entry.test.ts`, `test/seroval-validate.test.ts`. This node adds generated values and event sequences, not more table rows.
 - Method: generate values of every type the page format supports (numbers incl. `-0` and `NaN`, bigint, strings with `<`, `</script>`, `]]>` and lone surrogates, `Date`, `Map`, `Set`, `URL`, nested and shared references, cycles, `undefined` in arrays, sparse arrays). Check the round trip server state to browser state equals the input under structural equality, and shared references stay shared (the dedupe invariant).
+- Dev tools records (added 2026-12-14 from a test-strategy audit): `runtime/devtools-calls.ts` `decodeServerRecord(encodeServerRecord(r))` equals `r` for generated records, and `decodeServerRecord` of any header string returns a record or `undefined`, never throws. `simplify-devtools` cuts in this file.
 - Known divergences in `test/differential/data.ts` are not counterexamples; keep that table as the list of accepted ones and cite it.
 
 ## Acceptance

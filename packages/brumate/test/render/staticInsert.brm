@@ -1,0 +1,12 @@
+<script>
+  import { $signal } from 'brumate/signals';
+  import StaticHolder from './StaticHolder.brm';
+  import StaticLeaf from './StaticLeaf.brm';
+
+  let shown = $signal(false);
+</script>
+
+<button class="insert-next" onClick=(() => (shown = !shown))>Toggle</button>
+<StaticHolder {shown}>
+  <StaticLeaf name="kid" />
+</StaticHolder>

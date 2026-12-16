@@ -1,0 +1,11 @@
+<script>
+  import { $signal } from 'brumate/signals';
+  import SpreadDropChild from './SpreadDropChild.brm';
+
+  let extra = $signal<Record<string, unknown>>({ a: 0 });
+  let Tag = $signal(SpreadDropChild);
+</script>
+
+<button class="drop-none" onClick=(() => (extra = {}))>None</button>
+<button class="swap" onClick=(() => (Tag = SpreadDropChild))>Swap</button>
+<{Tag} {...extra} c=7 />

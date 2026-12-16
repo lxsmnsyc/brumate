@@ -216,6 +216,14 @@ describe('header size', () => {
     // The record that the caller passed is not changed.
     expect(error.stack).toHaveLength(2000);
   });
+
+  it('returns a record or undefined for any header', () => {
+    for (const header of ['0', 'null', '[]', '%22x%22', 'true', '%7B']) {
+      expect(decodeServerRecord(header)).toBeUndefined();
+    }
+    expect(decodeServerRecord(null)).toBeUndefined();
+    expect(decodeServerRecord('%7B%22reads%22%3A%5B%5D%7D')).toEqual({ reads: [] });
+  });
 });
 
 describe('cut values', () => {

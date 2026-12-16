@@ -300,6 +300,11 @@ export interface EmitterOptions {
    */
   hoist?: (code: string) => string;
   /**
+   * For a client render function: the reads of memos that a `#try` body makes alone, by the scope
+   * of the body. They run in the body, so a memo that holds an error throws inside the `#try`.
+   */
+  deferred?: Map<Scope, string[]>;
+  /**
    * For the render module: an `await $memo` of the instance script splits the render there, and
    * the rest of it runs in `$$b.wait` when the memo settles.
    */
@@ -357,6 +362,8 @@ const CLIENT_HELPERS: Record<string, string> = {
   bindings: 'bindings',
   after: 'afterInsert',
   restRef: 'restRef',
+  spreadNames: 'spreadNames',
+  spreadFixed: 'spreadFixed',
   title: 'title',
 };
 
@@ -484,6 +491,8 @@ export class Emitter {
   private readonly splitMemos = new Set<Declaration>();
   /** In the browser, the awaited memos whose loads start before their `await`, in `$$w_<name>`. */
   private readonly startedMemos = new Set<Declaration>();
+  /** The index that each awaited memo without a slot waits at, past the slots of its scope. */
+  private readonly slotlessWaits = new Map<Scope, Map<Declaration, number>>();
   /** The memos that hold a primitive on the server, for the start points of loads in the browser. */
   private serverInline: Set<Declaration> | undefined;
   /** In the browser, the awaited memos of other loads that the load of a statement reads. */
@@ -958,6 +967,28 @@ export class Emitter {
     return bindable;
   }
 
+  /**
+   * The call that counts the memos that a body waits for. A memo with a slot is named by its scope
+   * and slot, so the wait follows its latest load and needs no local variable. A memo with no slot
+   * is named by its value.
+   */
+  private countLoadsCall(scope: Scope, declarations: Declaration[]): string {
+    const values: string[] = [];
+    const memos: string[] = [];
+    for (const declaration of declarations) {
+      const slot = slotIndex(this.plan, declaration);
+      if (slot === -1) {
+        values.push(declaration.name);
+      } else {
+        const owner = this.scopeVar(instanceScope(this.plan, declaration.scope));
+        memos.push(`[${owner}, ${slot}]`);
+      }
+    }
+    const rest = memos.length > 0 ? `, [${memos.join(', ')}]` : '';
+    const at = this.scopeVar(instanceScope(this.plan, scope));
+    return `$$b.countLoads(${at}, [${values.join(', ')}]${rest});`;
+  }
+
   emitSlots(scope: Scope): void {
     const slots = this.plan.scopes.get(scope)?.slots ?? [];
     if (slots.length > 0) {
@@ -966,7 +997,8 @@ export class Emitter {
       const values: string[] = [];
       const slotNames: string[] = [];
       for (const slot of slots) {
-        values.push(this.isPromise(slot) ? `$$b.stateValue(${promiseName(slot.name)})` : slot.name);
+        const sent = this.isPromise(slot) || this.held.has(slot);
+        values.push(sent ? `$$b.stateValue(${promiseName(slot.name)})` : slot.name);
         slotNames.push(slot.name);
       }
       // The server also passes the names, so an error can say which value cannot be sent.
@@ -978,16 +1010,14 @@ export class Emitter {
     // In the browser, a `#loading` body around the render waits for the memos that the server
     // waits for where they are declared, as markup outside every `#loading` body reads them.
     if (this.options.mode === 'client') {
-      const loads: string[] = [];
+      const loads: Declaration[] = [];
       for (const declaration of scope.declarations.values()) {
         if (this.blocking.has(declaration) && mayLoad(declaration)) {
-          loads.push(declaration.name);
+          loads.push(declaration);
         }
       }
       if (loads.length > 0) {
-        this.line(
-          `$$b.countLoads(${this.scopeVar(instanceScope(this.plan, scope))}, [${loads.join(', ')}]);`,
-        );
+        this.line(this.countLoadsCall(scope, loads));
       }
     }
     // The props that the component writes, which a parent can bind with `$bind`.
@@ -1011,6 +1041,9 @@ export class Emitter {
       readsPlain(site, name, (declaration) => this.inline.has(declaration)),
     );
   }
+
+  /** The memos that `awaitHeld` waits for: a failure leaves the variable of the memo empty. */
+  private readonly held = new Set<Declaration>();
 
   /** True for an async memo that is a promise where its scope ends, on the server. */
   private isPromise(declaration: Declaration): boolean {
@@ -1070,6 +1103,8 @@ export class Emitter {
    * body waits for the memos that only it reads the same way.
    */
   private awaitHeld(declaration: Declaration): void {
+    // The variable stays empty when the memo fails, so the state takes the memo itself.
+    this.held.add(declaration);
     this.line(`let ${declaration.name};`);
     this.line(`try { ${declaration.name} = ${this.memoValue(declaration.name)}; } catch {}`);
   }
@@ -1312,6 +1347,8 @@ export class Emitter {
         }
       }
     }
+    const moved = splits ? this.lateFunctions(statements, scope) : new Map<oxc.Node, number>();
+    let waits = 0;
     for (const [index, statement] of statements.entries()) {
       if (index > 0) {
         this.startLoads(early.get(index - 1));
@@ -1319,6 +1356,16 @@ export class Emitter {
       const awaited = splits ? this.awaitedMemos(statement, scope) : undefined;
       if (awaited) {
         this.splitAtAwait(statement as oxc.VariableDeclaration, awaited, scope);
+        waits += awaited.filter(Boolean).length;
+        // A function that uses a name of this part of the render goes at its start.
+        for (const [declaration, at] of moved) {
+          if (at === waits) {
+            this.raw(this.patch.slice(declaration.start, declaration.end), declaration.start);
+          }
+        }
+        continue;
+      }
+      if (moved.has(statement)) {
         continue;
       }
       const blocking = this.blockingDeclarations(statement);
@@ -1497,7 +1544,7 @@ export class Emitter {
       const own = declaration.scope === scope;
       let at = own ? slots.indexOf(declaration) : -1;
       if (at === -1) {
-        at = slots.length;
+        at = this.slotlessWait(scope, declaration);
       }
       const values: string[] = [];
       const names: string[] = [];
@@ -1562,6 +1609,132 @@ export class Emitter {
     return true;
   }
 
+  /**
+   * The functions of the script that use a name declared after an `await $memo`, with the number
+   * of awaits before the part of the render that declares the last of those names. A function is
+   * a function declaration or a `const` or `let` that holds an arrow or function expression.
+   * The rest of the render after an `await` is a function of its own, so a function declared
+   * before it cannot see its names. Such a function moves to the start of that part. A function
+   * that uses a moved function moves with it. A variable function that code before that part
+   * reads stays, as it cannot be read there, and so does a function that uses it.
+   */
+  private lateFunctions(statements: oxc.Node[], scope: Scope): Map<oxc.Node, number> {
+    // The number of awaits before each statement.
+    const before: number[] = [];
+    let waits = 0;
+    for (const statement of statements) {
+      before.push(waits);
+      waits += this.awaitedMemos(statement, scope)?.filter(Boolean).length ?? 0;
+    }
+    if (waits === 0 || !this.options.functions) {
+      return new Map();
+    }
+    const indexOf = (range: { start: number; end: number }): number =>
+      statements.findIndex(
+        (statement) => statement.start <= range.start && range.end <= statement.end,
+      );
+    // The declarations that each candidate holds, and the declarations that its code uses. The
+    // analysis resolves each name by its scope, so a local that shadows a name does not count.
+    const held = new Map<oxc.Node, Declaration[]>();
+    const uses = new Map<oxc.Node, Set<Declaration>>();
+    for (const statement of statements) {
+      let declarations: Declaration[] = [];
+      if (statement.type === 'FunctionDeclaration' && statement.id) {
+        declarations = [scope.declarations.get(statement.id.name)].filter((d) => d !== undefined);
+      } else if (
+        statement.type === 'VariableDeclaration' &&
+        (statement.kind === 'const' || statement.kind === 'let') &&
+        statement.declarations.every(
+          (declarator) =>
+            declarator.id.type === 'Identifier' &&
+            (declarator.init?.type === 'ArrowFunctionExpression' ||
+              declarator.init?.type === 'FunctionExpression'),
+        )
+      ) {
+        for (const declarator of statement.declarations) {
+          const declaration = scope.declarations.get((declarator.id as oxc.IdentifierName).name);
+          if (declaration) {
+            declarations.push(declaration);
+          }
+        }
+      }
+      if (declarations.length === 0 || this.isServerStatement(statement)) {
+        continue;
+      }
+      const used = new Set<Declaration>();
+      for (const declaration of declarations) {
+        const site = declaration.site;
+        for (const reference of [...(site?.reads ?? []), ...(site?.writes ?? [])]) {
+          used.add(reference.declaration);
+        }
+        for (const call of site?.calls ?? []) {
+          used.add(call);
+        }
+      }
+      held.set(statement, declarations);
+      uses.set(statement, used);
+    }
+    const owner = new Map<Declaration, oxc.Node>();
+    for (const [statement, declarations] of held) {
+      for (const declaration of declarations) {
+        owner.set(declaration, statement);
+      }
+    }
+    const blocked = new Set<oxc.Node>();
+    for (;;) {
+      const moved = new Map<oxc.Node, number>();
+      const partOf = (statement: oxc.Node): number =>
+        moved.get(statement) ?? before[statements.indexOf(statement)]!;
+      // A function's part only grows, so the loop ends.
+      let changed = true;
+      while (changed) {
+        changed = false;
+        for (const [statement, used] of uses) {
+          if (blocked.has(statement)) {
+            continue;
+          }
+          let part = partOf(statement);
+          for (const declaration of used) {
+            const other = owner.get(declaration);
+            let at: number | undefined;
+            if (other) {
+              at = partOf(other);
+            } else if (declaration.scope === scope) {
+              at = before[indexOf(declaration.range)];
+            }
+            if (at !== undefined && at > part) {
+              part = at;
+            }
+          }
+          if (part > partOf(statement)) {
+            moved.set(statement, part);
+            changed = true;
+          }
+        }
+      }
+      // A variable that code before its new part reads cannot move.
+      let stuck = false;
+      for (const [statement, declarations] of held) {
+        const at = moved.get(statement);
+        if (at === undefined || statement.type !== 'VariableDeclaration') {
+          continue;
+        }
+        for (const declaration of declarations) {
+          for (const reference of declaration.reads) {
+            const reader = indexOf(reference.range);
+            if (reader !== -1 && partOf(statements[reader]!) < at) {
+              blocked.add(statement);
+              stuck = true;
+            }
+          }
+        }
+      }
+      if (!stuck) {
+        return moved;
+      }
+    }
+  }
+
   private awaitedMemos(statement: oxc.Node, scope: Scope): (Declaration | undefined)[] | undefined {
     if (statement.type !== 'VariableDeclaration') {
       return undefined;
@@ -1579,6 +1752,24 @@ export class Emitter {
       any ||= found !== undefined;
     }
     return any ? awaited : undefined;
+  }
+
+  /**
+   * The index at which a memo without a slot waits. Each such memo of a scope gets its own,
+   * past the slots, so a later wait does not take the promise that an earlier one stored.
+   */
+  private slotlessWait(scope: Scope, declaration: Declaration): number {
+    let waits = this.slotlessWaits.get(scope);
+    if (!waits) {
+      waits = new Map();
+      this.slotlessWaits.set(scope, waits);
+    }
+    let at = waits.get(declaration);
+    if (at === undefined) {
+      at = (this.plan.scopes.get(scope)?.slots ?? []).length + waits.size;
+      waits.set(declaration, at);
+    }
+    return at;
   }
 
   /**
@@ -1603,7 +1794,7 @@ export class Emitter {
       // A memo that no update reads has no slot, so it waits past the last one.
       let at = slots.indexOf(declaration);
       if (at === -1) {
-        at = slots.length;
+        at = this.slotlessWait(scope, declaration);
       }
       // The slots that the code before the `await` declared. The others are holes until the
       // rest sets them. The rest assigns those that the code declared with `let`.
@@ -2936,11 +3127,17 @@ export class Emitter {
    * do: a later one wins, and a `class` adds to the others, so a part that takes `as` keeps its
    * own class and the caller's.
    */
-  private dynamicProps(attributes: Attribute[], scope: Scope, extra: string[]): string {
+  private dynamicProps(
+    attributes: Attribute[],
+    scope: Scope,
+    extra: string[],
+    names?: { scope: string; index: number; tag: string },
+  ): string {
     if (!hasSpread(attributes)) {
       return this.props(attributes, scope, extra);
     }
     const parts: string[] = [];
+    let seenLive = false;
     let run: Attribute[] = [];
     const flush = (): void => {
       if (run.length > 0) {
@@ -2951,7 +3148,27 @@ export class Emitter {
     for (const attribute of attributes) {
       if (attribute.kind === 'spread') {
         flush();
-        parts.push(this.expression(attribute.value));
+        const value = this.expression(attribute.value);
+        const site = this.sitesByNode.get(attribute.value.ast);
+        if (names && site && this.liveSites.has(site)) {
+          seenLive = true;
+          // The update of a spread passes only the spread, so the own props are not its names.
+          const own: string[] = [];
+          for (const item of attributes) {
+            if (item.kind === 'static' || item.kind === 'value' || item.kind === 'event') {
+              own.push(item.name);
+            }
+          }
+          parts.push(
+            `${this.helper('spreadNames')}(${names.scope}, ${names.index}, ${value}, ${JSON.stringify(own)}, ${names.tag})`,
+          );
+        } else if (names && seenLive) {
+          parts.push(
+            `${this.helper('spreadFixed')}(${names.scope}, ${names.index}, ${value}, ${names.tag})`,
+          );
+        } else {
+          parts.push(value);
+        }
       } else {
         run.push(attribute);
       }
@@ -2963,9 +3180,15 @@ export class Emitter {
     return `$$b.mergeAttributes([${parts.join(', ')}])`;
   }
 
-  private props(attributes: Attribute[], scope: Scope, extra: string[] = []): string {
+  private props(
+    attributes: Attribute[],
+    scope: Scope,
+    extra: string[] = [],
+    anchor?: { scope: string; index: number },
+  ): string {
     const entries: string[] = [];
-    for (const attribute of attributes) {
+    let seenLive = false;
+    for (const [position, attribute] of attributes.entries()) {
       switch (attribute.kind) {
         case 'static':
           entries.push(
@@ -2982,9 +3205,33 @@ export class Emitter {
             `${JSON.stringify(attribute.name)}: ${this.propValue(attribute.handler, scope)}`,
           );
           break;
-        case 'spread':
-          entries.push(`...${this.expression(attribute.value)}`);
+        case 'spread': {
+          const value = this.expression(attribute.value);
+          const site = this.sitesByNode.get(attribute.value.ast);
+          // A spread that changes in the browser tells the page which names the server wrote, so
+          // its first update there can drop one.
+          if (anchor && this.options.mode === 'server' && site && this.liveSites.has(site)) {
+            seenLive = true;
+            // The props after the spread win over it.
+            const after: string[] = [];
+            for (const item of attributes.slice(position + 1)) {
+              if (item.kind === 'static' || item.kind === 'value' || item.kind === 'event') {
+                after.push(item.name);
+              }
+            }
+            entries.push(
+              `...${this.helper('spreadNames')}(${anchor.scope}, ${anchor.index}, ${value}, ${JSON.stringify(after)})`,
+            );
+          } else if (anchor && seenLive && this.options.mode === 'server') {
+            // A spread that never changes in the browser wins over the names before it.
+            entries.push(
+              `...${this.helper('spreadFixed')}(${anchor.scope}, ${anchor.index}, ${value})`,
+            );
+          } else {
+            entries.push(`...${value}`);
+          }
           break;
+        }
         case 'computed':
           entries.push(
             `[${this.expression(attribute.name)}]: ${attribute.value === true ? 'true' : this.expression(attribute.value)}`,
@@ -3089,12 +3336,13 @@ export class Emitter {
   private emitComponent(node: ComponentNode, scope: Scope): void {
     this.viewTransitionAttributes(node.attributes);
     const childrenName = this.emitChildren(node, scope);
+    const anchor = this.anchor(scope, node);
     const props = this.props(
       node.attributes,
       scope,
       childrenName ? [`children: ${childrenName}`] : [],
+      anchor,
     );
-    const anchor = this.anchor(scope, node);
     // The rendering scope becomes the owner of the child, so the child finds the contexts above it.
     const owner = this.scopeVar(instanceScope(this.plan, scope));
     // The anchor, where the component is in a `<p>`, and the place of its root, as far as given.
@@ -3213,7 +3461,28 @@ export class Emitter {
     let tagName = tag;
     let binding = '';
     const forwards = anchor !== undefined && this.spreadsRest(node.attributes);
-    if ((refs.length > 0 || forwards) && anchor) {
+    // A spread that changes in the browser can drop a name, which a tag that names a component
+    // takes as a prop, so the page names the props that the server wrote.
+    let liveSpread = false;
+    // A tag that changes renders again with its props, so its spreads need no names.
+    let tagLive = false;
+    for (const site of this.liveSites) {
+      if (site.kind === 'tag' && site.owner === node) {
+        tagLive = true;
+        break;
+      }
+    }
+    if (this.options.mode === 'server' && anchor && !tagLive) {
+      for (const attribute of node.attributes) {
+        const site =
+          attribute.kind === 'spread' ? this.sitesByNode.get(attribute.value.ast) : undefined;
+        if (site && this.liveSites.has(site)) {
+          liveSpread = true;
+          break;
+        }
+      }
+    }
+    if ((refs.length > 0 || forwards || liveSpread) && anchor) {
       // A plain name is read again where the element is written. The code of another tag
       // is read once, which keeps a block from cloning, so only such tags pay for it.
       if (!/^\([^\s()+\-*/?:,;'"`[\]{}!&|<>=]+\)$/.test(tag)) {
@@ -3226,8 +3495,13 @@ export class Emitter {
       }
     }
     let props = spreadVariables
-      ? `$$b.mergeAttributes([${this.dynamicProps(attributes, scope, extra)}], ${spreadVariables})`
-      : this.dynamicProps(attributes, scope, extra);
+      ? `$$b.mergeAttributes([${this.dynamicProps(attributes, scope, extra, liveSpread && anchor ? { ...anchor, tag: tagName } : undefined)}], ${spreadVariables})`
+      : this.dynamicProps(
+          attributes,
+          scope,
+          extra,
+          liveSpread && anchor ? { ...anchor, tag: tagName } : undefined,
+        );
     if (forwards && anchor) {
       // A `ref` in the rest props goes to the element, when the tag names one. A component
       // gets it as a prop and forwards it.
@@ -3361,10 +3635,10 @@ export class Emitter {
    */
   private emitClientLoading(block: Block & { kind: 'loading' }, scope: Scope): void {
     const body = this.plan.bodyScopes.get(block.body)!;
-    const reads: string[] = [];
+    const reads: Declaration[] = [];
     for (const declaration of awaitedMemos(this.plan, body, this.blocking)) {
       if (mayLoad(declaration)) {
-        reads.push(declaration.name);
+        reads.push(declaration);
       }
     }
     const args = [
@@ -3372,9 +3646,7 @@ export class Emitter {
         '',
         () => {
           if (reads.length > 0) {
-            this.line(
-              `$$b.countLoads(${this.scopeVar(instanceScope(this.plan, scope))}, [${reads.join(', ')}]);`,
-            );
+            this.line(this.countLoadsCall(scope, reads));
           }
           this.emitLoadingBody(block, scope);
         },
@@ -3675,10 +3947,16 @@ export class Emitter {
    * the `#catch` body when it throws.
    */
   private emitTryNodes(block: Block & { kind: 'try' }, scope: Scope): void {
+    const bodyScope = this.plan.bodyScopes.get(block.body);
     const body = this.bodyFunction(
       '',
-      () => this.emitBody(block.body),
-      this.plan.bodyScopes.get(block.body),
+      () => {
+        for (const line of this.options.deferred?.get(bodyScope!) ?? []) {
+          this.line(line);
+        }
+        this.emitBody(block.body);
+      },
+      bodyScope,
     );
     const error = this.unique('error');
     const fallback = this.bodyFunction(

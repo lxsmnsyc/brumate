@@ -1329,16 +1329,63 @@ class ClientGenerator {
     }
     if (owner.kind === 'component') {
       if (attribute.kind === 'spread') {
-        // The props after the spread win over it, as on the server.
+        const attributes = owner.attributes;
+        let last = attributes.indexOf(attribute);
+        for (let index = last + 1; index < attributes.length; index++) {
+          if (attributes[index]!.kind === 'spread') {
+            last = index;
+          }
+        }
+        // The props after the spread win over it, as on the server. With later spreads, the
+        // props after the last one.
         const after: string[] = [];
-        for (const item of owner.attributes.slice(owner.attributes.indexOf(attribute) + 1)) {
+        for (const item of attributes.slice(last + 1)) {
           if (item.kind === 'static' || item.kind === 'value' || item.kind === 'event') {
             after.push(item.name);
           }
         }
-        this.emit(
-          `export function ${name('u')}($$s) {\n  $$b.spreadProps($$s, ${anchor}, ${expression()}, ${JSON.stringify(after)});\n}`,
-        );
+        // The spreads of the component and the props between them, in order, which win or lose
+        // against this one as on the server. An update of one spread alone would drop a name
+        // that another spread, or a prop before a later spread, still has.
+        const others = this.spreadCode(owner, attribute);
+        const parts: string[] = [];
+        for (const item of attributes.slice(0, last + 1)) {
+          let code: string | undefined;
+          if (item === attribute) {
+            code = `...(${expression()})`;
+          } else if (item.kind === 'spread') {
+            const spread = others.get(item.value.ast);
+            code = spread === undefined ? undefined : `...(${spread})`;
+          } else if (item.kind === 'static') {
+            code = `${JSON.stringify(item.name)}: ${item.value === true ? 'true' : JSON.stringify(item.value)}`;
+          } else if (item.kind === 'value') {
+            const value = this.valueCode(item.value.ast);
+            code = value === undefined ? undefined : `${JSON.stringify(item.name)}: ${value}`;
+          } else {
+            continue;
+          }
+          if (code === undefined) {
+            parts.length = 0;
+            break;
+          }
+          parts.push(code);
+        }
+        if (parts.length > 1) {
+          this.emit(
+            `export function ${name('u')}($$s) {\n  $$b.spreadProps($$s, ${anchor}, { ${parts.join(', ')} }, ${JSON.stringify(after)});\n}`,
+          );
+        } else {
+          // Without code for the others, the update writes this spread alone.
+          const alone: string[] = [];
+          for (const item of attributes.slice(attributes.indexOf(attribute) + 1)) {
+            if (item.kind === 'static' || item.kind === 'value' || item.kind === 'event') {
+              alone.push(item.name);
+            }
+          }
+          this.emit(
+            `export function ${name('u')}($$s) {\n  $$b.spreadProps($$s, ${anchor}, ${expression()}, ${JSON.stringify(alone)});\n}`,
+          );
+        }
         return;
       }
       this.emit(
@@ -1346,7 +1393,11 @@ class ClientGenerator {
       );
       return;
     }
-    if (attribute.kind === 'spread' || attribute.kind === 'computed') {
+    if (
+      attribute.kind === 'spread' ||
+      attribute.kind === 'computed' ||
+      (attribute.kind === 'value' && this.laterSpreads(owner, attribute))
+    ) {
       // The attributes that are the element's own, which the spread does not remove.
       const own: string[] = [];
       for (const item of owner.attributes) {
@@ -1379,13 +1430,32 @@ class ClientGenerator {
           return;
         }
       }
-      // The element's static attributes merge with the spreads in their order, as on the server.
+      // The element's attributes merge with the spreads in their order, as on the server, so a
+      // later one wins and a class adds to the others.
       const parts: string[] = [];
+      let promised = mayBePromise(site.node, site);
       for (const item of owner.attributes) {
         if (item === attribute) {
-          const code = item.kind === 'computed' ? this.computedCode(item, site) : expression();
+          let code: string | undefined;
+          if (item.kind === 'computed') {
+            code = this.computedCode(item, site);
+          } else if (item.kind === 'value') {
+            const written =
+              (item.name === 'class' ? classes(item.value.ast) : undefined) ?? expression();
+            code = `{ ${JSON.stringify(item.name)}: ${written} }`;
+          } else {
+            code = expression();
+          }
           if (code) {
             parts.push(code);
+          }
+        } else if (item.kind === 'value') {
+          // A value attribute that has no code in the browser cannot change, and stays as it is. One
+          // that may be a promise takes part too, and `fillAttrs` writes it once it settles.
+          const code = this.valueCode(item.value.ast);
+          if (code !== undefined) {
+            parts.push(`{ ${JSON.stringify(item.name)}: ${code} }`);
+            promised ||= mayBePromise(item.value.ast, site);
           }
         } else if (item.kind === 'spread' || item.kind === 'computed') {
           const code = spreads.get(item.kind === 'spread' ? item.value.ast : item.name.ast);
@@ -1407,7 +1477,18 @@ class ClientGenerator {
       const value =
         parts.length > 1 ? `$$b.mergeAttributes([${parts.join(', ')}])` : (parts[0] ?? '{}');
       // A spread whose values can be promises writes each one once it settles.
-      const helper = mayBePromise(site.node, site) ? 'fillAttrs' : 'attrs';
+      if (attribute.kind === 'value') {
+        // An update of one attribute writes the merged value of its name only, so it does not
+        // write the other attributes again over what other code set on the element.
+        const picked = `${value}[${JSON.stringify(attribute.name)}]`;
+        const attributeName = JSON.stringify(attribute.name);
+        const write = mayBePromise(attribute.value.ast, site)
+          ? `$$b.fillValue($$s, ${JSON.stringify(`${anchor} ${attribute.name}`)}, ${picked}, ($$v) => $$b.attr($$s, ${anchor}, ${attributeName}, $$v))`
+          : `$$b.attr($$s, ${anchor}, ${attributeName}, ${picked})`;
+        this.emit(`export function ${name('u')}($$s) {\n  ${write};\n}`);
+        return;
+      }
+      const helper = promised ? 'fillAttrs' : 'attrs';
       this.emit(
         `export function ${name('u')}($$s) {\n  $$b.${helper}($$s, ${anchor}, ${value}, ${JSON.stringify(own)}${this.heldRef(owner)});\n}`,
       );
@@ -1432,6 +1513,19 @@ class ClientGenerator {
       this.emit(`export function ${name('u')}($$s) {\n  ${write};\n}`);
     }
     void node;
+  }
+
+  /** Whether a spread or a computed attribute of the element comes after the attribute. */
+  private laterSpreads(owner: { attributes: Attribute[] }, attribute: Attribute): boolean {
+    let seen = false;
+    for (const item of owner.attributes) {
+      if (item === attribute) {
+        seen = true;
+      } else if (seen && (item.kind === 'spread' || item.kind === 'computed')) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /**
@@ -1864,11 +1958,13 @@ class ClientGenerator {
   private emitRender(scope: Scope, body: Body, block: Block, fill: boolean): string | undefined {
     const base = scope.parent!;
     const inside = this.inside(scope);
+    const deferred = new Map<Scope, string[]>();
     const emitter = new Emitter(this.file, this.plan, this.valuePatch, {
       mode: 'client',
       outer: { inside, base, baseVar: '$$p' },
       fills: fill ? (nested) => this.createFill(nested) : undefined,
       hoist: (code) => this.hoist(code),
+      deferred,
     });
     const isItem = (block.kind === 'for' || block.kind === 'repeat') && block.body === body;
     const isCatch = block.kind === 'try' && block.fallback === body;
@@ -1888,7 +1984,7 @@ class ClientGenerator {
         emitter.line(`const ${block.reset.name} = undefined;`);
       }
     }
-    for (const line of this.prologue(inside, base)) {
+    for (const line of this.prologue(inside, base, deferred)) {
       emitter.line(line);
     }
     for (const template of this.declared(inside).slice(1)) {
@@ -2274,7 +2370,7 @@ class ClientGenerator {
   }
 
   /** Declares the outer values that a render function reads, as local variables. */
-  private prologue(inside: Scope[], base: Scope): string[] {
+  private prologue(inside: Scope[], base: Scope, deferred?: Map<Scope, string[]>): string[] {
     function isInside(scope: Scope): boolean {
       return isWithinAny(scope, inside);
     }
@@ -2287,6 +2383,8 @@ class ClientGenerator {
       }
     }
     const declarations = new Set<Declaration>();
+    // The scopes of the sites that read each declaration.
+    const readers = new Map<Declaration, Scope[]>();
     for (const site of this.model.sites) {
       // Top-level elements of a body render the style variables of the styles around it. Those of
       // the file go on the children of a component too, whatever body the render function is of.
@@ -2299,6 +2397,23 @@ class ClientGenerator {
       for (const read of site.reads) {
         if (!isInside(read.declaration.scope)) {
           declarations.add(read.declaration);
+          const scopes = readers.get(read.declaration) ?? [];
+          scopes.push(site.scope);
+          readers.set(read.declaration, scopes);
+        }
+      }
+    }
+    // The bodies of the `#try` blocks that this render function renders in place.
+    const tries: Scope[] = [];
+    if (deferred) {
+      for (const scope of this.model.scopes) {
+        if (
+          scope.block?.kind === 'try' &&
+          scope.block.body === scope.body &&
+          !inside.includes(scope) &&
+          isInside(scope)
+        ) {
+          tries.push(scope);
         }
       }
     }
@@ -2314,7 +2429,38 @@ class ClientGenerator {
       const value = this.rewriter.value(declaration, '$$p', base);
       if (value) {
         // `let`, because inline function props in the markup can assign to it. They never run here.
-        lines.push(`let ${declaration.name} = ${value};`);
+        const line = `let ${declaration.name} = ${value};`;
+        // A memo that holds an error throws at the read. Each `#try` body that reads it declares
+        // it in the body, so the `#try` catches the error. Reads outside every `#try` stay here,
+        // where an error that escapes is the right one.
+        const homes = new Set<Scope>();
+        let outside = false;
+        if (declaration.kind === 'memo' || declaration.kind === 'async-memo') {
+          for (const reader of readers.get(declaration) ?? []) {
+            // The innermost `#try` body that holds the read.
+            let home: Scope | undefined;
+            for (const scope of tries) {
+              if (isWithin(reader, scope) && (!home || isWithin(scope, home))) {
+                home = scope;
+              }
+            }
+            if (home) {
+              homes.add(home);
+            } else {
+              outside = true;
+            }
+          }
+        } else {
+          outside = true;
+        }
+        if (outside || homes.size === 0) {
+          lines.push(line);
+        }
+        for (const home of homes) {
+          const held = deferred!.get(home) ?? [];
+          held.push(line);
+          deferred!.set(home, held);
+        }
       }
     }
     return lines;

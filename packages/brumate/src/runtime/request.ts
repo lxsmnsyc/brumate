@@ -1,7 +1,7 @@
 import { toJSON } from 'seroval/write';
 import { deleteCookie, getCookies, setCookie } from './cookies.ts';
 import type { CookieOptions } from './cookies.ts';
-import { serialOptions, syncPlugins } from './serial.ts';
+import { serialOptions, storePlugins } from './serial.ts';
 import { answerErrors, noSpan, startSpan, Tracer } from './trace.ts';
 import type { EndSpan, TraceHandler } from './trace.ts';
 
@@ -474,7 +474,7 @@ export function dedupe<F extends (...args: any[]) => unknown>(fn: F, id: string)
     }
     let key: string;
     try {
-      key = `${id} ${JSON.stringify(toJSON(args, { plugins: syncPlugins, ...serialOptions() }))}`;
+      key = `${id} ${JSON.stringify(toJSON(args, { plugins: storePlugins, ...serialOptions() }))}`;
     } catch {
       // Arguments that cannot be compared, such as a promise.
       return fn(...args);

@@ -1,7 +1,8 @@
 ---
 id: invariants-server-streaming
 title: Property tests for server rendering order and streaming
-status: todo
+status: done
+spent: 475000
 priority: must
 type: feature
 story: invariants
@@ -35,12 +36,13 @@ depends_on:
 
 ## Goal
 
-Test as properties the server invariants that `runtime/server.ts` relies on: the scope IDs of `#loading` and `#defer` bodies do not depend on the order in which data arrives, streamed output equals the in-order output after the swaps run, each memo loads once per request, and an error or abort in one body does not change the others.
+Test as properties the server invariants that `runtime/server.ts` relies on: the scope IDs of `#loading` and `#defer` bodies do not depend on the order in which data arrives, streamed output equals the in-order output after the swaps run, each memo loads once per request, and an error or abort in one body does not change the others. It also covers the HTML escaping the server applies to every string it writes.
 
 ## Context
 
 - Source: `packages/brumate/src/runtime/server.ts` (5k lines: rendering, memos, streaming, state records, request handling), `docs/decisions.md` lines on `#loading` order and the numbering of boundary scopes (`5.0`), `inOrder` for crawlers.
 - Existing guards: `test/order.test.ts` (loading and deferred pages), `test/render.test.ts`, `test/state-dedupe.test.ts`, `test/server-on-error/`. `simplify` will cut in `server.ts`, so this is the safety net for it.
+- Escaping (added 2026-12-14 from a test-strategy audit): `runtime/html.ts` `escape` and `escapeAttribute` take untrusted strings, and no test generates them. Properties: the output of `escape` holds no `<` and no `&` that does not start an entity it wrote; the output of `escapeAttribute` holds no `"` and no `<`; an HTML parser (happy-dom) reads both back to the input string, in text and in a double-quoted attribute, for any string including lone surrogates and `\u0000`. `mergeAttributes`: merging with an empty set changes nothing, and `class` and `style` values of both sides survive.
 - Method: pages with generated trees of `#loading`, `#defer` and `await $memo` whose promises resolve in a generated permutation with generated delays (fake timers). Compare the stream with the `inOrder` render: same state records, same scope IDs, same final DOM after applying the swap scripts in happy-dom.
 
 ## Acceptance
