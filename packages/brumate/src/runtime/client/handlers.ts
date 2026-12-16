@@ -238,6 +238,9 @@ export function handle(
   const children = childrenReady(scope);
   const code = codeReady();
   const loaded = Promise.all([resolve(ref), children, code]).then(([handler]) => handler);
+  // The handler below reports a failed load once the earlier handlers have started. Until then
+  // the rejection must not be unhandled.
+  loaded.catch(() => {});
   if (TRACE && trace) {
     // The code of the handler, its children or the page is not there yet: the event waits for a load.
     trace.waits ||= !modules.has(ref.split('#')[0]!) || !!children || !!code;

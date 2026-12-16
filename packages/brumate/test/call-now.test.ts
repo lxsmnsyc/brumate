@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { expect, it } from 'vitest';
+import { handle } from '../src/runtime/client/handlers.ts';
 import { call, callNow, track, whenSettled } from '../src/runtime/client/references.ts';
 import { configure, modules } from '../src/runtime/client/state.ts';
 import type { ClientModule } from '../src/runtime/client/state.ts';
@@ -55,4 +56,70 @@ it('tells when the setters called so far have settled', async () => {
   finish();
   await waiting;
   expect(whenSettled()).toBeUndefined();
+});
+
+it('leaves no unhandled rejection when a call fails to load behind a slow one', async () => {
+  const slow = {
+    id: 'Slow',
+    props: {},
+    g: {},
+    fn: () => 1,
+  };
+  configure({
+    listen: () => {},
+    load: (id) =>
+      id === 'Slow'
+        ? new Promise((done) => setTimeout(() => done(slow as unknown as ClientModule), 8))
+        : Promise.reject(new Error('chunk failed')),
+  });
+  const unhandled: unknown[] = [];
+  const onUnhandled = (error: unknown) => {
+    unhandled.push(error);
+  };
+  process.on('unhandledRejection', onUnhandled);
+  try {
+    const first = call('Slow#fn', undefined, []);
+    const second = call('Broken2#fn', undefined, []);
+    // The caller of the second call still gets the rejection.
+    await expect(first).resolves.toBe(1);
+    await expect(second).rejects.toThrow('chunk failed');
+    // Node reports unhandled rejections after the microtasks of a turn.
+    await new Promise((done) => setTimeout(done, 20));
+  } finally {
+    process.off('unhandledRejection', onUnhandled);
+  }
+  expect(unhandled).toEqual([]);
+});
+
+it('leaves no unhandled rejection when a handler fails to load behind a slow one', async () => {
+  const slow = {
+    id: 'SlowH',
+    props: {},
+    g: {},
+    h1: () => 1,
+  };
+  configure({
+    listen: () => {},
+    load: (id) =>
+      id === 'SlowH'
+        ? new Promise((done) => setTimeout(() => done(slow as unknown as ClientModule), 8))
+        : Promise.reject(new Error('chunk failed')),
+  });
+  const unhandled: unknown[] = [];
+  const onUnhandled = (error: unknown) => {
+    unhandled.push(error);
+  };
+  process.on('unhandledRejection', onUnhandled);
+  try {
+    const button = document.createElement('button');
+    const first = handle(button, 'SlowH#h1');
+    const second = handle(button, 'BrokenH#h1');
+    await expect(first).resolves.toBe(1);
+    // A failed handler goes to the nearest `#try`, so the promise resolves.
+    await expect(second).resolves.toBeUndefined();
+    await new Promise((done) => setTimeout(done, 20));
+  } finally {
+    process.off('unhandledRejection', onUnhandled);
+  }
+  expect(unhandled).toEqual([]);
 });
