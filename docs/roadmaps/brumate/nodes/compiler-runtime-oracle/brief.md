@@ -1,7 +1,8 @@
 ---
 id: compiler-runtime-oracle
 title: Property tests that compiled code keeps the meaning of the source
-status: active
+status: done
+spent: 560000
 priority: must
 type: feature
 story: invariants
