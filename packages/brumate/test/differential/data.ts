@@ -101,6 +101,7 @@ skip('The server render waits for a promise that only the test settles, from a d
   'WaitTwoMarkup',
   'WaitUser',
   'awaited',
+  'inOrderCatch',
   'loadingOnInPlace',
   'startsErrors',
   'startsHoisted',

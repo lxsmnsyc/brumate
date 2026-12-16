@@ -3657,11 +3657,12 @@ export async function render<P>(
         throw unsendable(failure, result.ctx);
       }
     }
-    let shell = rendered;
+    // A `#try` can sit in a body, so the catches go in after the bodies are in place.
+    let inlined = inlineBodies(rendered, bodies);
     for (const [key, catchHTML] of catches) {
-      shell = replaceBlock(shell, key, catchHTML);
+      inlined = replaceBlock(inlined, key, catchHTML);
     }
-    page = beforeBodyEnd(inlineBodies(shell, bodies), [...ctx.portals, ...portals].join(''));
+    page = beforeBodyEnd(inlined, [...ctx.portals, ...portals].join(''));
   }
   return {
     html: page,
