@@ -1,5 +1,38 @@
 # @brumate/language-server
 
+## 0.2.3
+
+### Patch Changes
+
+- Updated dependencies [26e5354]
+- Updated dependencies [8744ef1]
+- Updated dependencies [e580e5b]
+- Updated dependencies [d04823a]
+- Updated dependencies [f770e8a]
+- Updated dependencies [6a4ecce]
+- Updated dependencies [740228a]
+- Updated dependencies [d296efb]
+- Updated dependencies [5251951]
+- Updated dependencies [d6162ad]
+- Updated dependencies [3297a22]
+- Updated dependencies [a4f12cd]
+- Updated dependencies [9a9d06f]
+- Updated dependencies [59bb0e6]
+- Updated dependencies [827aa79]
+- Updated dependencies [472ba40]
+- Updated dependencies [6bd6452]
+- Updated dependencies [c6134d0]
+- Updated dependencies [92adf32]
+- Updated dependencies [554a446]
+- Updated dependencies [95bf5a4]
+- Updated dependencies [749a64c]
+- Updated dependencies [304bf70]
+- Updated dependencies [dc613c2]
+- Updated dependencies [b5f8fd5]
+- Updated dependencies [20adff0]
+  - brumate@0.10.1
+  - @brumate/language-core@0.3.5
+
 ## 0.2.2
 
 ### Patch Changes
