@@ -218,6 +218,11 @@ interface Boundary {
   group?: RevealGroup;
   /** The `#try` blocks around it, from the outside in. */
   catchers: Catcher[];
+  /** The `#loading` body that holds its markers, when it is in one. */
+  parent?: Boundary;
+  /** Settles when the stream is done with the body: sent, skipped or failed. */
+  sent: Promise<void>;
+  release: () => void;
 }
 
 /** A `#try` that is rendering its body, and how to render its `#catch` body later. */
@@ -638,6 +643,8 @@ export class Context {
   outer: Catcher[] = [];
   /** The `#try` blocks of this context that are rendering their bodies now. */
   private readonly catchers: Catcher[] = [];
+  /** The `#loading` body that this context renders, when it renders one. */
+  private holder: Boundary | undefined;
   /** The scope that renders the next component, which becomes its owner. */
   private owner: ScopeId | undefined;
   /**
@@ -1702,22 +1709,30 @@ export class Context {
     const group = this.reveal;
     group?.add(id);
     const end = around ? undefined : this.traced('body', `${block} ${id}`);
-    const boundary: Boundary = {
+    let release!: () => void;
+    const boundary = {
       id,
-      render: renderBody(child).then(
-        (html) => {
-          end?.();
-          return { html, ctx: child };
-        },
-        (error: unknown) => {
-          end?.(true, error);
-          throw error;
-        },
-      ),
       around,
       group,
       catchers,
-    };
+      parent: this.holder,
+      sent: new Promise<void>((resolve) => {
+        release = resolve;
+      }),
+      release,
+    } as Boundary;
+    // Bodies inside this one register while it renders, so they find it first.
+    child.holder = boundary;
+    boundary.render = renderBody(child).then(
+      (html) => {
+        end?.();
+        return { html, ctx: child };
+      },
+      (error: unknown) => {
+        end?.(true, error);
+        throw error;
+      },
+    );
     // The page does not wait for it, so a failure must not be unhandled.
     boundary.render.catch(() => {});
     const root = this.root;
@@ -3465,6 +3480,7 @@ export async function render<P>(
       if (after) {
         pending().push(`${scriptTag}${showFallback()}${after}</script>`);
       }
+      boundary.release();
       finish();
     }
     function turn(send: (after: string) => void): void {
@@ -3474,7 +3490,9 @@ export async function render<P>(
         send('');
       }
     }
-    boundary.render.then(
+    // The swap of a body needs the markers that the template of the body around it holds, so it
+    // waits until that one is sent, even when its own body is ready first.
+    (boundary.parent ? boundary.parent.sent.then(() => boundary.render) : boundary.render).then(
       (result) => {
         // A `#try` body around it failed, so the page has no markers for it. A body around the
         // target of a `#defer` request is in the page already.
@@ -3510,6 +3528,7 @@ export async function render<P>(
               `<template b-l="${boundary.id}">${result.html}</template>${head}${result.ctx.portals.join('')}${scriptTag}${call}</script>${script}`,
             );
           });
+          boundary.release();
           finish();
         });
       },
