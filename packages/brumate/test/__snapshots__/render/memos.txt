@@ -61,7 +61,7 @@ export default async function Memos($$props: Record<string, never>, $$ctx: $$b.C
       return $$html;
     });
   }
-  $$ctx.slots($$s1, [count, items, double, quad, parity, size, text, named, both, steps, copy, loaded, typed, same, $$b.stateValue($$p_late)], ["count","items","double","quad","parity","size","text","named","both","steps","copy","loaded","typed","same","late"]);
+  $$ctx.slots($$s1, [count, items, $$b.stateValue($$p_double), $$b.stateValue($$p_quad), $$b.stateValue($$p_parity), $$b.stateValue($$p_size), $$b.stateValue($$p_text), $$b.stateValue($$p_named), $$b.stateValue($$p_both), steps, copy, loaded, typed, same, $$b.stateValue($$p_late)], ["count","items","double","quad","parity","size","text","named","both","steps","copy","loaded","typed","same","late"]);
   return $$html;
 }
 Memos.brumateId = "Memos_1khoa0p";

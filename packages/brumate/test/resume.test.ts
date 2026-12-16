@@ -2227,6 +2227,15 @@ describe('resume', () => {
     expect(document.querySelector('.error')).toBeNull();
   });
 
+  it('shows the #catch again on reset when a memo that the server held still fails', async () => {
+    await resume('heldReset', {});
+    expect(document.querySelector('.caught')).not.toBeNull();
+    click(document.querySelector('.reset')!);
+    await new Promise((done) => setTimeout(done, 300));
+    expect(document.querySelector('.caught')).not.toBeNull();
+    expect(document.querySelector('.r0')).toBeNull();
+  });
+
   it('renders the #catch body when a handler in the #try body throws, and resets', async () => {
     await resume('boom', {});
     expect(text('.count')).toBe('0');

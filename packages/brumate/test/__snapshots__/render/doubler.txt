@@ -21,7 +21,7 @@ export default async function Doubler($$props: Record<string, never>, $$ctx: $$b
     $$html += "<!--b" + $$s1 + ":2:-1--><!--/b-->";
   }
   $$ctx.leave();
-  $$ctx.slots($$s1, [count, doubled], ["count","doubled"]);
+  $$ctx.slots($$s1, [count, $$b.stateValue($$p_doubled)], ["count","doubled"]);
   return $$html;
 }
 Doubler.brumateId = "Doubler_1bxsryb";

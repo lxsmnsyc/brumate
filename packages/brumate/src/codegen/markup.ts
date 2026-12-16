@@ -997,7 +997,8 @@ export class Emitter {
       const values: string[] = [];
       const slotNames: string[] = [];
       for (const slot of slots) {
-        values.push(this.isPromise(slot) ? `$$b.stateValue(${promiseName(slot.name)})` : slot.name);
+        const sent = this.isPromise(slot) || this.held.has(slot);
+        values.push(sent ? `$$b.stateValue(${promiseName(slot.name)})` : slot.name);
         slotNames.push(slot.name);
       }
       // The server also passes the names, so an error can say which value cannot be sent.
@@ -1040,6 +1041,9 @@ export class Emitter {
       readsPlain(site, name, (declaration) => this.inline.has(declaration)),
     );
   }
+
+  /** The memos that `awaitHeld` waits for: a failure leaves the variable of the memo empty. */
+  private readonly held = new Set<Declaration>();
 
   /** True for an async memo that is a promise where its scope ends, on the server. */
   private isPromise(declaration: Declaration): boolean {
@@ -1099,6 +1103,8 @@ export class Emitter {
    * body waits for the memos that only it reads the same way.
    */
   private awaitHeld(declaration: Declaration): void {
+    // The variable stays empty when the memo fails, so the state takes the memo itself.
+    this.held.add(declaration);
     this.line(`let ${declaration.name};`);
     this.line(`try { ${declaration.name} = ${this.memoValue(declaration.name)}; } catch {}`);
   }

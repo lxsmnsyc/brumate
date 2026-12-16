@@ -1,0 +1,22 @@
+<script>
+  import { $memo, $signal } from 'brumate/signals';
+
+  let a = $signal(1);
+
+  function fail(on: boolean): number {
+    if (on) {
+      throw new Error('Held');
+    }
+    return 1;
+  }
+
+  const m0 = $memo(fail(a > 0));
+</script>
+
+<button class="inc" onClick=(() => a++)>A</button>
+#try {
+  <p class="r0">{m0}</p>
+} #catch (error, reset) {
+  <p class="caught">{error.message}</p>
+  <button class="reset" onClick=reset>Reset</button>
+}

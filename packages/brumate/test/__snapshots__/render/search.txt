@@ -44,7 +44,7 @@ export default async function Search($$props: Record<string, never>, $$ctx: $$b.
   }
   $$ctx.leave();
   $$html += "</ul>";
-  $$ctx.slots($$s1, [query, results], ["query","results"]);
+  $$ctx.slots($$s1, [query, $$b.stateValue($$p_results)], ["query","results"]);
   return $$html;
 }
 Search.brumateId = "Search_s4k9u0";
