@@ -1,7 +1,8 @@
 ---
 id: offscreen-hidden-text
 title: Top-level text of a hidden #offscreen body stays empty when a write reaches it
-status: active
+status: done
+spent: 81089
 priority: must
 type: fix
 story: 

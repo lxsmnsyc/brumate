@@ -1,7 +1,7 @@
 ---
 id: loading-reopen
 title: A #loading block that opens while its memo loads or holds an error shows the fallback or the #catch
-status: todo
+status: active
 priority: must
 type: fix
 story: 
