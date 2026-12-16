@@ -170,6 +170,14 @@ function getTarget(event: RequestEvent): string {
 }
 
 /**
+ * The name of one counter in the store. A JSON array escapes every part, so
+ * two different (key, target, bucket) triples never give the same name.
+ */
+function counterName(key: string, target: string, bucket: number): string {
+  return JSON.stringify([key, target, bucket]);
+}
+
+/**
  * The key of a request: the key of the app, or the address of the client.
  * Without either, callers would share one count, and one client could use
  * up the limit of all. So it throws in production. In development it warns
@@ -206,7 +214,7 @@ async function check(event: RequestEvent, options: RateLimitOptions): Promise<vo
   if (key === undefined) {
     return;
   }
-  const name = `${key} ${getTarget(event)}`;
+  const target = getTarget(event);
   const store = options.store ?? config.store ?? (memory ??= createMemoryStore(clock));
   const window = windowMs(options.window);
   const now = clock();
@@ -218,8 +226,8 @@ async function check(event: RequestEvent, options: RateLimitOptions): Promise<vo
   // at the same time each get their own count. A refused request counts too, so a client that
   // keeps trying stays refused until it slows down.
   const [current, previous = 0] = await Promise.all([
-    store.increment(`${name} ${bucket}`, window * 2),
-    store.get(`${name} ${bucket - 1}`),
+    store.increment(counterName(key, target, bucket), window * 2),
+    store.get(counterName(key, target, bucket - 1)),
   ]);
   const weight = 1 - elapsed / window;
   if (current + previous * weight <= options.max) {

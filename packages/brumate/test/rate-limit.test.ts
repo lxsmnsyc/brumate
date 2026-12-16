@@ -220,7 +220,19 @@ describe('rateLimit', () => {
     await rateLimit({ max: 1, window: '1m', event: event('1.2.3.4'), store });
     configureRateLimit({ store });
     await rateLimit({ max: 1, window: '1m', event: event('1.2.3.4') });
-    expect(calls).toEqual(['1.2.3.4 (no route) 16', '1.2.3.4 (no route) 16']);
+    expect(calls).toEqual(['["1.2.3.4","(no route)",16]', '["1.2.3.4","(no route)",16]']);
+  });
+
+  it('counts a key and a target apart when they join to the same text', async () => {
+    const first = event('1.2.3.4');
+    first.route = 'c';
+    const second = event('1.2.3.4');
+    second.route = 'b c';
+    // Key "a b" on target "c", and key "a" on target "b c", both join to "a b c".
+    await rateLimit({ max: 1, window: '1m', event: first, key: () => 'a b' });
+    await expect(
+      rateLimit({ max: 1, window: '1m', event: second, key: () => 'a' }),
+    ).resolves.toBeUndefined();
   });
 
   it('has a strict preset for sign-ins', () => {
