@@ -1,7 +1,8 @@
 ---
 id: state-cycle-key-order
 title: A Map or Set that holds itself keeps its order through the page state
-status: active
+status: done
+spent: 140000
 priority: must
 type: fix
 story: 
