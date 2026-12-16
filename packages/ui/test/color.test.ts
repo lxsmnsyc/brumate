@@ -324,3 +324,17 @@ describe('channelGradient', () => {
     });
   });
 });
+
+describe('non-finite numbers', () => {
+  it('rejects a number that does not fit a double', () => {
+    expect(tryParseColor('hsl(1e999, 0%, 0%)')).toBeUndefined();
+    expect(tryParseColor('rgb(1e999, 0, 0)')).toBeUndefined();
+    expect(tryParseColor('rgb(0, 0, 0, 1e999)')).toBeUndefined();
+  });
+
+  it('gives a finite saturation for a color of a tiny chroma', () => {
+    const hsl = toSpace({ space: 'rgb', values: [0, 0, 6.3e-322], alpha: 1 }, 'hsl');
+    expect(Number.isFinite(hsl.values[1])).toBe(true);
+    expect(parseColor(formatColor(hsl, 'hsl'))).toBeTruthy();
+  });
+});

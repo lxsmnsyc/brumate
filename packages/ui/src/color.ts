@@ -132,7 +132,12 @@ export function tryParseColor(value: string | null | undefined): Color | undefin
   const first = Number(match[2]);
   const second = Number(match[4]);
   const third = Number(match[6]);
-  const alpha = match[8] === undefined ? 1 : clamp(Number(match[8]) / (match[9] ? 100 : 1), 0, 1);
+  const rawAlpha = match[8] === undefined ? 1 : Number(match[8]);
+  // A number that overflows to Infinity is not a color.
+  if (!Number.isFinite(first + second + third + rawAlpha)) {
+    return undefined;
+  }
+  const alpha = clamp(rawAlpha / (match[9] ? 100 : 1), 0, 1);
   if (kind.startsWith('rgb')) {
     return {
       space: 'rgb',
@@ -213,7 +218,8 @@ function rgbParts(red: number, green: number, blue: number) {
 function rgbToHsl(red: number, green: number, blue: number): [number, number, number] {
   const { hue, max, min, chroma } = rgbParts(red, green, blue);
   const lightness = (max + min) / 2;
-  const saturation = chroma === 0 ? 0 : chroma / (1 - Math.abs(2 * lightness - 1));
+  // A chroma below the epsilon is a gray, whose division would overflow.
+  const saturation = chroma < 1e-9 ? 0 : chroma / Math.max(1 - Math.abs(2 * lightness - 1), 1e-9);
   return [hue, saturation * 100, lightness * 100];
 }
 
