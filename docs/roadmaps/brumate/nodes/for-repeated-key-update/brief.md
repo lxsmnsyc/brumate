@@ -30,7 +30,6 @@ provides: []
 depends_on: []
 ---
 
-
 # A keyed #for with repeated keys keeps one row per occurrence on update
 
 ## Goal

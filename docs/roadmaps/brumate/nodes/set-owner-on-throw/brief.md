@@ -29,7 +29,6 @@ provides: []
 depends_on: []
 ---
 
-
 # A component that throws before createScope does not leave its owner set
 
 ## Goal

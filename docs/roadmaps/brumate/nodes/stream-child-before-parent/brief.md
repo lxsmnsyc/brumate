@@ -29,7 +29,6 @@ provides: []
 depends_on: []
 ---
 
-
 # A streamed body is sent after the body that holds its marker
 
 ## Goal

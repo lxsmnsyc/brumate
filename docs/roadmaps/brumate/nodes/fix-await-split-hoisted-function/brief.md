@@ -29,7 +29,6 @@ provides: []
 depends_on: []
 ---
 
-
 # Functions declared before an await see names declared after it in a browser render
 
 ## Goal

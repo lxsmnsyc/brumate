@@ -33,7 +33,6 @@ depends_on:
     why: its outcome lists the rows left uncovered
 ---
 
-
 # Property tests for the scope lifetime rows left uncovered
 
 ## Goal

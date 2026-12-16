@@ -39,7 +39,6 @@ depends_on:
     why: its it.fails test pins the bug
 ---
 
-
 # A compile error for table parts the HTML parser wraps
 
 ## Goal

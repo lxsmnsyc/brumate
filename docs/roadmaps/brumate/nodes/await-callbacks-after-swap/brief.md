@@ -29,7 +29,6 @@ provides: []
 depends_on: []
 ---
 
-
 # $client callbacks of an awaiting component run after its body is in the page
 
 ## Goal

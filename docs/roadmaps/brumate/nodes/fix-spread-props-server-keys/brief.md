@@ -30,7 +30,6 @@ provides: []
 depends_on: []
 ---
 
-
 # A resumed spread prop drops a name the server spread
 
 ## Goal

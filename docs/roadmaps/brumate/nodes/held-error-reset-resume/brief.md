@@ -30,7 +30,6 @@ provides: []
 depends_on: []
 ---
 
-
 # Reset after an error the server held shows the #catch again in the resumed page
 
 ## Goal

@@ -34,7 +34,6 @@ depends_on:
     why: same file, rate-limit.ts
 ---
 
-
 # Rate limits hold their bound at a window edge with a slow store, and the docs state it
 
 ## Goal

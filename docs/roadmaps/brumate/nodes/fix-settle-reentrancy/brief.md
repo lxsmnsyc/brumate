@@ -29,7 +29,6 @@ provides: []
 depends_on: []
 ---
 
-
 # A memo read inside a pass runs once with every input settled
 
 ## Goal

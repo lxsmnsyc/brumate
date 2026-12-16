@@ -35,7 +35,6 @@ depends_on:
     why: its outcome found the counter has no reader
 ---
 
-
 # Remove the unread treeChanges counter
 
 ## Goal

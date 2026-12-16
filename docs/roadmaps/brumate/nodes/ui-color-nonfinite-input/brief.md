@@ -29,7 +29,6 @@ provides: []
 depends_on: []
 ---
 
-
 # Color parsing rejects non-finite numbers
 
 ## Goal

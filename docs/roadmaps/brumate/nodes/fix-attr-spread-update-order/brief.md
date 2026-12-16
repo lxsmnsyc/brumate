@@ -29,7 +29,6 @@ provides: []
 depends_on: []
 ---
 
-
 # Attribute and spread updates keep markup order
 
 ## Goal

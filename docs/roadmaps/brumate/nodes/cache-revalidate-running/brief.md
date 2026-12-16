@@ -29,7 +29,6 @@ provides: []
 depends_on: []
 ---
 
-
 # A cached call after revalidate never joins an older run
 
 ## Goal

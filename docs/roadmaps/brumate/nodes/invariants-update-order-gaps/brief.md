@@ -33,7 +33,6 @@ depends_on:
     why: its outcome lists the rows left uncovered
 ---
 
-
 # Property tests for code loads, spread props, gates and memo errors in a pass
 
 ## Goal

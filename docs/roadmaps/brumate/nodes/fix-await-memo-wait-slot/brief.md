@@ -30,7 +30,6 @@ provides: []
 depends_on: []
 ---
 
-
 # Each awaited memo of a browser render waits on its own slot
 
 ## Goal

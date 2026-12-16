@@ -30,7 +30,6 @@ provides: []
 depends_on: []
 ---
 
-
 # A failed code load of a queued call leaves no unhandled rejection
 
 ## Goal

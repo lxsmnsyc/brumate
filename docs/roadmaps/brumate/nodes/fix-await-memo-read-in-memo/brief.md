@@ -30,7 +30,6 @@ provides: []
 depends_on: []
 ---
 
-
 # A memo that awaits reads earlier memos as values in a browser render
 
 ## Goal

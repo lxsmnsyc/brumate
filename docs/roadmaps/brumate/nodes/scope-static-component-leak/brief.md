@@ -30,7 +30,6 @@ provides: []
 depends_on: []
 ---
 
-
 # A closed block destroys the static components the browser rendered in it
 
 ## Goal
