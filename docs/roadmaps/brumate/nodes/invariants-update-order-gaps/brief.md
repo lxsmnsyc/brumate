@@ -1,7 +1,8 @@
 ---
 id: invariants-update-order-gaps
 title: Property tests for code loads, spread props, gates and memo errors in a pass
-status: active
+status: done
+spent: 540000
 priority: must
 type: feature
 story: invariants
