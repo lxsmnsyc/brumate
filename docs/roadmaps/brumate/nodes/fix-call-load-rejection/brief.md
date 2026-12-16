@@ -1,7 +1,8 @@
 ---
 id: fix-call-load-rejection
 title: A failed code load of a queued call leaves no unhandled rejection
-status: active
+status: done
+spent: 70690
 priority: should
 type: fix
 story: 
