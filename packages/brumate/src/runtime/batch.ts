@@ -6,10 +6,14 @@
 export interface BatchOptions<K> {
   /**
    * What makes two calls the same key. Defaults to the key itself, and to
-   * its JSON for an object.
+   * its JSON for an object. The JSON is lossy: `{ a: undefined }` and `{}`
+   * are the same key. Give `key` for another rule.
    */
   key?: (key: K) => unknown;
-  /** The most keys in one call. A larger batch becomes several calls. */
+  /**
+   * The most keys in one call, a positive integer. A larger batch becomes
+   * several calls. Any other value throws when the batch is created.
+   */
   limit?: number;
   /** How long a batch gathers calls, in milliseconds. Defaults to 0, until the next task. */
   wait?: number;
@@ -47,7 +51,11 @@ export function batched<K, R, V>(
   options: BatchOptions<K> = {},
 ): (key: K) => Promise<Awaited<V>> {
   const getKey = options.key ?? identity;
-  const limit = Math.max(1, options.limit ?? Infinity);
+  const limit = options.limit ?? Infinity;
+  // A NaN limit would never advance the loop in `flush`, so refuse it here.
+  if (limit !== Infinity && !(Number.isInteger(limit) && limit >= 1)) {
+    throw new TypeError(`The limit of a batch must be a positive integer, not ${limit}.`);
+  }
   let pending = new Map<unknown, { key: K; waiters: Waiter<Awaited<V>>[] }>();
   let timer: ReturnType<typeof setTimeout> | undefined;
 
