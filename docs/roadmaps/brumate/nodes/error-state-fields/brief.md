@@ -1,7 +1,8 @@
 ---
 id: error-state-fields
 title: An error in the page state or an answer keeps only its class, name and message
-status: active
+status: done
+spent: 368000
 priority: must
 type: fix
 story:
