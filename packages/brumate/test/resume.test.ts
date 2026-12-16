@@ -8116,6 +8116,15 @@ describe('batching', () => {
     expect(text('.double')).toBe('4');
     expect(text('.count')).toBe('2');
   });
+
+  it('computes a memo of two memos once, with both of them new, when a handler reads one', async () => {
+    await resume('batchingPair', {});
+    clearRuns();
+    click(document.querySelector('.write')!);
+    await waitFor(() => expect(text('.seen')).toBe('2'));
+    expect(text('.sum')).toBe('2 2');
+    expect(runsOf('m2')).toEqual(['m2 2 2']);
+  });
 });
 
 describe('$gate', () => {
