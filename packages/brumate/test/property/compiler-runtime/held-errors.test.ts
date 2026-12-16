@@ -343,7 +343,9 @@ async function runPhase(
       continue;
     }
     thrown().length = 0;
-    if (command === 'reset') {
+    // A reset of an error that the server caught shows the error the state holds again: the
+    // browser does not compute the memo, so the text stays the safe one of the server.
+    if (command === 'reset' && !options.serverReset) {
       fromServer = false;
     }
     model.apply(command);
@@ -402,10 +404,9 @@ describe('errors of memos that are read in markup', { timeout: longTest }, () =>
     });
   });
 
-  // Found: seed 20261209, shrunk by fast-check. The server caught the error of `m0`. A `reset`
-  // renders the body again in the browser, which shows an empty `<p class="r0"></p>` and no
-  // `#catch` body: the resumed page has no value or error for the memo and does not compute it.
-  it.fails('shows the catch body again when a reset renders a body whose memo threw on the server', async () => {
+  // Found: seed 20261209, shrunk by fast-check. A `reset` of a body whose memo threw on the
+  // server showed an empty `<p class="r0"></p>`, as the state held no error for the memo.
+  it('shows the catch body again when a reset renders a body whose memo threw on the server', async () => {
     await runCase(
       {
         memos: [{ terms: [{ kind: 'fail', sig: 'a', limit: 0 }] }],

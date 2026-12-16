@@ -203,12 +203,13 @@ describe('hue', () => {
   });
 });
 
-describe('parseColor with an overflowing hue', () => {
-  // Found by FC_SEED=20261209, shrunk to `hsba(1e999, 0, 0)`. The number is Infinity, and the
-  // hue of Infinity modulo 360 is NaN, so the color has a hue that is not a number.
-  it.fails('gives a hue in range for a number that overflows', () => {
-    const hue = parseColor('hsl(1e999, 0%, 0%)').values[0];
-    expect(Number.isFinite(hue)).toBe(true);
+describe('parseColor with an overflowing channel', () => {
+  // Found by FC_SEED=20261209, shrunk to `hsba(1e999, 0, 0)`. The number is Infinity, which gave
+  // a hue that is not a number. Such a color is rejected.
+  it('rejects a number that overflows', () => {
+    expect(tryParseColor('hsl(1e999, 0%, 0%)')).toBeUndefined();
+    expect(tryParseColor('hsba(1e999, 0, 0)')).toBeUndefined();
+    expect(() => parseColor('hsl(1e999, 0%, 0%)')).toThrow('Invalid color');
   });
 });
 
