@@ -1,7 +1,7 @@
 ---
 id: fix-await-memo-read-in-memo
 title: A memo that awaits reads earlier memos as values in a browser render
-status: todo
+status: active
 priority: must
 type: fix
 story: 

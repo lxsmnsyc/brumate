@@ -1,7 +1,8 @@
 ---
 id: fix-await-memo-wait-slot
 title: Each awaited memo of a browser render waits on its own slot
-status: active
+status: done
+spent: 94163
 priority: must
 type: fix
 story: 
