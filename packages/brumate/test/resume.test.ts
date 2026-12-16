@@ -7690,6 +7690,23 @@ function pause(): Promise<void> {
 }
 
 describe('#offscreen', () => {
+  it('keeps the top-level text of a hidden body that the browser rendered empty when a write reaches it', async () => {
+    await resume('offscreenText', {});
+    // The body is hidden at first, so the browser renders it on the first show.
+    click(offscreenElement('.toggle'));
+    await waitFor(() => expect(text('main')).toContain('Total 0'));
+    click(offscreenElement('.toggle'));
+    await waitFor(() => expect(isOffscreenHidden('.body')).toBe(true));
+    // Only the hidden paragraph has text.
+    expect(text('main')).toBe('Body');
+    click(offscreenElement('.bump'));
+    await pause();
+    expect(text('main')).toBe('Body');
+    // The text shows the current value when the body shows again.
+    click(offscreenElement('.toggle'));
+    await waitFor(() => expect(text('main')).toContain('Total 1'));
+  });
+
   afterEach(() => {
     offscreenLog().length = 0;
   });
