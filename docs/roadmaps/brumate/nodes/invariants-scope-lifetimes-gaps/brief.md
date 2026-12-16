@@ -1,7 +1,8 @@
 ---
 id: invariants-scope-lifetimes-gaps
 title: Property tests for the scope lifetime rows left uncovered
-status: active
+status: done
+spent: 610000
 priority: must
 type: feature
 story: invariants
