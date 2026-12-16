@@ -29,6 +29,7 @@ import type { Raw } from './html.ts';
 import {
   BridgeDataError,
   callPlugins,
+  sendWholeError,
   serialOptions,
   plugins,
   setPrinted,
@@ -1214,7 +1215,13 @@ export class Context {
         // logs the real one.
         wrapped[slot] = new PropPromise(
           this.isDev()
-            ? value
+            ? value.catch((error: unknown) => {
+                // Goes whole, as a held memo error does.
+                if (error instanceof Error) {
+                  sendWholeError(error);
+                }
+                throw error;
+              })
             : value.catch((error: unknown) => {
                 const safe = new Error(
                   error instanceof ServerError
@@ -1900,6 +1907,8 @@ function heldError(error: unknown, ctx?: Context): MemoError {
   let sent: Error;
   if (ctx?.isDev()) {
     sent = error instanceof Error ? error : new Error(String(error));
+    // The one error that goes whole: the dev dock shows its cause and fields.
+    sendWholeError(sent);
   } else {
     sent = safeError(error, 'The page could not compute a value', ctx);
   }
@@ -4052,6 +4061,10 @@ function safeError(error: unknown, fallback: string, ctx?: Context, kind?: Serve
  */
 export function caught(error: unknown, ctx: Context, kind?: ServerErrorKind): unknown {
   if (ctx.isDev()) {
+    // Goes whole, as a held memo error does.
+    if (error instanceof Error) {
+      sendWholeError(error);
+    }
     return error;
   }
   return safeError(error, 'The page could not render this part', ctx, kind);

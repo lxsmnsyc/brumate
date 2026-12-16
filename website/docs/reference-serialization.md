@@ -25,13 +25,19 @@ Values cross from the server to the browser in two ways: in the page, for the st
 | `Event`, `CustomEvent`, `DOMException`             | The type and the options of an event, and the name and the message of an exception.                |
 | `ImageData`                                        | Its pixels, width and height.                                                                      |
 | Typed arrays, `ArrayBuffer`                        |                                                                                                    |
-| `Error` and its subclasses                         | The name and the message only. The stack trace stays on the server.                                |
+| `Error` and its subclasses                         | The class, the name and the message only. No stack trace, `cause`, own fields or `errors`.         |
 | Promises                                           | Sent as pending, and settled when the value is ready.                                              |
 | Elements in `ref` signals                          | As a reference to the element that the server rendered.                                            |
 | Client functions                                   | Event handlers, functions passed as props, and server function stubs, as references to their code. |
 | Components                                         | As a reference to the component, for a dynamic tag such as `<{tag}>`.                              |
 | `children`                                         | As the HTML that the server rendered, or a reference to the code that renders them.                |
 | Calls of a `#template`                             | As a reference to the template, with its arguments. The browser renders the call at each insert.   |
+
+### Errors
+
+An error is a copy that has the class, the name and the message. The same rule holds for the page state, the records of a `#loading` body and a server function answer. A subclass of `Error` arrives as the built-in class that it extends, with its own name. An `AggregateError` arrives as an `Error` named `AggregateError`. The `cause`, the `errors` and the other fields of an error are not sent, because they can hold a connection string or a token.
+
+In development, the error of a memo that fails on the server, the error of a `#catch` and the reason of a rejected promise prop go whole, with the `cause`, the fields and the `errors`, for debugging and the dev dock. Production sends a safe error, with the message of a `ServerError` or a generic message. Values that stay on the server, such as cached results, keep their errors whole.
 
 ### Raw HTML that the page printed
 

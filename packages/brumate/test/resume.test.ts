@@ -1896,6 +1896,87 @@ describe('resume', () => {
     });
   });
 
+  describe('an error value in the page state', () => {
+    const wrapped = (): Error =>
+      Object.assign(new RangeError('m', { cause: new Error('SECRET-cause') }), {
+        extra: 'SECRET-extra',
+      });
+
+    /** Resumes a page that holds the error, and reads what the browser holds of it. */
+    async function held(error: Error): Promise<{ page: string; shown: unknown }> {
+      // A page before this one in the same test stops first.
+      stop?.();
+      const server = await import(file('errorValue.brm.ts'));
+      const { html, state } = await renderParts(server.default, { value: error });
+      show(html + state);
+      await startLoader();
+      click(document.querySelector('.show')!);
+      await waitFor(() => expect(text('.shown')).not.toBe(''));
+      return { page: html + state, shown: JSON.parse(text('.shown')) };
+    }
+
+    it('keeps the class, name and message only', async () => {
+      const { page, shown } = await held(wrapped());
+      expect(shown).toEqual({
+        isError: true,
+        className: 'RangeError',
+        name: 'RangeError',
+        message: 'm',
+        cause: false,
+        own: ['message'],
+      });
+      expect(page).not.toContain('SECRET');
+    });
+
+    it('keeps the name of a subclass and sends an AggregateError as an Error named so', async () => {
+      class Custom extends TypeError {
+        override name = 'Custom';
+      }
+      const custom = await held(Object.assign(new Custom('c'), { token: 'SECRET-token' }));
+      expect(custom.shown).toMatchObject({ className: 'TypeError', name: 'Custom', message: 'c' });
+      expect(custom.page).not.toContain('SECRET');
+      document.body.innerHTML = '';
+      const aggregate = await held(new AggregateError([new Error('SECRET-inner')], 'agg'));
+      expect(aggregate.shown).toMatchObject({ className: 'Error', name: 'AggregateError' });
+      expect(aggregate.page).not.toContain('SECRET');
+    });
+  });
+
+  describe('an error that streams to the browser', () => {
+    const failure = (): Error =>
+      Object.assign(new RangeError('m', { cause: new Error('SECRET-cause') }), {
+        token: 'SECRET-token',
+      });
+
+    /** Renders the page, rejects the promise, and gives all the markup that the browser gets. */
+    async function streamed(name: string, props: (wait: Promise<unknown>) => unknown) {
+      const server = await import(file(`${name}.brm.ts`));
+      let reject!: (error: unknown) => void;
+      const wait = new Promise<string>((_, fail) => (reject = fail));
+      wait.catch(() => {});
+      const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+      onTestFinished(() => log.mockRestore());
+      const page = await renderParts(server.default, props(wait), {});
+      reject(failure());
+      let all = page.html + page.state;
+      for await (const chunk of page.pending) {
+        all += chunk;
+      }
+      return all;
+    }
+
+    it('sends a #loading body that fails without its cause and fields', async () => {
+      const all = await streamed('streamedFail', (wait) => ({ wait }));
+      expect(all).not.toContain('SECRET');
+    });
+
+    it('sends the reason of a rejected promise in the state without its cause and fields', async () => {
+      const all = await streamed('errorValue', (wait) => ({ value: { later: wait } }));
+      expect(all).toContain('RangeError');
+      expect(all).not.toContain('SECRET');
+    });
+  });
+
   describe('an error inside a streamed #loading body', () => {
     /** Shows a page with a memo that rejects after the page, and streams the rest. */
     async function streamed(name: string, dev: boolean): Promise<{ events: unknown[] }> {

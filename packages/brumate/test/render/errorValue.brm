@@ -1,0 +1,20 @@
+<script>
+  import { $props, $signal } from 'brumate/signals';
+
+  const { value } = $props();
+  let shown = $signal('');
+
+  function describe(error: Error): string {
+    return JSON.stringify({
+      isError: error instanceof Error,
+      className: error.constructor.name,
+      name: error.name,
+      message: error.message,
+      cause: 'cause' in error,
+      own: Object.getOwnPropertyNames(error).filter((key) => key !== 'stack'),
+    });
+  }
+</script>
+
+<button class="show" onClick=(() => (shown = describe(value)))>Show</button>
+<p class="shown">{shown}</p>

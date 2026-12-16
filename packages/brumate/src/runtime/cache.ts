@@ -6,7 +6,7 @@
 import { fromJSON } from 'seroval/read';
 import { toJSON } from 'seroval/write';
 import { currentEvent, withEvent } from './request.ts';
-import { serialOptions, syncPlugins } from './serial.ts';
+import { serialOptions, storePlugins } from './serial.ts';
 
 /**
  * Where cached results live. Values are text. `maxAge` is in seconds, after
@@ -116,7 +116,7 @@ let unnamed = 0;
 
 /** The text of a value, as the store keeps it. */
 function write(value: unknown): unknown {
-  return toJSON(value, { plugins: syncPlugins, ...serialOptions() });
+  return toJSON(value, { plugins: storePlugins, ...serialOptions() });
 }
 
 /**
@@ -170,7 +170,7 @@ export function cached<A extends unknown[], R>(
         }
       }
       if (fresh) {
-        return fromJSON(entry.value as never, { plugins: syncPlugins }) as Awaited<R>;
+        return fromJSON(entry.value as never, { plugins: storePlugins }) as Awaited<R>;
       }
     }
     // A run that began before a revalidation has other tag versions, so a call after it starts its own.
@@ -199,7 +199,7 @@ export function cached<A extends unknown[], R>(
       );
     }
     // Each caller gets its own copy, so one cannot change the result of another.
-    return fromJSON(write(await run) as never, { plugins: syncPlugins }) as Awaited<R>;
+    return fromJSON(write(await run) as never, { plugins: storePlugins }) as Awaited<R>;
   };
 }
 
