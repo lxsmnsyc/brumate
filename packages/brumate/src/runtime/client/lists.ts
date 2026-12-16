@@ -205,10 +205,10 @@ export function list(
   let addedNodes: DocumentFragment[] | undefined;
   function flushAdded(): void {
     if (added) {
-      insertHTML(cursor, added);
+      insertHTML(cursor, added, false);
       added = '';
     } else if (addedNodes) {
-      insertHTML(cursor, addedNodes);
+      insertHTML(cursor, addedNodes, false);
     }
     addedNodes = undefined;
   }

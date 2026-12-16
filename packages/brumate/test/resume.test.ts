@@ -4649,6 +4649,74 @@ describe('children that a block inserts again', () => {
   });
 });
 
+describe('components with nothing that changes, in a block that closes', () => {
+  it('leaves no scope of a component that the browser rendered', async () => {
+    await resume('staticLeak', {});
+    const client = await import('../src/runtime/client.ts');
+    // The scope of the page exists once the first event has loaded it.
+    let before = -1;
+    for (let round = 0; round < 4; round++) {
+      click(document.querySelector('.static-toggle')!);
+      // oxlint-disable-next-line no-await-in-loop -- Each round opens the block again.
+      await waitFor(() => expect(document.querySelector('.static-leaf')).not.toBeNull());
+      click(document.querySelector('.static-toggle')!);
+      // oxlint-disable-next-line no-await-in-loop -- The block closes before the next round.
+      await waitFor(() => expect(document.querySelector('.static-leaf')).toBeNull());
+      before = round === 0 ? client.scopes.size : before;
+      expect(client.scopes.size).toBe(before);
+    }
+    // Only the scope of the page is left.
+    expect(before).toBe(1);
+  });
+});
+
+describe('components with nothing that changes, in the items of a list', () => {
+  it('keeps two scopes for each item that shows, and one for the page after the list empties', async () => {
+    await resume('staticRows', {});
+    const client = await import('../src/runtime/client.ts');
+    const press = (name: string) => click(document.querySelector(`.rows-${name}`)!);
+    const rows = () => document.querySelectorAll('.static-leaf').length;
+    press('add');
+    await waitFor(() => expect(rows()).toBe(1));
+    // The page, and an item and its component.
+    expect(client.scopes.size).toBe(3);
+    for (let round = 0; round < 6; round++) {
+      press('add');
+      // oxlint-disable-next-line no-await-in-loop -- Each press waits for its item.
+      await waitFor(() => expect(rows()).toBe(2));
+      press('drop');
+      // oxlint-disable-next-line no-await-in-loop -- Each press waits for its item.
+      await waitFor(() => expect(rows()).toBe(1));
+      expect(client.scopes.size).toBe(3);
+    }
+    press('clear');
+    await waitFor(() => expect(rows()).toBe(0));
+    expect(client.scopes.size).toBe(1);
+  });
+});
+
+describe('components with nothing that changes, in an insert that fills an element', () => {
+  it('leaves no scope of a component that the insert cleared, and keeps one that shows', async () => {
+    await resume('staticInsert', {});
+    const client = await import('../src/runtime/client.ts');
+    const leaves = () => document.querySelectorAll('.insert-holder .static-leaf').length;
+    let hidden = -1;
+    for (let round = 0; round < 4; round++) {
+      click(document.querySelector('.insert-next')!);
+      // oxlint-disable-next-line no-await-in-loop -- Each click waits for its write.
+      await waitFor(() => expect(leaves()).toBe(1));
+      const shown = client.scopes.size;
+      click(document.querySelector('.insert-next')!);
+      // oxlint-disable-next-line no-await-in-loop -- Each click waits for its write.
+      await waitFor(() => expect(leaves()).toBe(0));
+      hidden = round === 0 ? client.scopes.size : hidden;
+      expect(client.scopes.size).toBe(hidden);
+      // A component that shows has its scope.
+      expect(shown).toBeGreaterThan(hidden);
+    }
+  });
+});
+
 describe('a stopped loader', () => {
   it('starts nothing from markup that the core inserts after the stop', async () => {
     await resume('removedPortal', {});

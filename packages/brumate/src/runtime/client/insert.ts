@@ -10,6 +10,7 @@ import {
   indexInserts,
   indexMarkers,
   markerObserver,
+  insertedScopes,
   rendered,
   unindexed,
 } from './blocks.ts';
@@ -128,6 +129,7 @@ function refreshNames(
 export function insertHTML(
   before: Node | { parent: ParentNode },
   html: string | DocumentFragment | DocumentFragment[],
+  track = true,
 ): void {
   // A fragment that the browser cloned from a template keeps its elements on their scopes, so
   // it is not parsed or indexed. The clones of a list go in one by one, so each node moves once.
@@ -142,7 +144,14 @@ export function insertHTML(
   if (HAS_LATE_MARKUP && markerObserver) {
     indexAdded(markerObserver.takeRecords());
   }
-  // The scopes that the renders since the last insert made are in the page now.
+  // The scopes that the renders since the last insert made are in the page now. Those before a
+  // node go with the block that ends there. The items of a list own their scopes already. An
+  // insert at the end of a parent keeps none: its scopes belong to a template or to children,
+  // which their owners destroy.
+  if (track && rendered.length > 0 && !('parent' in before)) {
+    const held = (insertedScopes.get(before) ?? []).filter((scope) => !scope.gone);
+    insertedScopes.set(before, [...held, ...rendered]);
+  }
   rendered.length = 0;
   // Markup from the server, such as `children`, names scopes with IDs that are not negative.
   // Only then are the elements of the insert read for them now.

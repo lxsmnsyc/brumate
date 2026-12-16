@@ -1,0 +1,11 @@
+<script>
+  import { $signal } from 'brumate/signals';
+  import StaticLeaf from './StaticLeaf.brm';
+
+  let open = $signal(false);
+</script>
+
+<button class="static-toggle" onClick=(() => (open = !open))>Toggle</button>
+#if (open) {
+  <StaticLeaf name="bare" />
+}
