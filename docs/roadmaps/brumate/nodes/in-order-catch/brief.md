@@ -1,7 +1,8 @@
 ---
 id: in-order-catch
 title: The in-order page shows the #catch of a #try inside a #loading body
-status: active
+status: done
+spent: 70000
 priority: must
 type: fix
 story: 

@@ -1,7 +1,7 @@
 ---
 id: stream-child-before-parent
 title: A streamed body is sent after the body that holds its marker
-status: todo
+status: active
 priority: must
 type: fix
 story: 
