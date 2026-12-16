@@ -1,7 +1,8 @@
 ---
 id: await-callbacks-after-swap
 title: $client callbacks of an awaiting component run after its body is in the page
-status: active
+status: done
+spent: 116375
 priority: must
 type: fix
 story: 
