@@ -2064,6 +2064,14 @@ describe('resume', () => {
     await waitFor(() => expect(text('.caught')).toBe('Error: Effect at 3'));
   });
 
+  it('catches the error of a binding that throws on an update, with no other browser code in the #try', async () => {
+    await resume('tryBindingThrow', {});
+    expect(text('.ok')).toBe('ok1');
+    click(document.querySelector('.set')!);
+    await waitFor(() => expect(text('.caught')).toBe('Error: bad-2'));
+    expect(document.querySelector('.ok')).toBeNull();
+  });
+
   it('catches the rejection of an async effect in the #try around it', async () => {
     await resume('asyncEffectTry', {});
     click(document.querySelector('.up')!);
