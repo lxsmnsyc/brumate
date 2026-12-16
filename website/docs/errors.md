@@ -2378,3 +2378,13 @@ A `#defer` is in the children of a component from another file, or in a `#templa
   <Comments />
 }
 ```
+
+## BRM218
+
+`Syntax error in the script code: {message}`
+
+The parser of the script code found a syntax error in a script, a `.brm.ts` module or an expression in markup. The message that follows is the one of the parser, and the place is where it stopped.
+
+```ts
+let total = 1 + 2;
+```

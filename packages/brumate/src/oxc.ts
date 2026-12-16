@@ -52,7 +52,10 @@ function parse(code: string, delta: number, fail: Fail): oxc.Program {
   const result = parseSync('source.ts', code, { lang: 'ts', preserveParens: false });
   const error = result.errors[0];
   if (error) {
-    fail(error.message, (error.labels[0]?.start ?? 0) + delta);
+    fail(
+      `Syntax error in the script code: ${error.message}`,
+      (error.labels[0]?.start ?? 0) + delta,
+    );
   }
   shift(result.program, delta, new WeakSet());
   return result.program;

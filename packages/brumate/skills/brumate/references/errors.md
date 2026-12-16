@@ -2374,3 +2374,13 @@ https://brumate-docs.pages.dev/docs/errors#brm217
   <Comments />
 }
 ```
+
+## BRM218: Syntax error in the script code: {message}
+
+The parser of the script code found a syntax error in a script, a `.brm.ts` module or an expression in markup. The message that follows is the one of the parser, and the place is where it stopped.
+
+https://brumate-docs.pages.dev/docs/errors#brm218
+
+```brm fragment
+let total = 1 + 2;
+```
