@@ -8901,6 +8901,73 @@ describe('await $memo in a component that the browser renders', () => {
     expect(errors).toEqual([]);
   });
 
+  it('lets a function declared before the await use a name declared after it', async () => {
+    const errors: unknown[] = [];
+    const onError = (event: ErrorEvent) => errors.push(event.error);
+    window.addEventListener('error', onError);
+    await resume('waitHoistedHost', {});
+    click(document.querySelector('.toggle')!);
+    await waitFor(() => expect(loadedIds()).toEqual([41]));
+    await settleUser(41);
+    await waitFor(() => expect(users()).toEqual(['ada41 5']));
+    window.removeEventListener('error', onError);
+    expect(errors).toEqual([]);
+  });
+
+  it('moves a function that uses a moved function and a name of a later await', async () => {
+    const errors: unknown[] = [];
+    const onError = (event: ErrorEvent) => errors.push(event.error);
+    window.addEventListener('error', onError);
+    await resume('waitHoistedTwoHost', {});
+    click(document.querySelector('.toggle')!);
+    await waitFor(() => expect(loadedIds()).toContain(51));
+    await settleUser(51);
+    await waitFor(() => expect(loadedIds()).toContain(52));
+    await settleUser(52);
+    await waitFor(() => expect(users()).toEqual(['ada51 ada52 1 7']));
+    window.removeEventListener('error', onError);
+    expect(errors).toEqual([]);
+  });
+
+  it('moves an arrow function declared before the await that uses a name declared after it', async () => {
+    const errors: unknown[] = [];
+    const onError = (event: ErrorEvent) => errors.push(event.error);
+    window.addEventListener('error', onError);
+    await resume('waitHoistedArrowHost', {});
+    click(document.querySelector('.toggle')!);
+    await waitFor(() => expect(loadedIds()).toEqual([61]));
+    await settleUser(61);
+    await waitFor(() => expect(users()).toEqual(['ada61 1']));
+    window.removeEventListener('error', onError);
+    expect(errors).toEqual([]);
+  });
+
+  it('keeps a function in place when a parameter shadows a name declared after the await', async () => {
+    const errors: unknown[] = [];
+    const onError = (event: ErrorEvent) => errors.push(event.error);
+    window.addEventListener('error', onError);
+    await resume('waitHoistedShadowHost', {});
+    click(document.querySelector('.toggle')!);
+    await waitFor(() => expect(loadedIds()).toEqual([71]));
+    await settleUser(71);
+    await waitFor(() => expect(users()).toEqual(['ada71 8 0']));
+    window.removeEventListener('error', onError);
+    expect(errors).toEqual([]);
+  });
+
+  it.fails('moves a variable function that code before the await reads (known gap)', async () => {
+    const errors: unknown[] = [];
+    const onError = (event: ErrorEvent) => errors.push(event.error);
+    window.addEventListener('error', onError);
+    await resume('waitHoistedEarlyHost', {});
+    click(document.querySelector('.toggle')!);
+    await waitFor(() => expect(loadedIds()).toEqual([81]));
+    await settleUser(81);
+    await waitFor(() => expect(users()).toEqual(['ada81 1']));
+    window.removeEventListener('error', onError);
+    expect(errors).toEqual([]);
+  });
+
   it('loads an async memo before the await once when it settles first', async () => {
     await resume('waitSideHost', {});
     click(document.querySelector('.toggle')!);

@@ -1314,6 +1314,8 @@ export class Emitter {
         }
       }
     }
+    const moved = splits ? this.lateFunctions(statements, scope) : new Map<oxc.Node, number>();
+    let waits = 0;
     for (const [index, statement] of statements.entries()) {
       if (index > 0) {
         this.startLoads(early.get(index - 1));
@@ -1321,6 +1323,16 @@ export class Emitter {
       const awaited = splits ? this.awaitedMemos(statement, scope) : undefined;
       if (awaited) {
         this.splitAtAwait(statement as oxc.VariableDeclaration, awaited, scope);
+        waits += awaited.filter(Boolean).length;
+        // A function that uses a name of this part of the render goes at its start.
+        for (const [declaration, at] of moved) {
+          if (at === waits) {
+            this.raw(this.patch.slice(declaration.start, declaration.end), declaration.start);
+          }
+        }
+        continue;
+      }
+      if (moved.has(statement)) {
         continue;
       }
       const blocking = this.blockingDeclarations(statement);
@@ -1562,6 +1574,132 @@ export class Emitter {
       }
     }
     return true;
+  }
+
+  /**
+   * The functions of the script that use a name declared after an `await $memo`, with the number
+   * of awaits before the part of the render that declares the last of those names. A function is
+   * a function declaration or a `const` or `let` that holds an arrow or function expression.
+   * The rest of the render after an `await` is a function of its own, so a function declared
+   * before it cannot see its names. Such a function moves to the start of that part. A function
+   * that uses a moved function moves with it. A variable function that code before that part
+   * reads stays, as it cannot be read there, and so does a function that uses it.
+   */
+  private lateFunctions(statements: oxc.Node[], scope: Scope): Map<oxc.Node, number> {
+    // The number of awaits before each statement.
+    const before: number[] = [];
+    let waits = 0;
+    for (const statement of statements) {
+      before.push(waits);
+      waits += this.awaitedMemos(statement, scope)?.filter(Boolean).length ?? 0;
+    }
+    if (waits === 0 || !this.options.functions) {
+      return new Map();
+    }
+    const indexOf = (range: { start: number; end: number }): number =>
+      statements.findIndex(
+        (statement) => statement.start <= range.start && range.end <= statement.end,
+      );
+    // The declarations that each candidate holds, and the declarations that its code uses. The
+    // analysis resolves each name by its scope, so a local that shadows a name does not count.
+    const held = new Map<oxc.Node, Declaration[]>();
+    const uses = new Map<oxc.Node, Set<Declaration>>();
+    for (const statement of statements) {
+      let declarations: Declaration[] = [];
+      if (statement.type === 'FunctionDeclaration' && statement.id) {
+        declarations = [scope.declarations.get(statement.id.name)].filter((d) => d !== undefined);
+      } else if (
+        statement.type === 'VariableDeclaration' &&
+        (statement.kind === 'const' || statement.kind === 'let') &&
+        statement.declarations.every(
+          (declarator) =>
+            declarator.id.type === 'Identifier' &&
+            (declarator.init?.type === 'ArrowFunctionExpression' ||
+              declarator.init?.type === 'FunctionExpression'),
+        )
+      ) {
+        for (const declarator of statement.declarations) {
+          const declaration = scope.declarations.get((declarator.id as oxc.IdentifierName).name);
+          if (declaration) {
+            declarations.push(declaration);
+          }
+        }
+      }
+      if (declarations.length === 0 || this.isServerStatement(statement)) {
+        continue;
+      }
+      const used = new Set<Declaration>();
+      for (const declaration of declarations) {
+        const site = declaration.site;
+        for (const reference of [...(site?.reads ?? []), ...(site?.writes ?? [])]) {
+          used.add(reference.declaration);
+        }
+        for (const call of site?.calls ?? []) {
+          used.add(call);
+        }
+      }
+      held.set(statement, declarations);
+      uses.set(statement, used);
+    }
+    const owner = new Map<Declaration, oxc.Node>();
+    for (const [statement, declarations] of held) {
+      for (const declaration of declarations) {
+        owner.set(declaration, statement);
+      }
+    }
+    const blocked = new Set<oxc.Node>();
+    for (;;) {
+      const moved = new Map<oxc.Node, number>();
+      const partOf = (statement: oxc.Node): number =>
+        moved.get(statement) ?? before[statements.indexOf(statement)]!;
+      // A function's part only grows, so the loop ends.
+      let changed = true;
+      while (changed) {
+        changed = false;
+        for (const [statement, used] of uses) {
+          if (blocked.has(statement)) {
+            continue;
+          }
+          let part = partOf(statement);
+          for (const declaration of used) {
+            const other = owner.get(declaration);
+            let at: number | undefined;
+            if (other) {
+              at = partOf(other);
+            } else if (declaration.scope === scope) {
+              at = before[indexOf(declaration.range)];
+            }
+            if (at !== undefined && at > part) {
+              part = at;
+            }
+          }
+          if (part > partOf(statement)) {
+            moved.set(statement, part);
+            changed = true;
+          }
+        }
+      }
+      // A variable that code before its new part reads cannot move.
+      let stuck = false;
+      for (const [statement, declarations] of held) {
+        const at = moved.get(statement);
+        if (at === undefined || statement.type !== 'VariableDeclaration') {
+          continue;
+        }
+        for (const declaration of declarations) {
+          for (const reference of declaration.reads) {
+            const reader = indexOf(reference.range);
+            if (reader !== -1 && partOf(statements[reader]!) < at) {
+              blocked.add(statement);
+              stuck = true;
+            }
+          }
+        }
+      }
+      if (!stuck) {
+        return moved;
+      }
+    }
   }
 
   private awaitedMemos(statement: oxc.Node, scope: Scope): (Declaration | undefined)[] | undefined {
