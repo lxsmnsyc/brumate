@@ -135,6 +135,9 @@ let lastCall: Promise<unknown> = Promise.resolve();
 export function call(ref: string, scope: Scope | undefined, args: unknown[]): Promise<unknown> {
   const code = codeReady();
   const loaded = code ? Promise.all([resolve(ref), code]).then(([fn]) => fn) : resolve(ref);
+  // The call below reports a failed load to the caller. Until it reads `loaded`, a call behind an
+  // earlier one must not leave the rejection unhandled.
+  loaded.catch(() => {});
   waiting++;
   const started = lastCall
     .then(() => loaded)

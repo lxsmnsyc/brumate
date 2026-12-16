@@ -21,14 +21,13 @@ fulfilled_by:
 gate: false
 owns:
   - packages/ui/src/**
-  - packages/ui/test/token-field.test.ts
 shared: []
 reserves: []
 provides: []
 depends_on:
-  - on: browser-compat-check
+  - on: browser-floor-vite
     kind: hard
-    why: works from the violation list in its outcome
+    why: works from the violation list under the new floor
 ---
 
 # Clear the @brumate/ui violations of the browser floor
@@ -39,7 +38,10 @@ Rewrite each use of a JS API, syntax or CSS feature in `packages/ui/src` that th
 
 ## Context
 
-- Known at commit 55b519eb: one regex lookbehind, `(?<=^|\s)` in `packages/ui/src/token-field.ts:58` (Safari 16.4). Replace it with a capture group for the leading space or a manual scan, and keep the behavior of the token matcher.
+- Floor since 2026-12-15: Vite's default `build.target` (Chrome 111, Edge 111, Firefox 114, Safari 16.4); see browser-floor-vite. The lookbehind in `token-field.ts:58` (Safari 16.4) is now inside it and stays.
+- Left from the frozen list of browser-compat-check under that floor:
+  - `CalendarGrid.brm:52` `calendar.ariaLabel` (Firefox 119): a false positive, `calendar` is the context object of `calendar.ts:75`. Rename the field or mark the line with the script's ignore.
+  - `ColorWheelTrack.brm:81` CSS `forced-color-adjust` (no Safari): progressive, it matters only in forced-colors mode. Mark it as allowed with a reason.
 - The HTML `popover` attribute and `showPopover` are not used. The `Popover`, `PopoverGroup` and `PreviewTrigger` components position their own layer in script, so no fallback, polyfill (`@oddbird/popover-polyfill` 0.7.3, BSD-3-Clause) or rewrite is needed. Do not add one.
 - `checkVisibility` (`overlay.ts:36`) is guarded. `inert` is used as an attribute (Chrome 102, Safari 15.5, Firefox 112), inside the floor. The `moveBefore` hits in `data.brm.ts` are an unrelated local function.
 - UI CSS (16 `<style>` blocks) has no feature past the floor at this commit. Re-check after the compat check lands, since it checks CSS too.
@@ -49,9 +51,7 @@ Rewrite each use of a JS API, syntax or CSS feature in `packages/ui/src` that th
 ## Acceptance
 
 - [ ] `pnpm check:browsers` reports no violation under `packages/ui/src`.
-- [ ] A test of the token field matcher covers a token at the start of the text, after a space, and not inside a word, and passes before and after the change.
 - [ ] `pnpm --filter @brumate/ui test` and `pnpm lint && pnpm format:check && pnpm typecheck` pass.
-- [ ] A `.changeset/` file for `@brumate/ui` (patch) when behavior in Safari 15 changes.
 
 ## Sizing
 

@@ -415,6 +415,19 @@ export function clientState(
     if (site.kind === 'spread' && site.owner && liveSpreads.has(site.owner)) {
       addClientSite(site);
     }
+    // The update merges the value attributes with the spreads in their order, so a value that
+    // never changes is read too, to come back when a later spread drops its name.
+    if (site.kind === 'attribute' && site.owner && liveSpreads.has(site.owner)) {
+      let valued = false;
+      let spread = false;
+      for (const item of site.owner.attributes) {
+        valued ||= item.kind === 'value' && item.value.ast === site.node;
+        spread ||= item.kind === 'spread' || item.kind === 'computed';
+      }
+      if (valued && spread) {
+        addClientSite(site);
+      }
+    }
   }
 
   const slots = new Map<Scope, Declaration[]>();

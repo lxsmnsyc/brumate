@@ -50,7 +50,8 @@ export function tokenize(
     return normalize(segments);
   }
   const result: TokenSegment[] = [];
-  for (const segment of segments) {
+  // Adjacent text segments are one text, so a token can span them.
+  for (const segment of normalize(segments)) {
     if (segment.type === 'token') {
       result.push(segment);
       continue;

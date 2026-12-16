@@ -1,0 +1,12 @@
+<script>
+  import { $memo, $signal } from 'brumate/signals';
+  import { loadUser } from './waitData.ts';
+
+  const inc = () => count++;
+  inc;
+  const user = await $memo(loadUser(81));
+  let count = $signal(0);
+  inc();
+</script>
+
+<p class="user">{user.name} {count}</p>

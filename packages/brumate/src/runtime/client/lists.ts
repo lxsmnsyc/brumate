@@ -22,6 +22,8 @@ interface Item {
   kept: boolean;
   /** True for a kept item that stays in place. */
   still: boolean;
+  /** The next old item with the same key, for a key that repeats. */
+  next?: Item;
 }
 
 const ITEM_MARKER = /^i(-?[\d.]+)$/;
@@ -75,14 +77,25 @@ export function list(
         last = rangeEnd(node as Comment);
       }
       // An item of a windowed list has the index that it had in the whole list in its key.
-      previous.set(key(item.i, position + (park?.was ?? 0)), {
+      const id = key(item.i, position + (park?.was ?? 0));
+      const old: Item = {
         scope: item,
         first: node,
         last,
         position: position++,
         kept: false,
         still: false,
-      });
+      };
+      // An item whose key repeats goes after the items before it with that key.
+      let tail = previous.get(id);
+      if (tail) {
+        while (tail.next) {
+          tail = tail.next;
+        }
+        tail.next = old;
+      } else {
+        previous.set(id, old);
+      }
     } else {
       (others ??= []).push(node);
     }
@@ -129,7 +142,9 @@ export function list(
       return;
     }
     for (const [id, item] of previous) {
-      leave(id, item);
+      for (let old: Item | undefined = item; old; old = old.next) {
+        leave(id, old);
+      }
     }
     clear(start, end);
     if (fallback) {
@@ -148,8 +163,8 @@ export function list(
     }
   }
   const parent = end.parentNode!;
-  // The key of each item, and the items that stay, in the new order. A key that repeats keeps
-  // its item once, as below.
+  // The key of each item, and the items that stay, in the new order. The occurrences of a key
+  // that repeats take the old items with that key in order.
   const keys: unknown[] = Array.from({ length: count });
   const kept: Item[] = [];
   for (let index = 0; index < count; index++) {
@@ -160,8 +175,11 @@ export function list(
         'The key of a #for row gives a promise, and the key of a #for cannot wait for one [BRM188]. Await it in the code that runs, or read its value with $memo',
       );
     }
-    const item = previous.get(id);
-    if (item && !item.kept) {
+    let item = previous.get(id);
+    while (item?.kept) {
+      item = item.next;
+    }
+    if (item) {
       item.kept = true;
       kept.push(item);
     }
@@ -171,8 +189,10 @@ export function list(
   markInPlace(kept);
   // When no item stays, the old ones go first, in one removal, and the new ones go in after.
   if (kept.length === 0 && previous.size > 0 && !park) {
-    for (const item of previous.values()) {
-      destroy(item.scope);
+    for (let item of previous.values() as Iterable<Item | undefined>) {
+      for (; item; item = item.next) {
+        destroy(item.scope);
+      }
     }
     previous.clear();
     clear(start, end);
@@ -185,10 +205,10 @@ export function list(
   let addedNodes: DocumentFragment[] | undefined;
   function flushAdded(): void {
     if (added) {
-      insertHTML(cursor, added);
+      insertHTML(cursor, added, false);
       added = '';
     } else if (addedNodes) {
-      insertHTML(cursor, addedNodes);
+      insertHTML(cursor, addedNodes, false);
     }
     addedNodes = undefined;
   }
@@ -226,7 +246,11 @@ export function list(
     }
     // Before the item's updates run, so they see the new items before it.
     flushAdded();
-    previous.delete(id);
+    if (item.next) {
+      previous.set(id, item.next);
+    } else {
+      previous.delete(id);
+    }
     // Slots that keep their values do not trigger updates.
     assign(item.scope, items[index], index);
     if (item.still) {
@@ -245,7 +269,9 @@ export function list(
   }
   flushAdded();
   for (const [id, item] of previous) {
-    leave(id, item);
+    for (let old: Item | undefined = item; old; old = old.next) {
+      leave(id, old);
+    }
   }
   // The updates of an item that was out of the page did not reach its nodes, so it catches up.
   if (park?.back) {

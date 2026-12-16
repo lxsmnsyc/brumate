@@ -379,6 +379,22 @@ describe('#try', () => {
   });
 });
 
+describe('#try with a streamed body', () => {
+  it('sends the template of a #loading body after the template of the body that holds its marker', async () => {
+    const module = await import(new URL('streamChildFirst.brm.ts', output).href);
+    const { pending } = await renderParts(module.default, {});
+    let rest = '';
+    for await (const chunk of pending) {
+      rest += chunk;
+    }
+    // Body 1 sits inside body 0, so its swap needs the marker that the template of body 0 holds.
+    const outer = rest.indexOf('<template b-l="0.0"');
+    const inner = rest.indexOf('<template b-l="0.0.0"');
+    expect(outer).toBeGreaterThanOrEqual(0);
+    expect(inner).toBeGreaterThan(outer);
+  });
+});
+
 describe('await', () => {
   it('starts every memo of a run before it waits, and renders a #loading body in place', async () => {
     const module = await import(new URL('awaited.brm.ts', output).href);

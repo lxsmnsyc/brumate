@@ -14,7 +14,7 @@ import {
   redirect,
   withEvent,
 } from './request.ts';
-import { serialOptions, syncPlugins } from './serial.ts';
+import { serialOptions, storePlugins } from './serial.ts';
 
 /** What a post with a key gave: a result, or a redirect. */
 type Outcome = { result: unknown } | { redirect: { location: string; status: number } };
@@ -60,7 +60,7 @@ export function idempotent<F extends (...args: any[]) => unknown>(
       run = (async (): Promise<Outcome> => {
         const kept = await cacheStore().get(storeKey);
         if (kept) {
-          return fromJSON(JSON.parse(kept) as never, { plugins: syncPlugins }) as Outcome;
+          return fromJSON(JSON.parse(kept) as never, { plugins: storePlugins }) as Outcome;
         }
         let outcome: Outcome;
         try {
@@ -73,7 +73,7 @@ export function idempotent<F extends (...args: any[]) => unknown>(
           }
           outcome = { redirect: { location: error.location, status: error.status } };
         }
-        const text = JSON.stringify(toJSON(outcome, { plugins: syncPlugins, ...serialOptions() }));
+        const text = JSON.stringify(toJSON(outcome, { plugins: storePlugins, ...serialOptions() }));
         await cacheStore().set(storeKey, text, maxAge);
         return outcome;
       })();

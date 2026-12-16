@@ -1,0 +1,14 @@
+<script>
+  import { $memo, $signal } from 'brumate/signals';
+  import { loadUser } from './waitData.ts';
+
+  function twice(count) {
+    const total = count * 2;
+    return total;
+  }
+  const doubled = twice(4);
+  const user = await $memo(loadUser(71));
+  let count = $signal(0);
+</script>
+
+<p class="user">{user.name} {doubled} {count}</p>

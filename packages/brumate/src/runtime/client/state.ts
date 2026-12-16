@@ -87,6 +87,8 @@ export interface Scope {
    * or the setter of `$bind(name, fn)`, as a function or a reference.
    */
   b?: Record<number, unknown>;
+  /** The names that the server spread onto each child component, by anchor. */
+  y?: Record<number, string[]>;
   /**
    * The slots that hold a promise prop. It stays a promise, which a read returns as it is,
    * whether or not it settled.

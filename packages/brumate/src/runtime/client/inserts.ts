@@ -57,7 +57,11 @@ export function text(scope: Scope, anchor: number, value: unknown): void {
   if (kept?.nodeType === 3 && kept.isConnected) {
     if (typeof value === 'string' || typeof value === 'number') {
       const data = String(value);
-      if ((kept as Text).data !== data) {
+      // Hidden text keeps its new value for when it shows.
+      const saved = hiding?.nodes.get(kept);
+      if (saved) {
+        saved.v = data;
+      } else if ((kept as Text).data !== data) {
         (kept as Text).data = data;
       }
       return;

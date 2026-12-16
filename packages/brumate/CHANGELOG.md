@@ -1,5 +1,36 @@
 # brumate
 
+## 0.10.1
+
+### Patch Changes
+
+- 26e5354: Fix an update of an element that mixes attributes and spreads: it writes them in markup order again, so a later spread wins over an attribute that changes, and the `class` of an attribute adds to the `class` of a spread that changes.
+- 8744ef1: Fix `$client` callbacks of a component that waits at `await $memo` in a block that the browser opens: they run after the body is in the page, and not for a body that the block dropped. They started when the component's own memo settled.
+- e580e5b: Fix a memo with `await` that reads an earlier memo in a component that the browser renders: the read gets the value of the earlier memo, as on the server, and not its handle.
+- d04823a: Fix two or more `await $memo(...)` in a component that the browser renders: each memo that no update reads now waits on its own slot, so each shows its own value and not the first one.
+- f770e8a: Fix a function declared before `await $memo(...)` that uses a name declared after it, in a component that the browser renders: the function no longer throws `ReferenceError`, as on the server.
+- 6a4ecce: `batched` throws a `TypeError` at creation for a `limit` that is not a positive integer. A `NaN` limit made every call hang.
+- 740228a: Fixes a `cached` call that starts after `revalidate(tag)` joining a run that began before it and getting its old value. The call now starts its own run.
+- d296efb: Fix a failed code load of a call or handler that waits behind an earlier one: it no longer fires `unhandledrejection` in the browser. The caller still gets the error.
+- 5251951: Fix `parseCookies` dropping a cookie named like an `Object.prototype` member, such as `toString` or `constructor`, and reading a missing cookie of such a name as an inherited function.
+- d6162ad: Fix `decodeServerRecord` returning a non-object for a dev header such as `0`, `null` or `[]`. It now returns `undefined`.
+- 3297a22: Fix an `Error` that the server sends to the browser keeping its own fields and its `cause`. The page state, the records of a `#loading` body and the answer of a server function now send an error with its class, name and message only, as the serialization reference says. A `cause`, the `errors` of an `AggregateError` and the other own fields are no longer sent, so a wrapped database or HTTP error does not put its details in the page. In development, the error of a memo that fails, the error of a `#catch` and the reason of a rejected promise prop still go whole, for debugging and the dev dock. Cached results keep their errors whole on the server.
+- a4f12cd: Fix a keyed `#for` with repeated keys: an update keeps one row for each occurrence of a key, matches the old rows of the key to the new ones in order, and closes the old rows that are left over.
+- 9a9d06f: Fix `reset` of a `#catch` in a resumed page when the server held the error of a memo: the page sends the error of a memo that the markup reads, so `reset` shows the `#catch` again while the memo still fails, not an empty element.
+- 59bb0e6: Fix the page that the server renders in order (for crawlers): a `#try` inside a `#loading` body shows its `#catch` when its body fails, as the streamed page does, and not the `#loading` fallback.
+- 827aa79: Fix a `#loading (memo)` block that the browser opens or resets while its memo loads: it shows the `#else` body until the latest load settles, and not the old value. A block that opens while the memo holds an error sends the error to the nearest `#try`, which shows its `#catch` body. A first load that a newer load replaced no longer decides when the body shows, and its error is dropped.
+- 472ba40: Fix the top-level text of a hidden `#offscreen` body that the browser rendered: a write while the body is hidden no longer shows in the page, and the text shows the current value when the body shows again.
+- 6bd6452: Fix a rate limit with a slow store: a call right after a window edge now waits for the counts of this process that are still on their way to the store, so two calls in 1 ms no longer pass with `max` 1. The docs and the doc comment of `rateLimit` state the bound, up to `2 * max - 1` calls in a span of one window.
+- c6134d0: Fixes `rateLimit` counting two different requests in one counter when their key and target joined to the same text. Key `"a b"` on route `"c"` and key `"a"` on route `"b c"` now count apart. A custom `store` sees new counter names, each a JSON array of the key, the target and the window number. The docs do not describe the old names.
+- 92adf32: Give a syntax error in a script, a `.brm.ts` module or an expression in markup the code BRM218. The message keeps the text and place of the parser.
+- 554a446: Fix the owner of a component in the browser: if a child component throws before it makes its scope, the next component with a module is no longer owned by the parent of the one that threw.
+- 95bf5a4: Fix a memo that computed with one input new and one old. A handler that wrote a signal and then read a memo of it started a second walk of the memos of the scope from inside the first. The second walk computed a later memo, such as a sum of two memos, before its other input had run. Each memo now computes once, in rank order, with settled inputs.
+- 749a64c: Fix a spread onto a component that changes in the browser: a prop that the server spread and the spread later drops becomes undefined, as for a prop that the browser spread.
+- 304bf70: A Map, a Set or a plain object that holds itself in the page state reads back in the browser with its keys in the order they had on the server. brumate now needs seroval 1.9.4, which writes these entries in place.
+- dc613c2: Fix a component with no signal, event or binding that the browser renders in a block: its scope now goes when the block closes, so opening and closing the block no longer adds a scope each time.
+- b5f8fd5: Fix a `#loading` body inside another `#loading` body that arrived before the body around it: its swap found no marker and the fallback stayed. The stream sends a body after the body that holds its marker.
+- 20adff0: Fix a `#try` whose body holds client code only as a binding that calls a function, such as `{check(v)}`. It now ships its `#catch` body, so a throw in the binding after a write shows the `#catch` body and no longer only fires `brumate:error`.
+
 ## 0.10.0
 
 ### Minor Changes

@@ -1,0 +1,14 @@
+<script>
+  import { $props, $signal } from 'brumate/signals';
+
+  const { start = [] } = $props<{ start?: number[] }>();
+  let rows = $signal<number[]>(start);
+</script>
+
+<input class="in" aria-label="List">
+<button class="apply" onClick=(() => { rows = JSON.parse(document.querySelector<HTMLInputElement>('.in')!.value); })>Apply</button>
+<ul>
+  #for (row of rows by row) {
+    <li class="row">{row}</li>
+  }
+</ul>

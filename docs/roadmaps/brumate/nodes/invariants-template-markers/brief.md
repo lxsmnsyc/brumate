@@ -1,7 +1,8 @@
 ---
 id: invariants-template-markers
 title: Property tests for cloned template markers and walks
-status: todo
+status: done
+spent: 610000
 priority: must
 type: feature
 story: invariants

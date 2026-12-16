@@ -1,0 +1,10 @@
+<script>
+  import { $signal } from 'brumate/signals';
+
+  // A value attribute that is a promise comes before a spread that drops its key.
+  let n = $signal(0);
+</script>
+
+<button class="order-bump" onClick=(() => n++)>Bump</button>
+<p class="order-count">{n}</p>
+<div data-order="promise" title=(new Promise((done) => done('p'))) {...(n === 1 ? { title: 't' } : {})}>Text</div>

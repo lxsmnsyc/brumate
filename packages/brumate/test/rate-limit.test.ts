@@ -131,6 +131,36 @@ describe('rateLimit', () => {
     await rateLimit({ ...limit, event: caller });
   });
 
+  it('admits at most 2 * max - 1 in a span of one window when the store counts late at an edge', async () => {
+    const memory = createMemoryStore(() => 1_000_000);
+    let delayed = true;
+    const store: RateLimitStore = {
+      // The count of the first call lands four turns late.
+      increment: async (key, ttl) => {
+        if (delayed) {
+          delayed = false;
+          for (let turn = 0; turn < 4; turn++) {
+            // oxlint-disable-next-line no-await-in-loop -- Each await is one turn.
+            await Promise.resolve();
+          }
+        }
+        return memory.increment(key, ttl);
+      },
+      get: (key) => memory.get(key),
+    };
+    // Call 1 reads the clock at 999 ms of a window, call 2 at the start of the next one.
+    const times = [1_000_999, 1_001_000];
+    setRateLimitClock(() => times.shift() ?? 1_001_000);
+    const limit = { max: 1, window: 1000, event: event('1.2.3.4'), store } as const;
+    const first = rateLimit(limit);
+    await Promise.resolve();
+    await Promise.resolve();
+    const second = rateLimit(limit);
+    const results = await Promise.allSettled([first, second]);
+    // Two calls in 1 ms would be 2 * max, one more than the bound.
+    expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
+  });
+
   it('counts each address, and each function, on its own', async () => {
     const limit = { max: 1, window: '1m' } as const;
     await rateLimit({ ...limit, event: event('1.2.3.4') });
@@ -220,7 +250,19 @@ describe('rateLimit', () => {
     await rateLimit({ max: 1, window: '1m', event: event('1.2.3.4'), store });
     configureRateLimit({ store });
     await rateLimit({ max: 1, window: '1m', event: event('1.2.3.4') });
-    expect(calls).toEqual(['1.2.3.4 (no route) 16', '1.2.3.4 (no route) 16']);
+    expect(calls).toEqual(['["1.2.3.4","(no route)",16]', '["1.2.3.4","(no route)",16]']);
+  });
+
+  it('counts a key and a target apart when they join to the same text', async () => {
+    const first = event('1.2.3.4');
+    first.route = 'c';
+    const second = event('1.2.3.4');
+    second.route = 'b c';
+    // Key "a b" on target "c", and key "a" on target "b c", both join to "a b c".
+    await rateLimit({ max: 1, window: '1m', event: first, key: () => 'a b' });
+    await expect(
+      rateLimit({ max: 1, window: '1m', event: second, key: () => 'a' }),
+    ).resolves.toBeUndefined();
   });
 
   it('has a strict preset for sign-ins', () => {

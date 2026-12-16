@@ -84,6 +84,33 @@ describe('cached', () => {
     expect(load).toHaveBeenCalledTimes(4);
   });
 
+  it('does not join a run that started before revalidate', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let runs = 0;
+    const load = cached(
+      async () => {
+        const run = ++runs;
+        if (run === 1) {
+          await gate;
+        }
+        return run;
+      },
+      { maxAge: 300, tags: ['t0'] },
+    );
+    const first = load();
+    await vi.waitFor(() => expect(runs).toBe(1));
+    await revalidate('t0');
+    const second = load();
+    // Let the second call reach its run before the first one ends.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    release();
+    expect(await second).toBe(2);
+    expect(await first).toBe(1);
+  });
+
   it('needs a name with a store that other processes share', async () => {
     const values = new Map<string, string>();
     setCacheStore(

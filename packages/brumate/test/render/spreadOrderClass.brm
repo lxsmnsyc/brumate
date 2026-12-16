@@ -1,0 +1,9 @@
+<script>
+  import { $signal } from 'brumate/signals';
+
+  // A class that changes adds to the class of a spread that changes.
+  let a = $signal(0);
+</script>
+
+<button class="order-bump" onClick=(() => a++)>Bump</button>
+<div data-order="class" class=(a > 0 ? 'x' : 'x') {...(a > 0 ? { class: 'y' } : {})}>Text</div>

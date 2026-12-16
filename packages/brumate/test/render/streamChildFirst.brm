@@ -1,0 +1,49 @@
+<script module>
+  export function explode(): string {
+    throw new Error('thrown');
+  }
+</script>
+
+<script>
+  import { $memo } from 'brumate/signals';
+
+  const shared = $memo(`s:${await Promise.resolve('s')}`);
+  const m0 = $memo(`m0:${await Promise.resolve(0)}`);
+  const m1 = $memo(`m1:${await Promise.resolve(1)}`);
+  const m2 = $memo(`m2:${await Promise.resolve(2)}`);
+  const m3 = $memo(`m3:${await Promise.resolve(3)}`);
+</script>
+
+#try {
+  #loading {
+    <p class="b0">{m0} {shared}</p>
+    #loading {
+      <p class="b1">{m1} {shared}</p>
+      #try {
+        #loading {
+          <p class="b2">{m2} {shared}</p>
+        } #else {
+          <i>wait2</i>
+        }
+        <p>{explode()}</p>
+      } #catch {
+        <u>caught2</u>
+      }
+    } #else {
+      <i>wait1</i>
+    }
+    #try {
+      #loading {
+        <p class="b3">{m3} {shared}</p>
+      } #else {
+        <i>wait3</i>
+      }
+    } #catch {
+      <u>caught3</u>
+    }
+  } #else {
+    <i>wait0</i>
+  }
+} #catch {
+  <u>caught0</u>
+}

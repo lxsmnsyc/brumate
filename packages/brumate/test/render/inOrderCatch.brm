@@ -1,0 +1,47 @@
+<script module>
+  let open: (value: string) => void = () => {};
+  let fail: (reason: Error) => void = () => {};
+
+  const first = new Promise<string>((resolve) => {
+    open = resolve;
+  });
+  const second = new Promise<string>((_, reject) => {
+    fail = reject;
+  });
+  second.catch(() => {});
+
+  export function settle(): void {
+    open('first');
+    fail(new Error('boom'));
+  }
+
+  export function waitFirst(): Promise<string> {
+    return first;
+  }
+
+  export function waitSecond(): Promise<string> {
+    return second;
+  }
+</script>
+
+<script>
+  import { $memo } from 'brumate/signals';
+
+  const head = $memo(`head ${await waitFirst()}`);
+  const tail = $memo(`tail ${await waitSecond()}`);
+</script>
+
+#loading {
+  <p class="head">{head}</p>
+  #try {
+    #loading {
+      <p class="tail">{tail}</p>
+    } #else {
+      <i>wait</i>
+    }
+  } #catch {
+    <u>caught</u>
+  }
+} #else {
+  <p class="outer">outer</p>
+}

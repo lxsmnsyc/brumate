@@ -1,7 +1,8 @@
 ---
 id: invariants-signal-model
 title: Exhaustive model of the signal graph and the update order
-status: todo
+status: done
+spent: 490000
 priority: must
 type: feature
 story: invariants

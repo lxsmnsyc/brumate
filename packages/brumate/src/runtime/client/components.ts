@@ -59,7 +59,7 @@ export function component<P>(
   if (parent) {
     setOwner(parent);
   }
-  return holdPlace(Child(props));
+  return holdPlace(renderChild(Child, props));
 }
 
 /** Renders a child component for a clone: its markup as HTML, or the clone that it made. */
@@ -78,7 +78,17 @@ export function componentNodes<P>(
   if (parent) {
     setOwner(parent);
   }
-  return Child(props);
+  return renderChild(Child, props);
+}
+
+/** Renders a child. If it throws, the owner that was set for it does not stay for the next component. */
+function renderChild<P, R>(Child: (props: P) => R, props: P): R {
+  try {
+    return Child(props);
+  } catch (error) {
+    setOwner(undefined);
+    throw error;
+  }
 }
 
 /** The attributes of a dynamic element, with one `b-on` for its own handlers and those of its props. */

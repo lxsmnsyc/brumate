@@ -1,7 +1,7 @@
 ---
 id: invariants-inventory
 title: List the implicit invariants with their source locations
-status: active
+status: done
 priority: must
 type: chore
 story: invariants
