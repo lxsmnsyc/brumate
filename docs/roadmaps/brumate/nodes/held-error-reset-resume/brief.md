@@ -1,7 +1,8 @@
 ---
 id: held-error-reset-resume
 title: Reset after an error the server held shows the #catch again in the resumed page
-status: active
+status: done
+spent: 190000
 priority: should
 type: fix
 story: 
