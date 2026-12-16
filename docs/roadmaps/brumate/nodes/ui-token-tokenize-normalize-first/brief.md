@@ -1,7 +1,8 @@
 ---
 id: ui-token-tokenize-normalize-first
 title: A token field finds tokens across adjacent text nodes
-status: active
+status: done
+spent: 56621
 priority: should
 type: fix
 story: 
