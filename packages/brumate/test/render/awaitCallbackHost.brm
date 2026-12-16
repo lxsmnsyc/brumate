@@ -1,0 +1,12 @@
+<script>
+  import { $signal } from 'brumate/signals';
+  import AwaitCallbackKid from './AwaitCallbackKid.brm';
+
+  let open = $signal(false);
+</script>
+
+<button class="toggle" onClick=(() => (open = !open))>Toggle</button>
+#if (open) {
+  <AwaitCallbackKid id=(1) />
+  <AwaitCallbackKid id=(2) />
+}

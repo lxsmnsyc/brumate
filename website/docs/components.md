@@ -78,6 +78,7 @@ const { title, size = 'medium', ...rest } = $props<{
 - A default value, such as `size = 'medium'`, applies when the caller does not pass the prop.
 - A rest element, such as `...rest`, collects the other props. Spread it onto an element with `{...rest}`.
 - On an element with a spread, the attributes apply in their order, so a later one wins. A `class` adds to the others: `<a class="link" {...rest}>` with `class="primary"` in `rest` gets `class="link primary"`.
+- On a component with spreads, a later spread wins over a prop before it, and the prop comes back when the spread drops its name. A handler such as `onClick=(...)` and a computed prop such as `[name]=value` before a later spread do not come back that way.
 - Read props by their names. The props object and `...rest` can only be destructured, read one key at a time, or spread in markup. Any other use is a compile error (BRM115): a spread in script code, passing them to a function, `$memo`, `$setContext`, a signal or a variable, and giving them as a value in markup, such as `title=rest`. The copy would lose the `ref` and the live props. A markup spread may hold the rest as a branch of `?:`, `&&`, `||` or `??` next to an object literal, `undefined`, `null` or `false`, such as `{...(open ? rest : {})}`. Use `<button {...rest} class="box">` instead.
 
 ### Props that change

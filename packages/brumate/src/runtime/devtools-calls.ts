@@ -159,7 +159,12 @@ export function decodeServerRecord(header: string | null): DevAnswer | undefined
     return undefined;
   }
   try {
-    return JSON.parse(decodeURIComponent(header)) as DevAnswer;
+    const value: unknown = JSON.parse(decodeURIComponent(header));
+    // Only a plain object is a record: `0`, `null`, `[]` and a string are not.
+    if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
+      return value as DevAnswer;
+    }
+    return undefined;
   } catch {
     return undefined;
   }

@@ -29,6 +29,7 @@ import type { Raw } from './html.ts';
 import {
   BridgeDataError,
   callPlugins,
+  sendWholeError,
   serialOptions,
   plugins,
   setPrinted,
@@ -217,6 +218,11 @@ interface Boundary {
   group?: RevealGroup;
   /** The `#try` blocks around it, from the outside in. */
   catchers: Catcher[];
+  /** The `#loading` body that holds its markers, when it is in one. */
+  parent?: Boundary;
+  /** Settles when the stream is done with the body: sent, skipped or failed. */
+  sent: Promise<void>;
+  release: () => void;
 }
 
 /** A `#try` that is rendering its body, and how to render its `#catch` body later. */
@@ -637,6 +643,8 @@ export class Context {
   outer: Catcher[] = [];
   /** The `#try` blocks of this context that are rendering their bodies now. */
   private readonly catchers: Catcher[] = [];
+  /** The `#loading` body that this context renders, when it renders one. */
+  private holder: Boundary | undefined;
   /** The scope that renders the next component, which becomes its owner. */
   private owner: ScopeId | undefined;
   /**
@@ -1214,7 +1222,13 @@ export class Context {
         // logs the real one.
         wrapped[slot] = new PropPromise(
           this.isDev()
-            ? value
+            ? value.catch((error: unknown) => {
+                // Goes whole, as a held memo error does.
+                if (error instanceof Error) {
+                  sendWholeError(error);
+                }
+                throw error;
+              })
             : value.catch((error: unknown) => {
                 const safe = new Error(
                   error instanceof ServerError
@@ -1322,6 +1336,66 @@ export class Context {
         delete links[anchor];
       }
     });
+  }
+
+  /**
+   * Records the names of a spread onto a component that changes in the browser, so its first
+   * update there can drop a name that the server wrote. The props after the spread, `after`,
+   * win over it. `tag` is the tag of a dynamic tag. Returns the value.
+   */
+  spreadNames<T extends Record<string, unknown> | null | undefined>(
+    scope: ScopeId,
+    anchor: number,
+    value: T,
+    after: string[],
+    tag?: unknown,
+  ): T {
+    // A tag that names an element writes attributes, which `b-s` names.
+    if (tag !== undefined && typeof tag !== 'function') {
+      return value;
+    }
+    const record = this.record(scope);
+    const names = new Set(record.y?.[anchor]);
+    for (const name of Object.keys(value ?? {})) {
+      if (!after.includes(name) && !name.startsWith('b-')) {
+        names.add(name);
+      }
+    }
+    if (names.size > 0) {
+      (record.y ??= {})[anchor] = [...names];
+    }
+    return value;
+  }
+
+  /**
+   * A spread onto a component that never changes in the browser, after one that does. It wins
+   * over the names before it, so they stay when the earlier spread drops them. Returns the value.
+   */
+  spreadFixed<T extends Record<string, unknown> | null | undefined>(
+    scope: ScopeId,
+    anchor: number,
+    value: T,
+    tag?: unknown,
+  ): T {
+    const record = this.record(scope);
+    const names = record.y?.[anchor];
+    if (names && (tag === undefined || typeof tag === 'function')) {
+      const kept: string[] = [];
+      for (const name of names) {
+        if (!Object.hasOwn(value ?? {}, name)) {
+          kept.push(name);
+        }
+      }
+      if (kept.length > 0) {
+        record.y![anchor] = kept;
+      } else {
+        delete record.y![anchor];
+        if (Object.keys(record.y!).length === 0) {
+          delete record.y;
+        }
+      }
+    }
+    return value;
   }
 
   /**
@@ -1695,22 +1769,30 @@ export class Context {
     const group = this.reveal;
     group?.add(id);
     const end = around ? undefined : this.traced('body', `${block} ${id}`);
-    const boundary: Boundary = {
+    let release!: () => void;
+    const boundary = {
       id,
-      render: renderBody(child).then(
-        (html) => {
-          end?.();
-          return { html, ctx: child };
-        },
-        (error: unknown) => {
-          end?.(true, error);
-          throw error;
-        },
-      ),
       around,
       group,
       catchers,
-    };
+      parent: this.holder,
+      sent: new Promise<void>((resolve) => {
+        release = resolve;
+      }),
+      release,
+    } as Boundary;
+    // Bodies inside this one register while it renders, so they find it first.
+    child.holder = boundary;
+    boundary.render = renderBody(child).then(
+      (html) => {
+        end?.();
+        return { html, ctx: child };
+      },
+      (error: unknown) => {
+        end?.(true, error);
+        throw error;
+      },
+    );
     // The page does not wait for it, so a failure must not be unhandled.
     boundary.render.catch(() => {});
     const root = this.root;
@@ -1900,6 +1982,8 @@ function heldError(error: unknown, ctx?: Context): MemoError {
   let sent: Error;
   if (ctx?.isDev()) {
     sent = error instanceof Error ? error : new Error(String(error));
+    // The one error that goes whole: the dev dock shows its cause and fields.
+    sendWholeError(sent);
   } else {
     sent = safeError(error, 'The page could not compute a value', ctx);
   }
@@ -3456,6 +3540,7 @@ export async function render<P>(
       if (after) {
         pending().push(`${scriptTag}${showFallback()}${after}</script>`);
       }
+      boundary.release();
       finish();
     }
     function turn(send: (after: string) => void): void {
@@ -3465,7 +3550,9 @@ export async function render<P>(
         send('');
       }
     }
-    boundary.render.then(
+    // The swap of a body needs the markers that the template of the body around it holds, so it
+    // waits until that one is sent, even when its own body is ready first.
+    (boundary.parent ? boundary.parent.sent.then(() => boundary.render) : boundary.render).then(
       (result) => {
         // A `#try` body around it failed, so the page has no markers for it. A body around the
         // target of a `#defer` request is in the page already.
@@ -3501,6 +3588,7 @@ export async function render<P>(
               `<template b-l="${boundary.id}">${result.html}</template>${head}${result.ctx.portals.join('')}${scriptTag}${call}</script>${script}`,
             );
           });
+          boundary.release();
           finish();
         });
       },
@@ -3648,11 +3736,12 @@ export async function render<P>(
         throw unsendable(failure, result.ctx);
       }
     }
-    let shell = rendered;
+    // A `#try` can sit in a body, so the catches go in after the bodies are in place.
+    let inlined = inlineBodies(rendered, bodies);
     for (const [key, catchHTML] of catches) {
-      shell = replaceBlock(shell, key, catchHTML);
+      inlined = replaceBlock(inlined, key, catchHTML);
     }
-    page = beforeBodyEnd(inlineBodies(shell, bodies), [...ctx.portals, ...portals].join(''));
+    page = beforeBodyEnd(inlined, [...ctx.portals, ...portals].join(''));
   }
   return {
     html: page,
@@ -4052,6 +4141,10 @@ function safeError(error: unknown, fallback: string, ctx?: Context, kind?: Serve
  */
 export function caught(error: unknown, ctx: Context, kind?: ServerErrorKind): unknown {
   if (ctx.isDev()) {
+    // Goes whole, as a held memo error does.
+    if (error instanceof Error) {
+      sendWholeError(error);
+    }
     return error;
   }
   return safeError(error, 'The page could not render this part', ctx, kind);

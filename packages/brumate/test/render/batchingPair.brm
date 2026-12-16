@@ -1,0 +1,17 @@
+<script>
+  import { $memo, $signal } from 'brumate/signals';
+  import { ran } from './runs.ts';
+
+  let s0 = $signal(1);
+  let seen = $signal(0);
+  const m0 = $memo(s0);
+  const m1 = $memo(s0);
+  const m2 = $memo(ran('m2', `${m0} ${m1}`));
+</script>
+
+<button class="write" onClick=(() => {
+  s0++;
+  seen = m0;
+})>Write</button>
+<p class="seen">{seen}</p>
+<p class="sum">{m2}</p>

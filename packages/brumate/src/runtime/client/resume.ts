@@ -206,6 +206,7 @@ function addScopes(state: PageState, root: string): Scope[] {
       v: record.v,
       x: record.x,
       b: record.b,
+      y: record.y,
       r: root,
     };
     scopes.set(id, scope);

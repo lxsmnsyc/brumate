@@ -761,3 +761,19 @@ describe('$gate', () => {
     }
   });
 });
+
+describe('a syntax error in a script', () => {
+  it('fails with a code and keeps the message and place of the parser [BRM218]', () => {
+    for (const [source, detail] of [
+      ['<script>let a = </script>', 'Unexpected token'],
+      ['<script>const a;</script>', 'Missing initializer in const declaration'],
+      ['<script>"\\u{"</script>', 'Invalid escape sequence'],
+      ['<script>1 = 2;</script>', 'Cannot assign to this expression'],
+      ['<script>let a = 1;</script>\n<p>{a +}</p>', 'Unexpected token'],
+    ] as const) {
+      expect(() => compile(source, { filename: 'Test.brm' })).toThrow(
+        new RegExp(`${detail}.* \\[BRM218\\] \\(Test\\.brm:\\d+:\\d+\\)`),
+      );
+    }
+  });
+});

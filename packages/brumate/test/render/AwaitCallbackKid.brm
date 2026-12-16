@@ -1,0 +1,17 @@
+<script>
+  import { $client, $memo, $props } from 'brumate/signals';
+  import { ran } from './runs.ts';
+  import { loadUser } from './waitData.ts';
+
+  const { id } = $props<{ id: number }>();
+  const user = await $memo(loadUser(id));
+
+  $client(() => {
+    ran('callback', user.name);
+    return () => {
+      ran('cleanup', user.name);
+    };
+  }, 'load');
+</script>
+
+<p class="user">{user.name}</p>

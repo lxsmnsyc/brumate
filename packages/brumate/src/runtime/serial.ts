@@ -544,6 +544,94 @@ function makeBridgePlugin(): Plugin<Bridged<unknown, unknown>, ReferenceNode> {
   });
 }
 
+/** The classes that an error keeps, by name. */
+const ERROR_CLASSES: Record<string, ErrorConstructor> = {
+  Error,
+  EvalError,
+  RangeError,
+  ReferenceError,
+  SyntaxError,
+  TypeError,
+  URIError,
+};
+
+/**
+ * The mark of an error that goes whole. A symbol of the registry, so the copies of the runtime
+ * agree on it, as for `brumate.held`.
+ */
+const WHOLE = Symbol.for('brumate.whole');
+
+/**
+ * Marks an error, and the errors it holds as `cause` or in `errors`, to go whole to the browser,
+ * as seroval writes it: the own fields, the `cause` and the `errors` of an `AggregateError`. Only
+ * the errors of development that the dev tools show use it: a held memo error, the error of a
+ * `#catch` and the reason of a promise prop.
+ */
+export function sendWholeError(error: Error): void {
+  const pending: unknown[] = [error];
+  while (pending.length > 0) {
+    const next = pending.pop();
+    if (next instanceof Error && !(WHOLE in next)) {
+      try {
+        Object.defineProperty(next, WHOLE, { value: true });
+      } catch {
+        // A frozen error stays as it is, so the browser gets the class, name and message.
+        continue;
+      }
+      pending.push(next.cause);
+      const errors = (next as Partial<AggregateError>).errors;
+      if (Array.isArray(errors)) {
+        pending.push(...errors);
+      }
+    }
+  }
+}
+
+/**
+ * An error: its class, its name and its message only. seroval would also write the own fields,
+ * the `cause` and the `errors` of an `AggregateError`, which can hold a connection string or a
+ * token, and the page and every answer go to the browser. A subclass keeps the class that it
+ * extends, and its name when that differs. An `AggregateError` is an `Error` named so.
+ */
+const ErrorPlugin = createPlugin<Error, { m: SerovalNode; c?: SerovalNode; n?: SerovalNode }>({
+  tag: 'brumate/error',
+  skipPlainObjects: true,
+  test: (value) => value instanceof Error && !(WHOLE in value),
+  parse: parsers((value) => {
+    const node: Record<string, unknown> = { m: String(value.message) };
+    // The class is left out for an `Error`, the most common one.
+    let kept = 'Error';
+    for (const name in ERROR_CLASSES) {
+      if (name !== 'Error' && value instanceof ERROR_CLASSES[name]!) {
+        kept = name;
+        node.c = name;
+        break;
+      }
+    }
+    const name = String(value.name);
+    if (name !== kept) {
+      node.n = name;
+    }
+    return node as Record<'m' | 'c' | 'n', unknown>;
+  }),
+  // `c` is always a name from `ERROR_CLASSES`, which the parse above sets.
+  serialize: (node, ctx) => {
+    const error = `new ${node.c === undefined ? 'Error' : `globalThis[${ctx.serialize(node.c)}]`}(${ctx.serialize(node.m)})`;
+    return node.n === undefined ? error : `Object.assign(${error},{name:${ctx.serialize(node.n)}})`;
+  },
+  deserialize: (node, ctx) => {
+    const kept = node.c === undefined ? 'Error' : ctx.deserialize<string>(node.c);
+    const error = new (Object.hasOwn(ERROR_CLASSES, kept) ? ERROR_CLASSES[kept]! : Error)(
+      ctx.deserialize<string>(node.m),
+    );
+    if (node.n !== undefined) {
+      error.name = ctx.deserialize<string>(node.n);
+    }
+    return error;
+  },
+  validate: { m: v.string, c: v.string, n: v.string },
+});
+
 /** The plugins after the plugin of uploads, which a call makes for its files. */
 // oxlint-disable-next-line typescript/no-explicit-any -- Plugin is invariant, so any is needed to hold every plugin.
 const valuePlugins: Plugin<any, any>[] = [
@@ -575,6 +663,8 @@ const valuePlugins: Plugin<any, any>[] = [
   ResponsePlugin,
   URLPlugin,
   URLSearchParamsPlugin,
+  // After the plugin of `DOMException`, which is an `Error` in some runtimes.
+  ErrorPlugin,
 ];
 
 /**
@@ -620,6 +710,16 @@ const StreamGuardPlugin = createPlugin<object, Record<string, never>>({
 export const syncPlugins: Plugin<any, any>[] = [StreamGuardPlugin, ...plugins];
 
 /**
+ * The plugins for values that stay on the server: cached results, replays of idempotent posts
+ * and the keys of shared calls. They keep an error whole, since only what goes to the browser
+ * loses the `cause` and the fields, and a replay goes through the plugins of the answer again.
+ */
+// oxlint-disable-next-line typescript/no-explicit-any -- Plugin is invariant, so any is needed to hold every plugin.
+export const storePlugins: Plugin<any, any>[] = syncPlugins.filter(
+  (plugin) => plugin !== ErrorPlugin,
+);
+
+/**
  * The seroval plugin of a plugin of the app. The page state writes its value
  * as `$b.u(tag, data)`, so the record does not need the class in scope.
  */
@@ -640,6 +740,7 @@ onValuePlugin((plugin) => {
   valuePlugins.unshift(added);
   plugins.splice(1, 0, added);
   syncPlugins.splice(2, 0, added);
+  storePlugins.splice(2, 0, added);
 });
 
 /**

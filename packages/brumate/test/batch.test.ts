@@ -32,6 +32,19 @@ describe('batched', () => {
     expect(calls).toHaveLength(2);
   });
 
+  it('throws at creation for a limit that is not a positive integer', () => {
+    const { readMany } = reader();
+    for (const limit of [Number.NaN, 0, -1, 1.5, -Infinity]) {
+      expect(() => batched(readMany, (found, id: string) => found.get(id), { limit })).toThrow(
+        /limit/,
+      );
+    }
+    // Infinity is the default: no limit.
+    expect(() =>
+      batched(readMany, (found, id: string) => found.get(id), { limit: Infinity }),
+    ).not.toThrow();
+  });
+
   it('splits a batch at the limit, and a failed read rejects only its own calls', async () => {
     const { calls, readMany } = reader((ids) => ids.includes('3'));
     const getName = batched(readMany, (found, id: string) => found.get(id), { limit: 2 });

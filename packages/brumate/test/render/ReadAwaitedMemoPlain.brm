@@ -1,0 +1,9 @@
+<script>
+  import { $memo } from 'brumate/signals';
+  import { loadUser } from './waitData.ts';
+
+  const first = $memo(await loadUser(61));
+  const label = $memo(first.name.toUpperCase());
+</script>
+
+<p class="user">{label}</p>

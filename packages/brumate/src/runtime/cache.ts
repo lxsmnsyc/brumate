@@ -6,7 +6,7 @@
 import { fromJSON } from 'seroval/read';
 import { toJSON } from 'seroval/write';
 import { currentEvent, withEvent } from './request.ts';
-import { serialOptions, syncPlugins } from './serial.ts';
+import { serialOptions, storePlugins } from './serial.ts';
 
 /**
  * Where cached results live. Values are text. `maxAge` is in seconds, after
@@ -110,13 +110,13 @@ export interface CachedOptions<A extends unknown[]> {
   name?: string;
 }
 
-/** Calls that are running, by key, so calls with the same arguments share one run. */
+/** Calls that are running, by key and tag versions, so calls with the same arguments share one run. */
 const running = new Map<string, Promise<unknown>>();
 let unnamed = 0;
 
 /** The text of a value, as the store keeps it. */
 function write(value: unknown): unknown {
-  return toJSON(value, { plugins: syncPlugins, ...serialOptions() });
+  return toJSON(value, { plugins: storePlugins, ...serialOptions() });
 }
 
 /**
@@ -170,10 +170,16 @@ export function cached<A extends unknown[], R>(
         }
       }
       if (fresh) {
-        return fromJSON(entry.value as never, { plugins: syncPlugins }) as Awaited<R>;
+        return fromJSON(entry.value as never, { plugins: storePlugins }) as Awaited<R>;
       }
     }
-    let run = running.get(key) as Promise<Awaited<R>> | undefined;
+    // A run that began before a revalidation has other tag versions, so a call after it starts its own.
+    const tagKey: string[] = [];
+    for (const tag of tags) {
+      tagKey.push(versions[tag]);
+    }
+    const runKey = `${key}:${JSON.stringify(tagKey)}`;
+    let run = running.get(runKey) as Promise<Awaited<R>> | undefined;
     if (!run) {
       const started = (async (): Promise<Awaited<R>> => {
         const value = await withEvent(undefined, () => fn(...args));
@@ -186,14 +192,14 @@ export function cached<A extends unknown[], R>(
         return value;
       })();
       run = started;
-      running.set(key, started);
+      running.set(runKey, started);
       void started.then(
-        () => running.delete(key),
-        () => running.delete(key),
+        () => running.delete(runKey),
+        () => running.delete(runKey),
       );
     }
     // Each caller gets its own copy, so one cannot change the result of another.
-    return fromJSON(write(await run) as never, { plugins: syncPlugins }) as Awaited<R>;
+    return fromJSON(write(await run) as never, { plugins: storePlugins }) as Awaited<R>;
   };
 }
 

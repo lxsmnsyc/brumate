@@ -4,7 +4,15 @@
 import { HAS_TEMPLATES } from '../features.ts';
 import { parseId } from '../shared.ts';
 import type { ScopeId } from '../shared.ts';
-import { MARKER, clear, portals, rangeEnd, rendered, sweepIndexes } from './blocks.ts';
+import {
+  MARKER,
+  clear,
+  insertedScopes,
+  portals,
+  rangeEnd,
+  rendered,
+  sweepIndexes,
+} from './blocks.ts';
 import type { Render } from './branches.ts';
 import { loadComponent } from './code.ts';
 import {
@@ -149,14 +157,32 @@ function destroyRange(scope: Scope, start: Node, end: Node): void {
   destroyNodes(scope, start.nextSibling, end);
 }
 
+/**
+ * The scopes that inserts made before a node, which may have no
+ * marker in their markup. The next close of the block takes them.
+ */
+export function takeInserted(key: Node | null): Scope[] | undefined {
+  const held = key ? insertedScopes.get(key) : undefined;
+  if (held) {
+    insertedScopes.delete(key!);
+  }
+  return held;
+}
+
 /** Destroys the scopes whose markup is from `first` up to `end`, or to the last sibling. */
 export function destroyNodes(scope: Scope | undefined, first: Node | null, end: Node | null): void {
-  if (scopes.size > 0 && first !== end) {
+  const held = takeInserted(end);
+  if (scopes.size > 0 && (first !== end || held)) {
     const above = new Set<Scope>();
     for (let current = scope; current; current = current.p ?? current.o) {
       above.add(current);
     }
     const inside = new Set<Scope>();
+    for (const found of held ?? []) {
+      if (!above.has(found)) {
+        inside.add(found);
+      }
+    }
     function add(id: string): void {
       const found = scopes.get(parseId(id));
       if (found && !above.has(found)) {
@@ -308,8 +334,8 @@ export function makeId(scope: Scope | ScopeId, index: number): string {
   return `b${String(resolveScope(scope)!.id).replace(/\./g, '_')}-${index}`;
 }
 
-/** Sets the owner of the next component's root scope. */
-export function setOwner(scope: Scope | ScopeId): void {
+/** Sets the owner of the next component's root scope, or clears it. */
+export function setOwner(scope: Scope | ScopeId | undefined): void {
   owner = resolveScope(scope);
 }
 

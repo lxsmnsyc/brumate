@@ -1,3 +1,4 @@
+import { children } from './oxc.ts';
 import type { oxc } from './oxc.ts';
 import type { Block, Markup } from './ast.ts';
 import { forEachNode } from './ast.ts';
@@ -366,6 +367,23 @@ export function tryCatchesClient(model: SemanticModel, block: Block & { kind: 't
       }
     }
   }
+  // A binding that calls a function throws when a write changes a value that it reads. The
+  // value can be a plain one, such as a number.
+  for (const declaration of model.declarations) {
+    if (!canChange(declaration)) {
+      continue;
+    }
+    for (const read of declaration.reads) {
+      if (
+        (read.site.kind === 'insert' || read.site.kind === 'attribute') &&
+        !read.inFunction &&
+        isWithinAny(read.site.scope, inside) &&
+        holdsCall(read.site.node)
+      ) {
+        return true;
+      }
+    }
+  }
   // A memo that threw holds its error, so each read of it throws.
   for (const declaration of model.declarations) {
     if (isMemoKind(declaration.kind) || declaration.moduleMemo) {
@@ -374,6 +392,41 @@ export function tryCatchesClient(model: SemanticModel, block: Block & { kind: 't
           return true;
         }
       }
+    }
+  }
+  return false;
+}
+
+/**
+ * True for a value that a write of this file's code changes in the browser: a signal, a module
+ * signal, a store or a `let`. A prop changes only when a parent passes a new value, which a
+ * binding that calls a function does not count as client code.
+ */
+function canChange(declaration: Declaration): boolean {
+  return (
+    declaration.kind === 'signal' ||
+    declaration.kind === 'let' ||
+    declaration.moduleSignal === true ||
+    declaration.store !== undefined
+  );
+}
+
+/** True if the code of a binding calls a function when it runs, outside a function it holds. */
+function holdsCall(node: oxc.Node): boolean {
+  if (
+    node.type === 'CallExpression' ||
+    node.type === 'NewExpression' ||
+    node.type === 'TaggedTemplateExpression'
+  ) {
+    return true;
+  }
+  // A function that the binding holds does not run with it.
+  if (node.type === 'ArrowFunctionExpression' || node.type === 'FunctionExpression') {
+    return false;
+  }
+  for (const [, child] of children(node)) {
+    if (holdsCall(child)) {
+      return true;
     }
   }
   return false;

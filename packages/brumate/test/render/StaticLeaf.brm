@@ -1,0 +1,7 @@
+<script>
+  import { $props } from 'brumate/signals';
+
+  const { name } = $props<{ name: string }>();
+</script>
+
+<p class="static-leaf">{name}</p>

@@ -1,0 +1,7 @@
+<script>
+  import { $props } from 'brumate/signals';
+
+  const { shown, children } = $props<{ shown: boolean; children: unknown }>();
+</script>
+
+<div class="insert-holder">{shown ? children : ''}</div>

@@ -1,0 +1,13 @@
+<script>
+  import { $signal } from 'brumate/signals';
+  import SpreadDropChild from './SpreadDropChild.brm';
+
+  let first = $signal<Record<string, unknown>>({ a: 0 });
+  let second = $signal<Record<string, unknown>>({ b: 2 });
+  let own = $signal(5);
+</script>
+
+<button class="drop-first" onClick=(() => (first = { b: 9 }))>First</button>
+<button class="drop-second" onClick=(() => (second = {}))>Second</button>
+<button class="own" onClick=(() => (own = 6))>Own</button>
+<SpreadDropChild {...first} b=(own) {...second} c=7 />

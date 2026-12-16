@@ -1,0 +1,19 @@
+<script>
+  import { $signal } from 'brumate/signals';
+
+  let v = $signal(1);
+
+  function check(value) {
+    if (value < 0) {
+      throw new Error(`bad${value}`);
+    }
+    return `ok${value}`;
+  }
+</script>
+
+<button class="set" onClick=(() => (v = -2))>Set</button>
+#try {
+  <p class="ok">{check(v)}</p>
+} #catch (error) {
+  <p class="caught">{String(error)}</p>
+}

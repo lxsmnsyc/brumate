@@ -1,0 +1,18 @@
+<script>
+  import { $memo, $signal } from 'brumate/signals';
+  import { loadUser } from './waitData.ts';
+
+  function run() {
+    setTotal(7);
+  }
+  function setTotal(value) {
+    total = value;
+  }
+  const first = await $memo(loadUser(51));
+  let before = $signal(1);
+  const second = await $memo(loadUser(52));
+  let total = $signal(0);
+  run();
+</script>
+
+<p class="user">{first.name} {second.name} {before} {total}</p>

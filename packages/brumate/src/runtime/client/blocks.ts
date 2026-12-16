@@ -42,6 +42,12 @@ export const SERVER_SCOPES: RegExp = /b-b="\d|<!--[tb]\d/;
 /** The scopes that the client made since the last insert, which the next insert holds. */
 export const rendered: Scope[] = [];
 
+/**
+ * The scopes that the last insert before a node made, by that node. A component with nothing
+ * that changes has no marker in its markup, so a block that closes finds it here.
+ */
+export const insertedScopes: WeakMap<Node, Scope[]> = new WeakMap();
+
 /** How many `#portal` markers the page has had, so a scope looks for its own only when any have. */
 export let portals = 0;
 
