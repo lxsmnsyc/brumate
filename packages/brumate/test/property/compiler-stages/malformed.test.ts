@@ -255,13 +255,13 @@ describe('compile on malformed sources', { timeout: longTest }, () => {
   // seed 20261209 (the default), shrunk by fast-check to a source whose script tag is damaged
   // (`<script module>` cut to `script module>`), so the script text is parsed as an expression and
   // oxc reports "Unexpected token" with no code. See `compile-script-syntax-codes` in `outcome.md`.
-  it.fails('reports a BRMnnn code for each error of a mutated valid source', async () => {
+  it('reports a BRMnnn code for each error of a mutated valid source', async () => {
     await expect(assertProperty(arbitraryMutation(), expectHandled)).resolves.toBeUndefined();
   });
 
   // CMP-20: an error in the script of a component has a BRMnnn code. Counterexample, found by the
   // mutation property above: the script holds an incomplete statement.
-  it.fails('reports a BRMnnn code for a syntax error in a script', async () => {
+  it('reports a BRMnnn code for a syntax error in a script', async () => {
     await expect(expectHandled('<script>let a = </script>')).resolves.toBeUndefined();
   });
 

@@ -338,7 +338,7 @@ describe('spreads and conditions that never change', { timeout: longTest }, () =
 
   // Found: seed 20261209, shrunk by fast-check. After the click the title is `x` and the model
   // says `z`: the update of the computed `title` writes it over the later `{...rest}`.
-  it.fails('lets a spread that comes after a computed title win after an update', async () => {
+  it('lets a spread that comes after a computed title win after an update', async () => {
     await runCase({
       items: [
         { kind: 'titleIf', n: 0, yes: 'x', no: 'x' },
@@ -357,7 +357,7 @@ describe('spreads and conditions that never change', { timeout: longTest }, () =
   // Found: seed 20261209, shrunk by fast-check. After the click the class is `y` and the model
   // says `x y`: both the computed `class` and the spread update on the click, and the update of
   // the spread writes `class` without the attribute.
-  it.fails('keeps a computed class when a spread that changes adds a class', async () => {
+  it('keeps a computed class when a spread that changes adds a class', async () => {
     await runCase({
       items: [
         { kind: 'classIf', n: 0, yes: 'x', no: 'x' },
@@ -374,7 +374,7 @@ describe('spreads and conditions that never change', { timeout: longTest }, () =
 
   // Found: seed 20261209, shrunk by fast-check. A computed class of a constant has no update of
   // its own, and the update of the spread that changes writes `class` without it.
-  it.fails('keeps a computed class of a constant when a spread that changes adds a class', async () => {
+  it('keeps a computed class of a constant when a spread that changes adds a class', async () => {
     await runCase({
       items: [
         { kind: 'spreadIf', n: 0, yes: {}, no: { class: 'x' } },

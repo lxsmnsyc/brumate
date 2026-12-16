@@ -121,7 +121,7 @@ describe('spread props of a component', () => {
   // generated initial spread, seed 20261209, shrunk to this input). The names that the server
   // rendered in the spread are not in `spreadKeys` of the browser, so the first update that drops
   // one leaves its value in the child. Today `a` still shows 0. It passes when fixed.
-  it.fails('drops a name that the server rendered in the spread', async () => {
+  it('drops a name that the server rendered in the spread', async () => {
     const initial: Spread = { a: 0 };
     const steps: Spread[] = [{ b: 1 }, {}];
     const page = await loadPages({ 'Page.brm': printPage(initial, steps), 'Child.brm': child });

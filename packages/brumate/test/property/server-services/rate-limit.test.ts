@@ -342,7 +342,7 @@ describe('rate limit properties', () => {
   });
 
   // Proposed fix node `rate-limit-edge-race`. Remove `.fails` when it lands.
-  it.fails('admits at most 2 * max - 1 in a span of one window, also when the store answers late across a window edge', async () => {
+  it('admits at most 2 * max - 1 in a span of one window, also when the store answers late across a window edge', async () => {
     // Seed 20261209, shrunk input: {"max":1,"window":1000,"delays":[4,0],"jumpAt":0,"gaps":[2,0,...]}. The first
     // call is in the last millisecond of a window and its count lands late. The second call is in
     // the next window, reads the last window as empty and passes. Two calls in 1 ms, max 1.

@@ -612,7 +612,7 @@ async function superseded(): Promise<void> {
 // loading-first-load.
 describe('the first load of a leaf that the browser renders', { timeout: longTest }, () => {
   // Expected: the latest load (11001) is pending, so the fallback shows. Found: the empty body.
-  it.fails('does not show the body when only the first load settles', async () => {
+  it('does not show the body when only the first load settles', async () => {
     await superseded();
     gate().loads[0]!.done({ name: 'v11000' });
     await settle(['leaf:top', 'mine:v100', 'leaf:row100', 'wait'], 0);
@@ -621,7 +621,7 @@ describe('the first load of a leaf that the browser renders', { timeout: longTes
 
   // Expected: the latest load settled, so the body shows its value. Found: the fallback stays
   // until the first load settles.
-  it.fails('shows the body when the latest load settles first', async () => {
+  it('shows the body when the latest load settles first', async () => {
     await superseded();
     gate().loads[1]!.done({ name: 'v11001' });
     await settle(['leaf:top', 'mine:v100', 'leaf:row100', 'mine:v11001'], 0);
@@ -629,7 +629,7 @@ describe('the first load of a leaf that the browser renders', { timeout: longTes
   });
 
   // Expected: a load that a newer one replaced reports nothing. Found: its error reaches `onError`.
-  it.fails('reports no error of a load that a newer load replaced', async () => {
+  it('reports no error of a load that a newer load replaced', async () => {
     await superseded();
     gate().loads[0]!.fail(new Error('boom11000'));
     await settle(['leaf:top', 'mine:v100', 'leaf:row100', 'wait'], 0);

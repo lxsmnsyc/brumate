@@ -417,7 +417,7 @@ async function openClose(): Promise<number> {
 }
 
 describe('a component with no marker in a block that closes', { timeout: longTest }, () => {
-  it.fails('leaves no scope of a component that the browser rendered', async () => {
+  it('leaves no scope of a component that the browser rendered', async () => {
     expect(await openClose()).toBe(1);
   });
 });

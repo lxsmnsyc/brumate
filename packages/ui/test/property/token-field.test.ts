@@ -76,7 +76,8 @@ describe('normalize', () => {
 function referenceTokenize(segments: readonly TokenSegment[], pattern: string): TokenSegment[] {
   const whole = new RegExp(`^(?:${pattern})$`);
   const out: TokenSegment[] = [];
-  for (const segment of segments) {
+  // A word can start in one text segment and end in the next, so adjacent text joins first.
+  for (const segment of naiveNormalize([...segments])) {
     if (segment.type === 'token') {
       out.push(segment);
       continue;
@@ -142,7 +143,7 @@ describe('tokenize', () => {
 
   // Found by FC_SEED=20261209, shrunk to the text `@` and the text ` ` with pattern `\\S+`. The
   // value is the same text however it is split, but a match does not cross two segments.
-  it.fails('gives the same tokens however the text is split in segments', () => {
+  it('gives the same tokens however the text is split in segments', () => {
     const split: TokenSegment[] = [
       { type: 'text', text: '@' },
       { type: 'text', text: ' ' },

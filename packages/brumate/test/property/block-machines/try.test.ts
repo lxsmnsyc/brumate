@@ -242,7 +242,7 @@ describe('#try machine', { timeout: longTest }, () => {
   // browser") say that the error of a binding that a write reaches goes to the nearest `#try`.
   // Fixed input: start 1, then set -2. Expected `caught:Error: bad-2`. Found: `ok1` stays and
   // `brumate:error` fires. Proposed fix node: try-binding-throw.
-  it.fails('catches the error of a binding that throws on an update, with no other browser code', async () => {
+  it('catches the error of a binding that throws on an update, with no other browser code', async () => {
     opened = await open(prepared.plain!, { start: 1 });
     click('.m2');
     await settleTo(actual, 'caught:Error: bad-2');

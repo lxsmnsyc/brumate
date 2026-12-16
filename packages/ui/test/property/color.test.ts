@@ -215,7 +215,7 @@ describe('parseColor with an overflowing hue', () => {
 describe('rgb to hsl', () => {
   // Found by FC_SEED=20261209, shrunk to rgb(0, 0, 6.3e-322). The saturation divides by a
   // lightness that underflows to 0 and is Infinity, so the text `hsla(240, Infinity%, ...)` is no color.
-  it.fails('formats a color with a denormal channel as text that parses', () => {
+  it('formats a color with a denormal channel as text that parses', () => {
     const color: Color = { space: 'rgb', values: [0, 0, 6.3e-322], alpha: 0 };
     expect(tryParseColor(formatColor(color, 'hsla'))).toBeDefined();
   });

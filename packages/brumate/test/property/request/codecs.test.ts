@@ -228,7 +228,7 @@ describe('request: cookies named like members of Object.prototype (codec)', () =
   // Counterexample for the round trip above. Seed 20261209, shrunk input: the name `toString` with
   // the value `x`. `serializeCookie` accepts the name, and `parseCookies` of its own output drops it,
   // because it tests `name in result` on a plain object. Proposed fix node: cookies-prototype-names.
-  it.fails('reads back a cookie whose name is a member of Object.prototype', async () => {
+  it('reads back a cookie whose name is a member of Object.prototype', async () => {
     const names = Object.getOwnPropertyNames(Object.prototype).filter(
       (name) => name !== '__proto__',
     );
@@ -239,9 +239,10 @@ describe('request: cookies named like members of Object.prototype (codec)', () =
   });
 
   it('keeps the prototype of the result when a cookie is named __proto__', () => {
-    // Checks: a cookie header from a browser cannot change what the cookies object inherits.
+    // Checks: a cookie header from a browser cannot change what the cookies object inherits. The
+    // object has no prototype (0.10.1), so a name that is a member of Object.prototype is a cookie.
     const cookies = parseCookies('__proto__=x; a=1');
-    expect(Object.getPrototypeOf(cookies)).toBe(Object.prototype);
+    expect(Object.getPrototypeOf(cookies)).toBeNull();
     expect(cookies.a).toBe('1');
   });
 });

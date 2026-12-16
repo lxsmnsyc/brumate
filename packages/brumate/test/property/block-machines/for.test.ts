@@ -241,7 +241,7 @@ describe('keyed #for machine', { timeout: longTest }, () => {
   // Proposed fix node: for-repeated-key-update (area `runtime/client/lists.ts` `list`).
   // The property below finds it too (seed 20261209, shrunk to a browser render of `[0, 0]`
   // and one more apply of it).
-  it.fails('shows two rows when [0, 0] is applied again, from the server and from the browser', async () => {
+  it('shows two rows when [0, 0] is applied again, from the server and from the browser', async () => {
     // From the server: the page renders `[0, 0]`. From the browser: it renders it itself.
     for (const fromServer of [true, false]) {
       // The cases run one after the other, and each opens its own page.
@@ -262,7 +262,7 @@ describe('keyed #for machine', { timeout: longTest }, () => {
   // key has its own row. On an update the repeated keys reuse the previous rows in order, the
   // first old copy for the first new copy and so on. Old copies left over close, with their
   // scope. No warning and no error. Checked from a server render and from a browser render.
-  it.fails('gives each occurrence of a repeated key a row, and reuses old copies in order', async () => {
+  it('gives each occurrence of a repeated key a row, and reuses old copies in order', async () => {
     const repeated = fc.array(fc.integer({ min: 0, max: 3 }), { maxLength: 6 });
     const scenarioRepeated = fc.record({
       fromServer: fc.boolean(),

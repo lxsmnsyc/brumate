@@ -309,7 +309,7 @@ describe('#loading machine', { timeout: longTest }, () => {
   // named memo is pending. A reset while the memo loads does the same. Fixed input: toggle
   // (close), next (a load starts), toggle (open). The reset case has its own test below.
   // Expected `fallback`. Found `user:v1`. Proposed fix node: loading-reopen-pending.
-  it.fails('shows the fallback when a block opens while its memo loads', async () => {
+  it('shows the fallback when a block opens while its memo loads', async () => {
     opened = await open(prepared.page!, { start: 1 });
     click('.toggle');
     click('.next');
@@ -325,7 +325,7 @@ describe('#loading machine', { timeout: longTest }, () => {
   // body reads it inside a `#try`, so the `#catch` body should show. The error goes to `onError` and the `#catch` body does not show. Fixed input: toggle
   // (close), next (a load starts), settle it with a rejection, toggle (open). Expected
   // `caught:Error: boom2`. Found nothing in the block. Proposed fix node: loading-reopen-error.
-  it.fails('shows the catch body when a block opens while its memo holds an error', async () => {
+  it('shows the catch body when a block opens while its memo holds an error', async () => {
     opened = await open(prepared.page!, { start: 1 });
     click('.toggle');
     click('.next');
@@ -340,7 +340,7 @@ describe('#loading machine', { timeout: longTest }, () => {
   // Same finding as `loading-reopen-pending`, by `reset`. Fixed input: next, reject it (the
   // catch shows), next, resolve that one (the memo is ready), next (a load starts), reset.
   // Expected `fallback`. Found `user:v3:0`.
-  it.fails('shows the fallback when reset renders the body while the memo loads', async () => {
+  it('shows the fallback when reset renders the body while the memo loads', async () => {
     opened = await open(prepared.page!, { start: 1 });
     click('.next');
     await settleTo(() => String(gate().loads.length), '1');

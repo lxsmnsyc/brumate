@@ -406,12 +406,12 @@ async function settleFirst(closeBefore: boolean): Promise<void> {
 // block that opens with two awaiting components, the first memo settles. Expected: no entry.
 // Found: `up:1`. Proposed fix node: await-callbacks-after-swap.
 describe('the callbacks of a body that waits', { timeout: longTest }, () => {
-  it.fails('do not run before the body is in the page', async () => {
+  it('do not run before the body is in the page', async () => {
     await settleFirst(false);
     expect(log()).toEqual([]);
   });
 
-  it.fails('do not run for a body that the block dropped', async () => {
+  it('do not run for a body that the block dropped', async () => {
     await settleFirst(true);
     expect(log()).toEqual([]);
   });

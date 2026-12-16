@@ -499,7 +499,7 @@ describe('documented behavior and known gaps', () => {
   // throws; every gate is open before the render. The template of body 1 reaches the browser
   // before the template of body 0 that holds its marker, so its swap finds no marker and body 1 keeps
   // its fallback `wait1`. Expected: body 1 shows, with the catch of body 2. Found: `wait1` stays.
-  it.fails('STR-06: a streamed body keeps its content when a #try inside it throws', async () => {
+  it('STR-06: a streamed body keeps its content when a #try inside it throws', async () => {
     const body = (id: number, guarded: boolean, children: Body[], throws = false): Body => ({
       id,
       shared: true,
@@ -520,7 +520,7 @@ describe('documented behavior and known gaps', () => {
   // Found by STR-02 with `arbitraryRuns(true)`, seed 20261209. Shrunk input: an unguarded body 0
   // that holds a `#try` body 1, where gate 1 rejects. The model, and the streamed page, show the
   // `#catch` of body 1. The page in order shows the `#loading` fallback `wait1` and no catch.
-  it.fails('STR-10: a #try that holds a failed #loading body shows its catch in the page in order', async () => {
+  it('STR-10: a #try that holds a failed #loading body shows its catch in the page in order', async () => {
     const spec: PageSpec = {
       bodies: [
         {

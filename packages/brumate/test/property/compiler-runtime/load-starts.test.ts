@@ -311,7 +311,7 @@ describe('loads of awaited memos', { timeout: longTest }, () => {
   // $memo(load(q0 + 0))` show `v1` twice, where the loads gave `v1` and `v0`. Both waits of the
   // compiled script use slot 0 of the scope (`$$b.wait($$s1, […], 0, …)`), and `wait` probably takes the
   // slot that an earlier wait set. The server render and the resumed page are right.
-  it.fails('shows the value of each of two awaited memos in the browser render', async () => {
+  it('shows the value of each of two awaited memos in the browser render', async () => {
     await runCase(
       {
         init: [0, 0],
@@ -330,7 +330,7 @@ describe('loads of awaited memos', { timeout: longTest }, () => {
   // $memo(load(q1))`, `let q0 = $signal(0)`, `set0(0)`. The browser render splits the script at
   // the `await` and declares `q0` in the continuation, where `set0` does not see it. The render
   // shows nothing (a ReferenceError), where the server and the resumed page show the page.
-  it.fails('declares a signal after an await where a function written before it can write it', async () => {
+  it('declares a signal after an await where a function written before it can write it', async () => {
     await runCase({
       hoist: true,
       init: [0, 0],
@@ -342,7 +342,7 @@ describe('loads of awaited memos', { timeout: longTest }, () => {
     });
   });
 
-  it.fails('gives a load the value of an earlier load in the browser render', async () => {
+  it('gives a load the value of an earlier load in the browser render', async () => {
     await runCase({
       inner: true,
       init: [0, 0],

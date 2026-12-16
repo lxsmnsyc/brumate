@@ -245,7 +245,7 @@ describe('calls of function props and setters', () => {
   // and no one handles it until the earlier call has started, so the browser reports
   // `unhandledrejection` and the dev tools show the error, though the call rejects as it should.
   // Fixed input: two modules, the first answers after 8 ms, the second fails at once.
-  it.fails('reports no unhandled rejection for a call whose code fails to load', async () => {
+  it('reports no unhandled rejection for a call whose code fails to load', async () => {
     const ran: number[] = [];
     const modules: Module[] = [
       { delay: 8, fail: false },

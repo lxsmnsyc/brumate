@@ -72,7 +72,7 @@ describe('a handler that reads a memo after its writes, driven without a page', 
   // `m2 = m0 + m1`, states `[0]`, a write of `s0 = 1`, then a read of `m0`. The model has `m2`
   // run once with `1,1`. The runtime runs it with `1,0` and then with `1,1`, because `get` calls
   // `settle` again from inside the compute of `m0`. Proposed node `fix-settle-reentrancy`.
-  it.fails('runs each memo once with settled inputs when memos read memos', () => {
+  it('runs each memo once with settled inputs when memos read memos', () => {
     expect(findMismatch(false)).toBeUndefined();
   }, 120_000);
 });

@@ -239,7 +239,7 @@ describe('#offscreen machine', { timeout: longTest }, () => {
   // hidden body shows no text. Fixed input: start hidden, toggle (render), toggle (hide),
   // bump. Expected no text outside the section. Found `1` in `main`. A body that the server
   // rendered does not do this. Proposed fix node: offscreen-hidden-text-update.
-  it.fails('shows no top-level text while a body that the browser rendered is hidden', async () => {
+  it('shows no top-level text while a body that the browser rendered is hidden', async () => {
     opened = await open(prepared.page!, { start: false });
     click('.toggle');
     await settleTo(actual, 'grid|0|Total 0|');

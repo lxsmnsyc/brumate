@@ -172,14 +172,14 @@ describe('update order', () => {
   // Pinned seed that fails today with memos of memos. The fix node makes it a plain `it`.
   // Seed 1, 50 runs, fails. At the default seed the shrunk case is memos `m0 = s1`, `m1 = s1`,
   // `m2 = m1`, `m3 = m1`, effect `[m2]`, writes of `s1` and `s0`, a handler read of `m0`.
-  it.fails('runs each node once for a pinned seed with memos of memos', async () => {
+  it('runs each node once for a pinned seed with memos of memos', async () => {
     await handlerReadProperty(false, 50, 1);
   }, 300_000);
 
   // Counterexample (found by hand from the property with memos of memos): the handler writes
   // `s0` and reads `m2` of `m0 = s0`, `m1 = m0`, `m2 = m0 + m1`. `settle` runs again inside the
   // compute of `m1` and computes `m2` with the old `m1`.
-  it.fails('computes a diamond memo once when a handler reads it after a write', async () => {
+  it('computes a diamond memo once when a handler reads it after a write', async () => {
     const spec: GraphSpec = {
       states: [0, 0],
       memos: [['s0'], ['m0'], ['m0', 'm1']],
@@ -302,7 +302,7 @@ describe('update order with a write in an effect', () => {
   // Seed 1 fails at run 17. Shrunk: states `[2,1,20]`, memos `m0 = s0+s1+s2`, `m1 = s1+s2+m0`,
   // `m2 = s2`, `m3 = m0+m1`, effects `[m3]`, `[s0,s1,m2]`, `[s0,m0]`, a write of `s0`. A memo reads
   // the mix `[35,48]` of the new and the old value.
-  it.fails('settles with no mixed reads for a pinned seed with memos of memos', async () => {
+  it('settles with no mixed reads for a pinned seed with memos of memos', async () => {
     await writerProperty(false, 50, 1);
   }, 300_000);
 
@@ -310,7 +310,7 @@ describe('update order with a write in an effect', () => {
   // effect `s1 = s0 * 10` and an effect that reads `m2`. A write of `s0` runs the write of the
   // effect, and the read of `m2` in the other effect settles the memos from inside the compute
   // of `m1`, which runs `m3` with the old `m1`.
-  it.fails('does not run a memo with a half-updated diamond after a write of an effect', async () => {
+  it('does not run a memo with a half-updated diamond after a write of an effect', async () => {
     const spec: GraphSpec = {
       states: [0, 0],
       memos: [['s1'], ['m0'], ['s0', 'm1'], ['m0', 'm1']],

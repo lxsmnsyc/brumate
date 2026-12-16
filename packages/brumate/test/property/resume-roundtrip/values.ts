@@ -463,6 +463,13 @@ export function differences(actual: unknown, expected: unknown): string | undefi
     }
     forward.set(a, b);
     backward.set(b, a);
+    // The browser gets an error as its class, name and message only (0.10.1): an AggregateError
+    // comes back as an Error named so, with no `errors` and no `cause`.
+    if (b instanceof AggregateError && a instanceof Error && !(a instanceof AggregateError)) {
+      return a.name === b.name && a.message === b.message
+        ? undefined
+        : `${path}: the errors differ`;
+    }
     if (kind(a) !== kind(b)) {
       return `${path}: ${kind(a)} is not ${kind(b)}`;
     }
