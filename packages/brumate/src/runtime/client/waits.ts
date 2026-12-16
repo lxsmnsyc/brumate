@@ -401,6 +401,10 @@ export function fillRange(own: Boundary | undefined, end: Node, rest: () => Out)
   if (own?.w) {
     own.w[0].push(...rendered.splice(made));
     own.w[1].push(...afterInsert.splice(queued));
+    // The body is not in the page. Its insert scans the markup, so a `$client` callback in it
+    // starts after the swap, and never for a body that the block dropped.
+    end.parentNode!.insertBefore(toNodes(out, end), end);
+    return;
   }
   insertHTML(end, out);
 }
@@ -899,12 +903,12 @@ function showTurns(group: Reveal): void {
 }
 
 /** What a body or a fallback rendered, as nodes. HTML holds clones that it parses back in. */
-function toNodes(out: Out): DocumentFragment {
+function toNodes(out: Out, near?: Node): DocumentFragment {
   if (typeof out !== 'string') {
     return out;
   }
   markCloned();
-  return parseHTML(out);
+  return parseHTML(out, near);
 }
 
 /**

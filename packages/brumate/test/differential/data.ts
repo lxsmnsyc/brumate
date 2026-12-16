@@ -82,6 +82,7 @@ skip(
 );
 
 skip('The server render waits for a promise that only the test settles, from a data module.', [
+  'AwaitCallbackKid',
   'AwaitInner',
   'LoadUser',
   'loadingReopenTwo',

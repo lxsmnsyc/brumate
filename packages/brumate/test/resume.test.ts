@@ -8829,6 +8829,36 @@ describe('await $memo in a component that the browser renders', () => {
     expect(render).not.toContain('[user], (user)');
   });
 
+  it('runs the $client callbacks of a body that waits once the body is in the page', async () => {
+    await resume('awaitCallbackHost', {});
+    clearRuns();
+    click(document.querySelector('.toggle')!);
+    await waitFor(() => expect(loadedIds()).toEqual([1, 2]));
+    // One memo settled: the body is held, so no callback ran.
+    await settleUser(1);
+    await new Promise((done) => setTimeout(done, 20));
+    expect(users()).toEqual([]);
+    expect(runsOf('callback')).toEqual([]);
+    await settleUser(2);
+    await waitFor(() => expect(users()).toEqual(['ada1', 'ada2']));
+    await waitFor(() => expect(runsOf('callback')).toEqual(['callback ada1', 'callback ada2']));
+  });
+
+  it('runs no $client callback for a body that the block dropped while it waited', async () => {
+    await resume('awaitCallbackHost', {});
+    clearRuns();
+    click(document.querySelector('.toggle')!);
+    await waitFor(() => expect(loadedIds()).toEqual([1, 2]));
+    click(document.querySelector('.toggle')!);
+    await settleUser(1);
+    await new Promise((done) => setTimeout(done, 20));
+    await settleUser(2);
+    await new Promise((done) => setTimeout(done, 20));
+    expect(users()).toEqual([]);
+    expect(runsOf('callback')).toEqual([]);
+    expect(runsOf('cleanup')).toEqual([]);
+  });
+
   it('renders with a prop that changed during the wait', async () => {
     await resume('waitHost', {});
     click(document.querySelector('.toggle')!);
