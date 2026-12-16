@@ -1,7 +1,8 @@
 ---
 id: batch-limit-nan
 title: batch refuses a limit that is not a positive integer
-status: active
+status: done
+spent: 58329
 priority: could
 type: fix
 story: 
