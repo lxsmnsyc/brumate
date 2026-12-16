@@ -1,7 +1,8 @@
 ---
 id: set-owner-on-throw
 title: A component that throws before createScope does not leave its owner set
-status: active
+status: done
+spent: 60000
 priority: could
 type: fix
 story: 
