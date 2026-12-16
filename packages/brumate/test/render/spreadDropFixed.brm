@@ -1,0 +1,10 @@
+<script>
+  import { $signal } from 'brumate/signals';
+  import SpreadDropChild from './SpreadDropChild.brm';
+  import { fixedProps } from './spreadDropFixed.ts';
+
+  let extra = $signal<Record<string, unknown>>({ a: 0, b: 1 });
+</script>
+
+<button class="drop-none" onClick=(() => (extra = {}))>None</button>
+<SpreadDropChild {...extra} {...fixedProps()} c=7 />

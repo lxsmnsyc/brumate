@@ -1339,6 +1339,66 @@ export class Context {
   }
 
   /**
+   * Records the names of a spread onto a component that changes in the browser, so its first
+   * update there can drop a name that the server wrote. The props after the spread, `after`,
+   * win over it. `tag` is the tag of a dynamic tag. Returns the value.
+   */
+  spreadNames<T extends Record<string, unknown> | null | undefined>(
+    scope: ScopeId,
+    anchor: number,
+    value: T,
+    after: string[],
+    tag?: unknown,
+  ): T {
+    // A tag that names an element writes attributes, which `b-s` names.
+    if (tag !== undefined && typeof tag !== 'function') {
+      return value;
+    }
+    const record = this.record(scope);
+    const names = new Set(record.y?.[anchor]);
+    for (const name of Object.keys(value ?? {})) {
+      if (!after.includes(name) && !name.startsWith('b-')) {
+        names.add(name);
+      }
+    }
+    if (names.size > 0) {
+      (record.y ??= {})[anchor] = [...names];
+    }
+    return value;
+  }
+
+  /**
+   * A spread onto a component that never changes in the browser, after one that does. It wins
+   * over the names before it, so they stay when the earlier spread drops them. Returns the value.
+   */
+  spreadFixed<T extends Record<string, unknown> | null | undefined>(
+    scope: ScopeId,
+    anchor: number,
+    value: T,
+    tag?: unknown,
+  ): T {
+    const record = this.record(scope);
+    const names = record.y?.[anchor];
+    if (names && (tag === undefined || typeof tag === 'function')) {
+      const kept: string[] = [];
+      for (const name of names) {
+        if (!Object.hasOwn(value ?? {}, name)) {
+          kept.push(name);
+        }
+      }
+      if (kept.length > 0) {
+        record.y![anchor] = kept;
+      } else {
+        delete record.y![anchor];
+        if (Object.keys(record.y!).length === 0) {
+          delete record.y;
+        }
+      }
+    }
+    return value;
+  }
+
+  /**
    * A `ref` that the rest props of a component hold is a binding of a signal above. The element
    * that spreads them goes to that signal, as when the component names `ref` itself.
    */

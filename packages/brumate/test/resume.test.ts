@@ -6141,6 +6141,71 @@ describe('spreads on components', () => {
   });
 });
 
+describe('a spread onto a component that the server rendered', () => {
+  it('drops a name that the server spread when the spread no longer has it', async () => {
+    await resume('spreadDrop', {});
+    expect(text('.drop-out')).toBe('0|undefined|7');
+    click(document.querySelector('.drop-b')!);
+    await waitFor(() => expect(text('.drop-out')).toBe('undefined|1|7'));
+    click(document.querySelector('.drop-none')!);
+    await waitFor(() => expect(text('.drop-out')).toBe('undefined|undefined|7'));
+  });
+
+  it('drops it for a dynamic tag that names a component', async () => {
+    await resume('spreadDropTag', {});
+    expect(text('.drop-out')).toBe('0|undefined|7');
+    click(document.querySelector('.drop-b')!);
+    await waitFor(() => expect(text('.drop-out')).toBe('undefined|1|7'));
+    click(document.querySelector('.drop-none')!);
+    await waitFor(() => expect(text('.drop-out')).toBe('undefined|undefined|7'));
+  });
+
+  it('lets a later spread win over a prop, and brings the prop back when the spread drops it', async () => {
+    await resume('spreadDropBetween', {});
+    expect(text('.drop-out')).toBe('0|2|7');
+    click(document.querySelector('.drop-second')!);
+    // The prop between the spreads comes back, as on the server.
+    await waitFor(() => expect(text('.drop-out')).toBe('0|5|7'));
+    // The first spread is before the prop, which wins over it.
+    click(document.querySelector('.drop-first')!);
+    await waitFor(() => expect(text('.drop-out')).toBe('undefined|5|7'));
+    click(document.querySelector('.own')!);
+    await waitFor(() => expect(text('.drop-out')).toBe('undefined|6|7'));
+  });
+
+  it('sends no names for a dynamic tag that changes, which renders again', async () => {
+    const server = await import(file('spreadDropTagSignal.brm.ts'));
+    const { state } = await renderParts(server.default, {});
+    expect(state).not.toContain('y:{');
+  });
+
+  it('keeps a name that a later spread without browser code provides', async () => {
+    await resume('spreadDropFixed', {});
+    expect(text('.drop-out')).toBe('9|1|7');
+    click(document.querySelector('.drop-none')!);
+    // `extra` drops `a` and `b`. The fixed spread, after it, still has `a`.
+    await waitFor(() => expect(text('.drop-out')).toBe('9|undefined|7'));
+  });
+
+  it('leaves the names of a spread without browser code out of the page state', async () => {
+    const server = await import(file('spreadDropFixed.brm.ts'));
+    const { state } = await renderParts(server.default, {});
+    expect(state).not.toContain('secretKey');
+    // The names of the spread that changes, apart from the one that the fixed spread wins.
+    expect(state).toContain('y:{1:["b"]}');
+  });
+
+  it('keeps a name that another spread of the component still has', async () => {
+    await resume('spreadDropTwice', {});
+    expect(text('.drop-out')).toBe('0|2|7');
+    click(document.querySelector('.drop-second')!);
+    // The first spread still has `b`, so it stays.
+    await waitFor(() => expect(text('.drop-out')).toBe('0|1|7'));
+    click(document.querySelector('.drop-first')!);
+    await waitFor(() => expect(text('.drop-out')).toBe('undefined|undefined|7'));
+  });
+});
+
 describe('refs of dynamic tags', () => {
   it('writes the element that a dynamic tag renders, from the server and from the browser', async () => {
     await resume('refDynamic', {});

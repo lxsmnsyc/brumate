@@ -300,7 +300,7 @@ See [Serialization](./reference-serialization.md) for what each kind of value do
 
 ## Props
 
-A child component stores its props in its own slots. When a parent passes a value that can change, the parent records the child's scope ID in `c`, at the anchor index of the component. The parent's update code then writes the new value into the child's slot.
+A child component stores its props in its own slots. When a parent passes a value that can change, the parent records the child's scope ID in `c`, at the anchor index of the component. The parent's update code then writes the new value into the child's slot. When the parent spreads an object onto the component and the spread can change, the record also holds `y`, the names that the spread wrote, by the same anchor index. The first update in the browser sets a name that the new spread lacks to undefined.
 
 ## Navigation
 

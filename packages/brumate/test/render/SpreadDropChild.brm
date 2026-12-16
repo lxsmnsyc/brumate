@@ -1,0 +1,7 @@
+<script>
+  import { $props } from 'brumate/signals';
+
+  const { a, b, c } = $props<{ a?: number; b?: number; c?: number }>();
+</script>
+
+<p class="drop-out">{String(a)}|{String(b)}|{String(c)}</p>

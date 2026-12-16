@@ -1329,16 +1329,63 @@ class ClientGenerator {
     }
     if (owner.kind === 'component') {
       if (attribute.kind === 'spread') {
-        // The props after the spread win over it, as on the server.
+        const attributes = owner.attributes;
+        let last = attributes.indexOf(attribute);
+        for (let index = last + 1; index < attributes.length; index++) {
+          if (attributes[index]!.kind === 'spread') {
+            last = index;
+          }
+        }
+        // The props after the spread win over it, as on the server. With later spreads, the
+        // props after the last one.
         const after: string[] = [];
-        for (const item of owner.attributes.slice(owner.attributes.indexOf(attribute) + 1)) {
+        for (const item of attributes.slice(last + 1)) {
           if (item.kind === 'static' || item.kind === 'value' || item.kind === 'event') {
             after.push(item.name);
           }
         }
-        this.emit(
-          `export function ${name('u')}($$s) {\n  $$b.spreadProps($$s, ${anchor}, ${expression()}, ${JSON.stringify(after)});\n}`,
-        );
+        // The spreads of the component and the props between them, in order, which win or lose
+        // against this one as on the server. An update of one spread alone would drop a name
+        // that another spread, or a prop before a later spread, still has.
+        const others = this.spreadCode(owner, attribute);
+        const parts: string[] = [];
+        for (const item of attributes.slice(0, last + 1)) {
+          let code: string | undefined;
+          if (item === attribute) {
+            code = `...(${expression()})`;
+          } else if (item.kind === 'spread') {
+            const spread = others.get(item.value.ast);
+            code = spread === undefined ? undefined : `...(${spread})`;
+          } else if (item.kind === 'static') {
+            code = `${JSON.stringify(item.name)}: ${item.value === true ? 'true' : JSON.stringify(item.value)}`;
+          } else if (item.kind === 'value') {
+            const value = this.valueCode(item.value.ast);
+            code = value === undefined ? undefined : `${JSON.stringify(item.name)}: ${value}`;
+          } else {
+            continue;
+          }
+          if (code === undefined) {
+            parts.length = 0;
+            break;
+          }
+          parts.push(code);
+        }
+        if (parts.length > 1) {
+          this.emit(
+            `export function ${name('u')}($$s) {\n  $$b.spreadProps($$s, ${anchor}, { ${parts.join(', ')} }, ${JSON.stringify(after)});\n}`,
+          );
+        } else {
+          // Without code for the others, the update writes this spread alone.
+          const alone: string[] = [];
+          for (const item of attributes.slice(attributes.indexOf(attribute) + 1)) {
+            if (item.kind === 'static' || item.kind === 'value' || item.kind === 'event') {
+              alone.push(item.name);
+            }
+          }
+          this.emit(
+            `export function ${name('u')}($$s) {\n  $$b.spreadProps($$s, ${anchor}, ${expression()}, ${JSON.stringify(alone)});\n}`,
+          );
+        }
         return;
       }
       this.emit(

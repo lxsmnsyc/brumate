@@ -362,6 +362,8 @@ const CLIENT_HELPERS: Record<string, string> = {
   bindings: 'bindings',
   after: 'afterInsert',
   restRef: 'restRef',
+  spreadNames: 'spreadNames',
+  spreadFixed: 'spreadFixed',
   title: 'title',
 };
 
@@ -3119,11 +3121,17 @@ export class Emitter {
    * do: a later one wins, and a `class` adds to the others, so a part that takes `as` keeps its
    * own class and the caller's.
    */
-  private dynamicProps(attributes: Attribute[], scope: Scope, extra: string[]): string {
+  private dynamicProps(
+    attributes: Attribute[],
+    scope: Scope,
+    extra: string[],
+    names?: { scope: string; index: number; tag: string },
+  ): string {
     if (!hasSpread(attributes)) {
       return this.props(attributes, scope, extra);
     }
     const parts: string[] = [];
+    let seenLive = false;
     let run: Attribute[] = [];
     const flush = (): void => {
       if (run.length > 0) {
@@ -3134,7 +3142,27 @@ export class Emitter {
     for (const attribute of attributes) {
       if (attribute.kind === 'spread') {
         flush();
-        parts.push(this.expression(attribute.value));
+        const value = this.expression(attribute.value);
+        const site = this.sitesByNode.get(attribute.value.ast);
+        if (names && site && this.liveSites.has(site)) {
+          seenLive = true;
+          // The update of a spread passes only the spread, so the own props are not its names.
+          const own: string[] = [];
+          for (const item of attributes) {
+            if (item.kind === 'static' || item.kind === 'value' || item.kind === 'event') {
+              own.push(item.name);
+            }
+          }
+          parts.push(
+            `${this.helper('spreadNames')}(${names.scope}, ${names.index}, ${value}, ${JSON.stringify(own)}, ${names.tag})`,
+          );
+        } else if (names && seenLive) {
+          parts.push(
+            `${this.helper('spreadFixed')}(${names.scope}, ${names.index}, ${value}, ${names.tag})`,
+          );
+        } else {
+          parts.push(value);
+        }
       } else {
         run.push(attribute);
       }
@@ -3146,9 +3174,15 @@ export class Emitter {
     return `$$b.mergeAttributes([${parts.join(', ')}])`;
   }
 
-  private props(attributes: Attribute[], scope: Scope, extra: string[] = []): string {
+  private props(
+    attributes: Attribute[],
+    scope: Scope,
+    extra: string[] = [],
+    anchor?: { scope: string; index: number },
+  ): string {
     const entries: string[] = [];
-    for (const attribute of attributes) {
+    let seenLive = false;
+    for (const [position, attribute] of attributes.entries()) {
       switch (attribute.kind) {
         case 'static':
           entries.push(
@@ -3165,9 +3199,33 @@ export class Emitter {
             `${JSON.stringify(attribute.name)}: ${this.propValue(attribute.handler, scope)}`,
           );
           break;
-        case 'spread':
-          entries.push(`...${this.expression(attribute.value)}`);
+        case 'spread': {
+          const value = this.expression(attribute.value);
+          const site = this.sitesByNode.get(attribute.value.ast);
+          // A spread that changes in the browser tells the page which names the server wrote, so
+          // its first update there can drop one.
+          if (anchor && this.options.mode === 'server' && site && this.liveSites.has(site)) {
+            seenLive = true;
+            // The props after the spread win over it.
+            const after: string[] = [];
+            for (const item of attributes.slice(position + 1)) {
+              if (item.kind === 'static' || item.kind === 'value' || item.kind === 'event') {
+                after.push(item.name);
+              }
+            }
+            entries.push(
+              `...${this.helper('spreadNames')}(${anchor.scope}, ${anchor.index}, ${value}, ${JSON.stringify(after)})`,
+            );
+          } else if (anchor && seenLive && this.options.mode === 'server') {
+            // A spread that never changes in the browser wins over the names before it.
+            entries.push(
+              `...${this.helper('spreadFixed')}(${anchor.scope}, ${anchor.index}, ${value})`,
+            );
+          } else {
+            entries.push(`...${value}`);
+          }
           break;
+        }
         case 'computed':
           entries.push(
             `[${this.expression(attribute.name)}]: ${attribute.value === true ? 'true' : this.expression(attribute.value)}`,
@@ -3272,12 +3330,13 @@ export class Emitter {
   private emitComponent(node: ComponentNode, scope: Scope): void {
     this.viewTransitionAttributes(node.attributes);
     const childrenName = this.emitChildren(node, scope);
+    const anchor = this.anchor(scope, node);
     const props = this.props(
       node.attributes,
       scope,
       childrenName ? [`children: ${childrenName}`] : [],
+      anchor,
     );
-    const anchor = this.anchor(scope, node);
     // The rendering scope becomes the owner of the child, so the child finds the contexts above it.
     const owner = this.scopeVar(instanceScope(this.plan, scope));
     // The anchor, where the component is in a `<p>`, and the place of its root, as far as given.
@@ -3396,7 +3455,28 @@ export class Emitter {
     let tagName = tag;
     let binding = '';
     const forwards = anchor !== undefined && this.spreadsRest(node.attributes);
-    if ((refs.length > 0 || forwards) && anchor) {
+    // A spread that changes in the browser can drop a name, which a tag that names a component
+    // takes as a prop, so the page names the props that the server wrote.
+    let liveSpread = false;
+    // A tag that changes renders again with its props, so its spreads need no names.
+    let tagLive = false;
+    for (const site of this.liveSites) {
+      if (site.kind === 'tag' && site.owner === node) {
+        tagLive = true;
+        break;
+      }
+    }
+    if (this.options.mode === 'server' && anchor && !tagLive) {
+      for (const attribute of node.attributes) {
+        const site =
+          attribute.kind === 'spread' ? this.sitesByNode.get(attribute.value.ast) : undefined;
+        if (site && this.liveSites.has(site)) {
+          liveSpread = true;
+          break;
+        }
+      }
+    }
+    if ((refs.length > 0 || forwards || liveSpread) && anchor) {
       // A plain name is read again where the element is written. The code of another tag
       // is read once, which keeps a block from cloning, so only such tags pay for it.
       if (!/^\([^\s()+\-*/?:,;'"`[\]{}!&|<>=]+\)$/.test(tag)) {
@@ -3409,8 +3489,13 @@ export class Emitter {
       }
     }
     let props = spreadVariables
-      ? `$$b.mergeAttributes([${this.dynamicProps(attributes, scope, extra)}], ${spreadVariables})`
-      : this.dynamicProps(attributes, scope, extra);
+      ? `$$b.mergeAttributes([${this.dynamicProps(attributes, scope, extra, liveSpread && anchor ? { ...anchor, tag: tagName } : undefined)}], ${spreadVariables})`
+      : this.dynamicProps(
+          attributes,
+          scope,
+          extra,
+          liveSpread && anchor ? { ...anchor, tag: tagName } : undefined,
+        );
     if (forwards && anchor) {
       // A `ref` in the rest props goes to the element, when the tag names one. A component
       // gets it as a prop and forwards it.

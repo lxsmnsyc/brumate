@@ -497,6 +497,11 @@ export interface ScopeState {
    * of the element. The client calls each once on resume.
    */
   r?: Record<number, unknown>;
+  /**
+   * The names that a spread onto a child component wrote, by the anchor of the component, for
+   * a spread that changes in the browser.
+   */
+  y?: Record<number, string[]>;
 }
 
 /** The state of a page, by scope ID. */
@@ -579,6 +584,7 @@ export const SCOPE_IDS: {
     c: 'ids',
     b: 'map',
     r: 'map',
+    y: 'none',
   },
   references: [ElementReference, FunctionReference, ChildrenReference, SlotReference],
   holders: [Binding],

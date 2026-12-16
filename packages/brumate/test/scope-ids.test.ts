@@ -37,6 +37,7 @@ function fullRecord(): Required<ScopeState> {
     c: { 0: 8, 1: '9.1' },
     b: { 0: new SlotReference(10, 2), 1: new FunctionReference('Card_x1#h1', '11.0') },
     r: { 0: new FunctionReference('Card_x1#h2', '12.0') },
+    y: { 0: ['a'] },
   };
 }
 

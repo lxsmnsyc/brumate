@@ -25,7 +25,8 @@ export function spreadProps(
 ): void {
   const byAnchor = spreadKeys.get(scope) ?? new Map<number, Set<string>>();
   spreadKeys.set(scope, byAnchor);
-  const before = byAnchor.get(anchor) ?? new Set();
+  // Before the first update, the names are the ones that the server wrote.
+  const before = byAnchor.get(anchor) ?? new Set(scope.y?.[anchor]);
   // The `b-` names are brumate's own, such as the handlers of a dynamic tag.
   const keys = new Set<string>();
   for (const key of Object.keys(value ?? {})) {
