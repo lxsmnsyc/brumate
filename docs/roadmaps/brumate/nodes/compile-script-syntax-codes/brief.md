@@ -1,7 +1,8 @@
 ---
 id: compile-script-syntax-codes
 title: Script syntax errors carry a BRM code
-status: active
+status: done
+spent: 70000
 priority: must
 type: fix
 story: 
