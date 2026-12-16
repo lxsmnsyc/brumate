@@ -1,7 +1,8 @@
 ---
 id: cookies-prototype-names
 title: parseCookies keeps a cookie named like an Object.prototype member
-status: active
+status: done
+spent: 53795
 priority: must
 type: fix
 story: 

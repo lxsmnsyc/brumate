@@ -1,7 +1,7 @@
 ---
 id: devtools-decode-shape
 title: decodeServerRecord returns a record or undefined for any header
-status: todo
+status: active
 priority: must
 type: fix
 story: 
