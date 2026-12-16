@@ -309,6 +309,41 @@ describe('resume', () => {
     client.dispose();
   });
 
+  it('reads a Map, a Set or an object that holds itself in the order it had', async () => {
+    const { streamState } = await import('../src/runtime/server.ts');
+    const map = new Map<unknown, unknown>();
+    map.set(map, 1);
+    map.set(null, 2);
+    map.set('</s>', 3);
+    map.set('b', map);
+    const set = new Set<unknown>();
+    set.add(set);
+    set.add('x');
+    const object: Record<string, unknown> = {};
+    object.p0 = object;
+    object.p1 = 1;
+    const records: string[] = [];
+    await streamState({ 0: { k: 1, m: 'Test', s: [map, set, object] } }, (record) => {
+      records.push(stateScript(record, records.length === 0, { define: true }));
+    });
+    document.body.innerHTML = '';
+    vi.resetModules();
+    const client = await import('../src/runtime/client.ts');
+    client.init({ load: async () => ({ id: 'Test', props: {}, g: {} }), listen: () => {} });
+    appendChunk(records[0]!, document.body);
+    const scope = client.scopes.get(0)!;
+    const readMap = client.get(scope, 0) as Map<unknown, unknown>;
+    const readSet = client.get(scope, 1) as Set<unknown>;
+    expect([...readMap.keys()]).toEqual([readMap, null, '</s>', 'b']);
+    expect(readMap.get(readMap)).toBe(1);
+    expect(readMap.get('b')).toBe(readMap);
+    expect([...readSet]).toEqual([readSet, 'x']);
+    const readObject = client.get(scope, 2) as Record<string, unknown>;
+    expect(Object.keys(readObject)).toEqual(['p0', 'p1']);
+    expect(readObject.p0).toBe(readObject);
+    client.dispose();
+  });
+
   it('runs no callback of an element that left the page with its scope', async () => {
     document.body.innerHTML = '';
     vi.resetModules();
