@@ -1,7 +1,8 @@
 ---
 id: rate-limit-key-separator
 title: Rate limit counters of different keys and targets never share a name
-status: active
+status: done
+spent: 78521
 priority: must
 type: fix
 story:
