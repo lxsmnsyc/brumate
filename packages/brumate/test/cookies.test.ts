@@ -39,6 +39,17 @@ describe('cookies', () => {
     expect(() => serializeCookie('bad name', 'x')).toThrow('not a valid cookie name');
   });
 
+  it('reads a cookie named like a member of Object.prototype', () => {
+    const cookies = parseCookies('toString=x; constructor=y; hasOwnProperty=z; __proto__=w');
+    expect(cookies.toString).toBe('x');
+    expect(cookies.constructor).toBe('y');
+    expect(cookies.hasOwnProperty).toBe('z');
+    expect(Object.getPrototypeOf(cookies)).toBe(null);
+    expect(Object.keys(cookies)).toEqual(['toString', 'constructor', 'hasOwnProperty']);
+    expect(parseCookies('a=1').toString).toBeUndefined();
+    expect(parseCookies('a=1').valueOf).toBeUndefined();
+  });
+
   it('reads the request, sets several cookies, and sees what it set', async () => {
     const { result, set } = await withCookies('theme=light', (event) => {
       const before = event.getCookie('theme');
