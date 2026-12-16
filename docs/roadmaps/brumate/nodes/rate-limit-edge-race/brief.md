@@ -1,7 +1,8 @@
 ---
 id: rate-limit-edge-race
 title: Rate limits hold their bound at a window edge with a slow store, and the docs state it
-status: active
+status: done
+spent: 75602
 priority: should
 type: fix
 story: 
