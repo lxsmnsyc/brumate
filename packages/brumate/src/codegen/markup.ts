@@ -484,6 +484,8 @@ export class Emitter {
   private readonly splitMemos = new Set<Declaration>();
   /** In the browser, the awaited memos whose loads start before their `await`, in `$$w_<name>`. */
   private readonly startedMemos = new Set<Declaration>();
+  /** The index that each awaited memo without a slot waits at, past the slots of its scope. */
+  private readonly slotlessWaits = new Map<Scope, Map<Declaration, number>>();
   /** The memos that hold a primitive on the server, for the start points of loads in the browser. */
   private serverInline: Set<Declaration> | undefined;
   /** In the browser, the awaited memos of other loads that the load of a statement reads. */
@@ -1497,7 +1499,7 @@ export class Emitter {
       const own = declaration.scope === scope;
       let at = own ? slots.indexOf(declaration) : -1;
       if (at === -1) {
-        at = slots.length;
+        at = this.slotlessWait(scope, declaration);
       }
       const values: string[] = [];
       const names: string[] = [];
@@ -1582,6 +1584,24 @@ export class Emitter {
   }
 
   /**
+   * The index at which a memo without a slot waits. Each such memo of a scope gets its own,
+   * past the slots, so a later wait does not take the promise that an earlier one stored.
+   */
+  private slotlessWait(scope: Scope, declaration: Declaration): number {
+    let waits = this.slotlessWaits.get(scope);
+    if (!waits) {
+      waits = new Map();
+      this.slotlessWaits.set(scope, waits);
+    }
+    let at = waits.get(declaration);
+    if (at === undefined) {
+      at = (this.plan.scopes.get(scope)?.slots ?? []).length + waits.size;
+      waits.set(declaration, at);
+    }
+    return at;
+  }
+
+  /**
    * In the render module, a declaration of `await $memo(...)` ends the code that runs now: the
    * rest of the render goes in `$$b.wait`, which gets the slots that the code so far set, with
    * the load at the slot of the memo. The memo is a `let` before the call, so a function
@@ -1603,7 +1623,7 @@ export class Emitter {
       // A memo that no update reads has no slot, so it waits past the last one.
       let at = slots.indexOf(declaration);
       if (at === -1) {
-        at = slots.length;
+        at = this.slotlessWait(scope, declaration);
       }
       // The slots that the code before the `await` declared. The others are holes until the
       // rest sets them. The rest assigns those that the code declared with `let`.

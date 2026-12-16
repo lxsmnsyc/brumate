@@ -8696,6 +8696,24 @@ describe('await $memo in a component that the browser renders', () => {
     expect(errors).toEqual([]);
   });
 
+  it('shows the value of each of two awaited memos that no update reads', async () => {
+    await resume('waitTwoConstHost', {});
+    click(document.querySelector('.toggle')!);
+    await waitFor(() => expect(loadedIds()).toEqual([21, 22]));
+    await settleUser(21);
+    await settleUser(22);
+    await waitFor(() => expect(users()).toEqual(['ada21 ada22']));
+  });
+
+  it('shows the value of each of two memos that the markup awaits and no update reads', async () => {
+    await resume('waitTwoMarkupHost', {});
+    click(document.querySelector('.toggle')!);
+    await waitFor(() => expect(loadedIds()).toEqual([31, 32]));
+    await settleUser(31);
+    await settleUser(32);
+    await waitFor(() => expect(users()).toEqual(['ada31 ada32']));
+  });
+
   it('loads an async memo before the await once when it settles first', async () => {
     await resume('waitSideHost', {});
     click(document.querySelector('.toggle')!);

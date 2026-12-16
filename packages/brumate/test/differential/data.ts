@@ -94,6 +94,8 @@ skip('The server render waits for a promise that only the test settles, from a d
   'WaitLabel',
   'WaitPromiseChild',
   'WaitSide',
+  'WaitTwoConst',
+  'WaitTwoMarkup',
   'WaitUser',
   'awaited',
   'loadingOnInPlace',
