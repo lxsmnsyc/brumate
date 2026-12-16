@@ -66,7 +66,7 @@ Blocks start with `#`, such as `#if` and `#for`, and wrap their body in braces. 
 - `by index` keys items by their position. Without `by`, each item is its own key, which suits lists of strings and numbers.
 - The item can be destructured: `#for ({ id, name } of people by id)`.
 
-Pick a key that stays the same for an item, such as an ID from a database. A key that changes renders the item again.
+Pick a key that stays the same for an item, such as an ID from a database. A key that changes renders the item again. A key that repeats gets one row for each occurrence, and an update matches the old rows of that key to the new ones in order.
 
 ### Windowed lists
 

@@ -1124,6 +1124,55 @@ describe('resume', () => {
     expect(text('li:last-child')).toBe('New');
   });
 
+  describe('a #for with repeated keys', () => {
+    async function apply(list: number[]): Promise<void> {
+      const input = document.querySelector<HTMLInputElement>('.in')!;
+      input.value = JSON.stringify(list);
+      click(document.querySelector('.apply')!);
+      await waitFor(() => expect(document.querySelectorAll('li.row').length).toBe(list.length));
+    }
+
+    const rows = (): string =>
+      [...document.querySelectorAll('li.row')].map((li) => li.textContent).join();
+
+    it.each([
+      ['applying the same list', [0, 0], [[0, 0]]],
+      ['growing a key', [1, 1], [[1, 1, 1]]],
+      ['shrinking a key', [1, 1, 1], [[1, 1]]],
+      ['dropping a copy', [0, 0], [[0]]],
+      ['mixed keys', [1, 2, 1], [[2, 1, 1, 3], [1]]],
+    ] as [string, number[], number[][]][])(
+      'keeps one row per occurrence when %s, on a resumed page',
+      async (_name, start, steps) => {
+        await resume('repeatKeys', { start });
+        for (const list of steps) {
+          await apply(list);
+          expect(rows()).toBe(list.join());
+        }
+      },
+    );
+
+    it('gives the first old row of a key to the first new occurrence', async () => {
+      await resume('repeatKeys', { start: [1, 1, 1] });
+      const before = [...document.querySelectorAll('li.row')];
+      await apply([1, 1]);
+      const after = document.querySelectorAll('li.row');
+      expect(after[0]).toBe(before[0]);
+      expect(after[1]).toBe(before[1]);
+    });
+
+    it('keeps one row per occurrence when the browser renders the first list', async () => {
+      await resume('repeatKeys', { start: [] });
+      await apply([2, 2]);
+      await apply([2, 2]);
+      expect(rows()).toBe('2,2');
+      await apply([2, 2, 2]);
+      expect(rows()).toBe('2,2,2');
+      await apply([2]);
+      expect(rows()).toBe('2');
+    });
+  });
+
   it('changes a map and a set with $produce', async () => {
     await resume('produceMap', {});
     expect(text('.size')).toBe('1 tags');
