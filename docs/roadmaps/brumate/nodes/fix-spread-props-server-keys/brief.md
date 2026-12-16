@@ -1,7 +1,8 @@
 ---
 id: fix-spread-props-server-keys
 title: A resumed spread prop drops a name the server spread
-status: active
+status: done
+spent: 523000
 priority: must
 type: fix
 story: 
