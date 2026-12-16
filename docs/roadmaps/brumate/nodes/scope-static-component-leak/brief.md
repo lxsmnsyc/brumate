@@ -1,7 +1,8 @@
 ---
 id: scope-static-component-leak
 title: A closed block destroys the static components the browser rendered in it
-status: active
+status: done
+spent: 200000
 priority: should
 type: fix
 story: 
