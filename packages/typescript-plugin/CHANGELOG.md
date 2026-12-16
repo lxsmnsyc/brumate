@@ -1,5 +1,11 @@
 # @brumate/typescript-plugin
 
+## 0.1.23
+
+### Patch Changes
+
+- @brumate/language-core@0.3.5
+
 ## 0.1.22
 
 ### Patch Changes

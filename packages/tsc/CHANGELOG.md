@@ -1,5 +1,11 @@
 # @brumate/tsc
 
+## 0.2.3
+
+### Patch Changes
+
+- @brumate/language-core@0.3.5
+
 ## 0.2.2
 
 ### Patch Changes
