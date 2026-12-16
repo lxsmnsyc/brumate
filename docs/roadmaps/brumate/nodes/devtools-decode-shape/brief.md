@@ -1,7 +1,8 @@
 ---
 id: devtools-decode-shape
 title: decodeServerRecord returns a record or undefined for any header
-status: active
+status: done
+spent: 60000
 priority: must
 type: fix
 story: 

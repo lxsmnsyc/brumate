@@ -1,7 +1,7 @@
 ---
 id: try-binding-catch
 title: A #try catches a throw in a binding when its body has no other client code
-status: todo
+status: active
 priority: must
 type: fix
 story: 
