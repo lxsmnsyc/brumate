@@ -1346,7 +1346,11 @@ class ClientGenerator {
       );
       return;
     }
-    if (attribute.kind === 'spread' || attribute.kind === 'computed') {
+    if (
+      attribute.kind === 'spread' ||
+      attribute.kind === 'computed' ||
+      (attribute.kind === 'value' && this.laterSpreads(owner, attribute))
+    ) {
       // The attributes that are the element's own, which the spread does not remove.
       const own: string[] = [];
       for (const item of owner.attributes) {
@@ -1379,13 +1383,32 @@ class ClientGenerator {
           return;
         }
       }
-      // The element's static attributes merge with the spreads in their order, as on the server.
+      // The element's attributes merge with the spreads in their order, as on the server, so a
+      // later one wins and a class adds to the others.
       const parts: string[] = [];
+      let promised = mayBePromise(site.node, site);
       for (const item of owner.attributes) {
         if (item === attribute) {
-          const code = item.kind === 'computed' ? this.computedCode(item, site) : expression();
+          let code: string | undefined;
+          if (item.kind === 'computed') {
+            code = this.computedCode(item, site);
+          } else if (item.kind === 'value') {
+            const written =
+              (item.name === 'class' ? classes(item.value.ast) : undefined) ?? expression();
+            code = `{ ${JSON.stringify(item.name)}: ${written} }`;
+          } else {
+            code = expression();
+          }
           if (code) {
             parts.push(code);
+          }
+        } else if (item.kind === 'value') {
+          // A value attribute that has no code in the browser cannot change, and stays as it is. One
+          // that may be a promise takes part too, and `fillAttrs` writes it once it settles.
+          const code = this.valueCode(item.value.ast);
+          if (code !== undefined) {
+            parts.push(`{ ${JSON.stringify(item.name)}: ${code} }`);
+            promised ||= mayBePromise(item.value.ast, site);
           }
         } else if (item.kind === 'spread' || item.kind === 'computed') {
           const code = spreads.get(item.kind === 'spread' ? item.value.ast : item.name.ast);
@@ -1407,7 +1430,7 @@ class ClientGenerator {
       const value =
         parts.length > 1 ? `$$b.mergeAttributes([${parts.join(', ')}])` : (parts[0] ?? '{}');
       // A spread whose values can be promises writes each one once it settles.
-      const helper = mayBePromise(site.node, site) ? 'fillAttrs' : 'attrs';
+      const helper = promised ? 'fillAttrs' : 'attrs';
       this.emit(
         `export function ${name('u')}($$s) {\n  $$b.${helper}($$s, ${anchor}, ${value}, ${JSON.stringify(own)}${this.heldRef(owner)});\n}`,
       );
@@ -1432,6 +1455,19 @@ class ClientGenerator {
       this.emit(`export function ${name('u')}($$s) {\n  ${write};\n}`);
     }
     void node;
+  }
+
+  /** Whether a spread or a computed attribute of the element comes after the attribute. */
+  private laterSpreads(owner: { attributes: Attribute[] }, attribute: Attribute): boolean {
+    let seen = false;
+    for (const item of owner.attributes) {
+      if (item === attribute) {
+        seen = true;
+      } else if (seen && (item.kind === 'spread' || item.kind === 'computed')) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /**

@@ -1,0 +1,11 @@
+<script>
+  import { $props, $signal } from 'brumate/signals';
+
+  // A value attribute that changes comes before a rest prop that never does, which wins.
+  const { ...rest } = $props<{ [name: string]: unknown }>();
+  let a = $signal(0);
+</script>
+
+<button class="order-bump" onClick=(() => a++)>Bump</button>
+<div data-order="title" title=(a > 0 ? 'x' : 'w') {...rest} class="x">Text</div>
+<p class="order-count">{a}</p>

@@ -1761,6 +1761,36 @@ describe('resume', () => {
     expect(target.hasAttribute('data-kind')).toBe(false);
   });
 
+  it('keeps a spread that comes after an attribute when the attribute updates', async () => {
+    await resume('spreadOrderTitlePage', {});
+    const target = document.querySelector('[data-order=title]')!;
+    expect(target.getAttribute('title')).toBe('z');
+    click(document.querySelector('.order-bump')!);
+    await waitFor(() => expect(text('.order-count')).toBe('1'));
+    await new Promise((done) => setTimeout(done, 20));
+    expect(target.getAttribute('title')).toBe('z');
+    expect(target.className).toBe('x');
+  });
+
+  it('writes a promise attribute again when a later spread drops the same key', async () => {
+    await resume('spreadOrderPromise', {});
+    const target = document.querySelector('[data-order=promise]')!;
+    expect(target.getAttribute('title')).toBe('p');
+    click(document.querySelector('.order-bump')!);
+    await waitFor(() => expect(target.getAttribute('title')).toBe('t'));
+    click(document.querySelector('.order-bump')!);
+    await waitFor(() => expect(text('.order-count')).toBe('2'));
+    await waitFor(() => expect(target.getAttribute('title')).toBe('p'));
+  });
+
+  it('adds the class of an attribute to the class of a spread when the spread updates', async () => {
+    await resume('spreadOrderClass', {});
+    const target = document.querySelector('[data-order=class]')!;
+    expect(target.className).toBe('x');
+    click(document.querySelector('.order-bump')!);
+    await waitFor(() => expect(target.className).toBe('x y'));
+  });
+
   it('passes handlers through a dynamic tag, also when it names a component', async () => {
     await resume('asPage', {});
     // The class of the caller adds to the class of the tag, for an element and for a component.
