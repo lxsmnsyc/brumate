@@ -1,7 +1,8 @@
 ---
 id: fix-attr-spread-update-order
 title: Attribute and spread updates keep markup order
-status: active
+status: done
+spent: 153000
 priority: must
 type: fix
 story: 
