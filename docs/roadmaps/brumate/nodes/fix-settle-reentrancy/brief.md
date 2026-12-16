@@ -1,7 +1,8 @@
 ---
 id: fix-settle-reentrancy
 title: A memo read inside a pass runs once with every input settled
-status: active
+status: done
+spent: 82552
 priority: must
 type: fix
 story: 

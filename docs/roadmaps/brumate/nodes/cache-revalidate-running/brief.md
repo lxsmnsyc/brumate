@@ -1,7 +1,7 @@
 ---
 id: cache-revalidate-running
 title: A cached call after revalidate never joins an older run
-status: todo
+status: active
 priority: must
 type: fix
 story: 
