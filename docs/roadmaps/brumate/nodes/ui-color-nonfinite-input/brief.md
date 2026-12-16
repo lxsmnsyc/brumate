@@ -1,7 +1,8 @@
 ---
 id: ui-color-nonfinite-input
 title: Color parsing rejects non-finite numbers
-status: active
+status: done
+spent: 60000
 priority: could
 type: fix
 story: 
