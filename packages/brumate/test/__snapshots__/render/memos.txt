@@ -225,7 +225,7 @@ export default function Memos($$props: Record<string, never>): string | Document
   $$b.putText($$e[13], (-1));
   $$b.place($$e[14], $$b.loading($$body0, $$body1));
   $$b.setSlots($$s1, [count, items, double, quad, parity, size, text, named, both, steps, copy, loaded, typed, same, late]);
-  $$b.countLoads($$s1, [named, same]);
+  $$b.countLoads($$s1, [], [[$$s1, 7], [$$s1, 13]]);
   return $$f;
 }
 Memos.brumateId = "Memos_1khoa0p";

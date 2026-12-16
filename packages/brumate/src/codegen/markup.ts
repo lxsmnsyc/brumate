@@ -300,6 +300,11 @@ export interface EmitterOptions {
    */
   hoist?: (code: string) => string;
   /**
+   * For a client render function: the reads of memos that a `#try` body makes alone, by the scope
+   * of the body. They run in the body, so a memo that holds an error throws inside the `#try`.
+   */
+  deferred?: Map<Scope, string[]>;
+  /**
    * For the render module: an `await $memo` of the instance script splits the render there, and
    * the rest of it runs in `$$b.wait` when the memo settles.
    */
@@ -960,6 +965,28 @@ export class Emitter {
     return bindable;
   }
 
+  /**
+   * The call that counts the memos that a body waits for. A memo with a slot is named by its scope
+   * and slot, so the wait follows its latest load and needs no local variable. A memo with no slot
+   * is named by its value.
+   */
+  private countLoadsCall(scope: Scope, declarations: Declaration[]): string {
+    const values: string[] = [];
+    const memos: string[] = [];
+    for (const declaration of declarations) {
+      const slot = slotIndex(this.plan, declaration);
+      if (slot === -1) {
+        values.push(declaration.name);
+      } else {
+        const owner = this.scopeVar(instanceScope(this.plan, declaration.scope));
+        memos.push(`[${owner}, ${slot}]`);
+      }
+    }
+    const rest = memos.length > 0 ? `, [${memos.join(', ')}]` : '';
+    const at = this.scopeVar(instanceScope(this.plan, scope));
+    return `$$b.countLoads(${at}, [${values.join(', ')}]${rest});`;
+  }
+
   emitSlots(scope: Scope): void {
     const slots = this.plan.scopes.get(scope)?.slots ?? [];
     if (slots.length > 0) {
@@ -980,16 +1007,14 @@ export class Emitter {
     // In the browser, a `#loading` body around the render waits for the memos that the server
     // waits for where they are declared, as markup outside every `#loading` body reads them.
     if (this.options.mode === 'client') {
-      const loads: string[] = [];
+      const loads: Declaration[] = [];
       for (const declaration of scope.declarations.values()) {
         if (this.blocking.has(declaration) && mayLoad(declaration)) {
-          loads.push(declaration.name);
+          loads.push(declaration);
         }
       }
       if (loads.length > 0) {
-        this.line(
-          `$$b.countLoads(${this.scopeVar(instanceScope(this.plan, scope))}, [${loads.join(', ')}]);`,
-        );
+        this.line(this.countLoadsCall(scope, loads));
       }
     }
     // The props that the component writes, which a parent can bind with `$bind`.
@@ -3519,10 +3544,10 @@ export class Emitter {
    */
   private emitClientLoading(block: Block & { kind: 'loading' }, scope: Scope): void {
     const body = this.plan.bodyScopes.get(block.body)!;
-    const reads: string[] = [];
+    const reads: Declaration[] = [];
     for (const declaration of awaitedMemos(this.plan, body, this.blocking)) {
       if (mayLoad(declaration)) {
-        reads.push(declaration.name);
+        reads.push(declaration);
       }
     }
     const args = [
@@ -3530,9 +3555,7 @@ export class Emitter {
         '',
         () => {
           if (reads.length > 0) {
-            this.line(
-              `$$b.countLoads(${this.scopeVar(instanceScope(this.plan, scope))}, [${reads.join(', ')}]);`,
-            );
+            this.line(this.countLoadsCall(scope, reads));
           }
           this.emitLoadingBody(block, scope);
         },
@@ -3833,10 +3856,16 @@ export class Emitter {
    * the `#catch` body when it throws.
    */
   private emitTryNodes(block: Block & { kind: 'try' }, scope: Scope): void {
+    const bodyScope = this.plan.bodyScopes.get(block.body);
     const body = this.bodyFunction(
       '',
-      () => this.emitBody(block.body),
-      this.plan.bodyScopes.get(block.body),
+      () => {
+        for (const line of this.options.deferred?.get(bodyScope!) ?? []) {
+          this.line(line);
+        }
+        this.emitBody(block.body);
+      },
+      bodyScope,
     );
     const error = this.unique('error');
     const fallback = this.bodyFunction(

@@ -10194,7 +10194,7 @@ describe('#loading in markup that the browser renders', () => {
     expect(texts('.fallback')).toEqual([]);
     const render = readFileSync(join(output, 'LoadingSelf.brm.render.ts'), 'utf8');
     // The body counts the memo that it reads from outside.
-    expect(render).toContain('$$b.countLoads($$s1, [user]);');
+    expect(render).toContain('$$b.countLoads($$s1, [], [[$$s1, 1]]);');
   });
 
   it('shows the fallback until an awaited memo of a child component loads', async () => {
@@ -10241,6 +10241,203 @@ describe('#loading in markup that the browser renders', () => {
     await waitFor(() => expect(texts('.user')).toEqual(['ada2']));
     // No fallback on the way.
     expect(shown).toEqual(['ada2']);
+  });
+
+  describe('a block that opens while its memo loads or holds an error', () => {
+    /** The `brumate:error` events of the test. */
+    function watchErrors(): unknown[] {
+      const errors: unknown[] = [];
+      function onError(event: Event): void {
+        errors.push((event as CustomEvent<{ error: unknown }>).detail.error);
+      }
+      window.addEventListener('brumate:error', onError);
+      onTestFinished(() => window.removeEventListener('brumate:error', onError));
+      return errors;
+    }
+
+    /** Renders the page, whose server load of user 1 settles, and resumes it with the block closed. */
+    async function start(name = 'loadingReopen', ...ids: number[]): Promise<void> {
+      const server = await import(file(`${name}.brm.ts`));
+      const { html, state, pending } = await renderParts(server.default, {});
+      show(html + state);
+      await startLoader();
+      for (const id of ids.length > 0 ? ids : [1]) {
+        // oxlint-disable-next-line no-await-in-loop -- The loads settle in order.
+        await settleUser(id);
+      }
+      for await (const chunk of pending) {
+        appendChunk(chunk);
+      }
+    }
+
+    /** Clicks the button of the page and waits for the code of its handler. */
+    async function tap(name: string): Promise<void> {
+      click(document.querySelector(`.${name}`)!);
+      await new Promise((done) => setTimeout(done, 20));
+    }
+
+    it('shows the fallback when the block opens while the memo loads', async () => {
+      const errors = watchErrors();
+      await start();
+      await tap('toggle');
+      await waitFor(() => expect(texts('.user')).toEqual(['ada1']));
+      await tap('toggle');
+      expect(texts('.user')).toEqual([]);
+      await tap('next');
+      await waitFor(() => expect(loadedIds()).toEqual([1, 2]));
+      await tap('toggle');
+      await waitFor(() => expect(texts('.fallback')).toEqual(['loading']));
+      expect(texts('.user')).toEqual([]);
+      await settleUser(2);
+      await waitFor(() => expect(texts('.user')).toEqual(['ada2']));
+      expect(texts('.fallback')).toEqual([]);
+      expect(errors).toEqual([]);
+    });
+
+    it('shows the #catch body when the block opens while the memo holds an error', async () => {
+      const errors = watchErrors();
+      await start();
+      await tap('next');
+      await waitFor(() => expect(loadedIds()).toEqual([1, 2]));
+      await settleUser(2, new Error('boom2'));
+      await tap('toggle');
+      await waitFor(() => expect(texts('.caught')).toEqual(['Error: boom2']));
+      expect(texts('.user')).toEqual([]);
+      expect(texts('.fallback')).toEqual([]);
+      expect(errors).toEqual([]);
+    });
+
+    it('shows the fallback when a reset renders the body while the memo loads', async () => {
+      const errors = watchErrors();
+      await start();
+      await tap('toggle');
+      await waitFor(() => expect(texts('.user')).toEqual(['ada1']));
+      await tap('next');
+      await waitFor(() => expect(loadedIds()).toEqual([1, 2]));
+      await settleUser(2, new Error('boom2'));
+      await waitFor(() => expect(texts('.caught')).toEqual(['Error: boom2']));
+      await tap('next');
+      await waitFor(() => expect(loadedIds()).toEqual([1, 2, 3]));
+      await settleUser(3);
+      await tap('next');
+      await waitFor(() => expect(loadedIds()).toEqual([1, 2, 3, 4]));
+      await tap('reset');
+      await waitFor(() => expect(texts('.fallback')).toEqual(['loading']));
+      expect(texts('.user')).toEqual([]);
+      await settleUser(4);
+      await waitFor(() => expect(texts('.user')).toEqual(['ada4']));
+      expect(texts('.fallback')).toEqual([]);
+      expect(errors).toEqual([]);
+    });
+
+    it('counts a memo that only a #try reads, in the #loading body around it', async () => {
+      const errors = watchErrors();
+      await start('loadingReopenNested', 1, 101);
+      await tap('toggle');
+      await waitFor(() => expect(texts('.user')).toEqual(['ada1']));
+      await tap('toggle');
+      await tap('next');
+      await waitFor(() => expect(loadedIds()).toEqual([1, 101, 2, 102]));
+      await settleUser(2, new Error('boom2'));
+      await settleUser(102);
+      await tap('toggle');
+      await waitFor(() => expect(texts('.caught')).toEqual(['Error: boom2']));
+      expect(texts('.other')).toEqual(['ada102']);
+      expect(texts('.fallback')).toEqual([]);
+      expect(errors).toEqual([]);
+    });
+
+    it('follows the memo that the block names, not another with the same old value', async () => {
+      const errors = watchErrors();
+      await start('loadingReopenSame', 1, 1);
+      await tap('toggle');
+      await waitFor(() => expect(texts('.user')).toEqual(['1 1']));
+      await tap('toggle');
+      await tap('next');
+      await waitFor(() => expect(loadedIds()).toEqual([1, 1, 2, 2]));
+      await tap('toggle');
+      await waitFor(() => expect(texts('.fallback')).toEqual(['loading']));
+      // The first load of 2 is the memo `a`: the block waits for `b`.
+      await settleUser(2);
+      await new Promise((done) => setTimeout(done, 20));
+      expect(texts('.fallback')).toEqual(['loading']);
+      expect(texts('.user')).toEqual([]);
+      await settleUser(2);
+      await waitFor(() => expect(texts('.user')).toEqual(['1 1']));
+      expect(errors).toEqual([]);
+    });
+
+    it('shows the #catch of each #try that reads a memo that holds an error', async () => {
+      const errors = watchErrors();
+      // The server waits for the memo, since a `#try` that holds no `#loading` reads it.
+      const server = await import(file('loadingReopenTwo.brm.ts'));
+      const rendering = renderParts(server.default, {});
+      await waitFor(() => expect(loadedIds()).toEqual([1]));
+      await settleUser(1);
+      const { html, state } = await rendering;
+      show(html + state);
+      await startLoader();
+      await tap('toggle');
+      await waitFor(() => expect(texts('.one')).toEqual(['ada1']));
+      await tap('toggle');
+      await tap('next');
+      await waitFor(() => expect(loadedIds()).toEqual([1, 2]));
+      await settleUser(2, new Error('boom2'));
+      await tap('toggle');
+      await waitFor(() =>
+        expect(texts('.caught')).toEqual(['one Error: boom2', 'two Error: boom2']),
+      );
+      expect(errors).toEqual([]);
+    });
+
+    /** Closes the block, loads user 2 and 3, and opens the block while both load. */
+    async function reopenWithTwoLoads(): Promise<void> {
+      await start();
+      await tap('toggle');
+      await waitFor(() => expect(texts('.user')).toEqual(['ada1']));
+      await tap('toggle');
+      await tap('next');
+      await waitFor(() => expect(loadedIds()).toEqual([1, 2]));
+      await tap('toggle');
+      await waitFor(() => expect(texts('.fallback')).toEqual(['loading']));
+      await tap('next');
+      await waitFor(() => expect(loadedIds()).toEqual([1, 2, 3]));
+    }
+
+    it('follows the latest load when the first one settles while the latest is pending', async () => {
+      const errors = watchErrors();
+      await reopenWithTwoLoads();
+      await settleUser(2);
+      await new Promise((done) => setTimeout(done, 20));
+      expect(texts('.user')).toEqual([]);
+      expect(texts('.fallback')).toEqual(['loading']);
+      await settleUser(3);
+      await waitFor(() => expect(texts('.user')).toEqual(['ada3']));
+      expect(texts('.fallback')).toEqual([]);
+      expect(errors).toEqual([]);
+    });
+
+    it('shows the body when the latest load settles before the first', async () => {
+      const errors = watchErrors();
+      await reopenWithTwoLoads();
+      await settleUser(3);
+      await waitFor(() => expect(texts('.user')).toEqual(['ada3']));
+      expect(texts('.fallback')).toEqual([]);
+      await settleUser(2);
+      await new Promise((done) => setTimeout(done, 20));
+      expect(texts('.user')).toEqual(['ada3']);
+      expect(errors).toEqual([]);
+    });
+
+    it('drops the error of a load that a newer load replaced', async () => {
+      const errors = watchErrors();
+      await reopenWithTwoLoads();
+      await settleUser(2, new Error('boom2'));
+      await settleUser(3);
+      await waitFor(() => expect(texts('.user')).toEqual(['ada3']));
+      expect(texts('.caught')).toEqual([]);
+      expect(errors).toEqual([]);
+    });
   });
 
   it('drops a body whose block closed during the wait, and opens again', async () => {

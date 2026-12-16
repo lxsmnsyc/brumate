@@ -1900,11 +1900,13 @@ class ClientGenerator {
   private emitRender(scope: Scope, body: Body, block: Block, fill: boolean): string | undefined {
     const base = scope.parent!;
     const inside = this.inside(scope);
+    const deferred = new Map<Scope, string[]>();
     const emitter = new Emitter(this.file, this.plan, this.valuePatch, {
       mode: 'client',
       outer: { inside, base, baseVar: '$$p' },
       fills: fill ? (nested) => this.createFill(nested) : undefined,
       hoist: (code) => this.hoist(code),
+      deferred,
     });
     const isItem = (block.kind === 'for' || block.kind === 'repeat') && block.body === body;
     const isCatch = block.kind === 'try' && block.fallback === body;
@@ -1924,7 +1926,7 @@ class ClientGenerator {
         emitter.line(`const ${block.reset.name} = undefined;`);
       }
     }
-    for (const line of this.prologue(inside, base)) {
+    for (const line of this.prologue(inside, base, deferred)) {
       emitter.line(line);
     }
     for (const template of this.declared(inside).slice(1)) {
@@ -2310,7 +2312,7 @@ class ClientGenerator {
   }
 
   /** Declares the outer values that a render function reads, as local variables. */
-  private prologue(inside: Scope[], base: Scope): string[] {
+  private prologue(inside: Scope[], base: Scope, deferred?: Map<Scope, string[]>): string[] {
     function isInside(scope: Scope): boolean {
       return isWithinAny(scope, inside);
     }
@@ -2323,6 +2325,8 @@ class ClientGenerator {
       }
     }
     const declarations = new Set<Declaration>();
+    // The scopes of the sites that read each declaration.
+    const readers = new Map<Declaration, Scope[]>();
     for (const site of this.model.sites) {
       // Top-level elements of a body render the style variables of the styles around it. Those of
       // the file go on the children of a component too, whatever body the render function is of.
@@ -2335,6 +2339,23 @@ class ClientGenerator {
       for (const read of site.reads) {
         if (!isInside(read.declaration.scope)) {
           declarations.add(read.declaration);
+          const scopes = readers.get(read.declaration) ?? [];
+          scopes.push(site.scope);
+          readers.set(read.declaration, scopes);
+        }
+      }
+    }
+    // The bodies of the `#try` blocks that this render function renders in place.
+    const tries: Scope[] = [];
+    if (deferred) {
+      for (const scope of this.model.scopes) {
+        if (
+          scope.block?.kind === 'try' &&
+          scope.block.body === scope.body &&
+          !inside.includes(scope) &&
+          isInside(scope)
+        ) {
+          tries.push(scope);
         }
       }
     }
@@ -2350,7 +2371,38 @@ class ClientGenerator {
       const value = this.rewriter.value(declaration, '$$p', base);
       if (value) {
         // `let`, because inline function props in the markup can assign to it. They never run here.
-        lines.push(`let ${declaration.name} = ${value};`);
+        const line = `let ${declaration.name} = ${value};`;
+        // A memo that holds an error throws at the read. Each `#try` body that reads it declares
+        // it in the body, so the `#try` catches the error. Reads outside every `#try` stay here,
+        // where an error that escapes is the right one.
+        const homes = new Set<Scope>();
+        let outside = false;
+        if (declaration.kind === 'memo' || declaration.kind === 'async-memo') {
+          for (const reader of readers.get(declaration) ?? []) {
+            // The innermost `#try` body that holds the read.
+            let home: Scope | undefined;
+            for (const scope of tries) {
+              if (isWithin(reader, scope) && (!home || isWithin(scope, home))) {
+                home = scope;
+              }
+            }
+            if (home) {
+              homes.add(home);
+            } else {
+              outside = true;
+            }
+          }
+        } else {
+          outside = true;
+        }
+        if (outside || homes.size === 0) {
+          lines.push(line);
+        }
+        for (const home of homes) {
+          const held = deferred!.get(home) ?? [];
+          held.push(line);
+          deferred!.set(home, held);
+        }
       }
     }
     return lines;
