@@ -29,6 +29,9 @@ shared:
 reserves: []
 provides: []
 depends_on:
+  - on: release-0.10.1
+    kind: hard
+    why: main is merged into release/0.11 after the patch
   - on: invariants
     kind: hard
     why: a must story of 0.11.0
