@@ -8722,6 +8722,55 @@ describe('await $memo in a component that the browser renders', () => {
     await waitFor(() => expect(users()).toEqual(['ada31 ada32']));
   });
 
+  it('gives a memo that awaits the value of an earlier memo it reads', async () => {
+    const errors: unknown[] = [];
+    function onError(event: Event): void {
+      errors.push((event as CustomEvent<{ error: unknown }>).detail.error);
+    }
+    window.addEventListener('brumate:error', onError);
+    onTestFinished(() => window.removeEventListener('brumate:error', onError));
+    await resume('readAwaitedMemoHost', {});
+    click(document.querySelector('.toggle')!);
+    await waitFor(() => expect(loadedIds()).toEqual([41]));
+    await settleUser(41);
+    await waitFor(() => expect(loadedIds()).toEqual([41, 42]));
+    await settleUser(42);
+    await waitFor(() => expect(users()).toEqual(['ada41 ada42']));
+    expect(errors).toEqual([]);
+  });
+
+  it('gives a memo that awaits the value of an earlier memo it reads in a callback', async () => {
+    const errors: unknown[] = [];
+    function onError(event: Event): void {
+      errors.push((event as CustomEvent<{ error: unknown }>).detail.error);
+    }
+    window.addEventListener('brumate:error', onError);
+    onTestFinished(() => window.removeEventListener('brumate:error', onError));
+    await resume('readAwaitedMemoNestedHost', {});
+    click(document.querySelector('.toggle')!);
+    await waitFor(() => expect(loadedIds()).toEqual([51]));
+    await settleUser(51);
+    await waitFor(() => expect(loadedIds()).toEqual([51, 52]));
+    await settleUser(52);
+    await waitFor(() => expect(users()).toEqual(['ada51 ada52']));
+    expect(errors).toEqual([]);
+  });
+
+  it('gives a memo without await the value of an earlier awaited memo it reads', async () => {
+    const errors: unknown[] = [];
+    function onError(event: Event): void {
+      errors.push((event as CustomEvent<{ error: unknown }>).detail.error);
+    }
+    window.addEventListener('brumate:error', onError);
+    onTestFinished(() => window.removeEventListener('brumate:error', onError));
+    await resume('readAwaitedMemoPlainHost', {});
+    click(document.querySelector('.toggle')!);
+    await waitFor(() => expect(loadedIds()).toEqual([61]));
+    await settleUser(61);
+    await waitFor(() => expect(users()).toEqual(['ADA61']));
+    expect(errors).toEqual([]);
+  });
+
   it('loads an async memo before the await once when it settles first', async () => {
     await resume('waitSideHost', {});
     click(document.querySelector('.toggle')!);
