@@ -1,7 +1,7 @@
 ---
 id: for-repeated-key-update
 title: A keyed #for with repeated keys keeps one row per occurrence on update
-status: todo
+status: active
 priority: must
 type: fix
 story: 
