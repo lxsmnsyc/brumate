@@ -177,6 +177,39 @@ function counterName(key: string, target: string, bucket: number): string {
   return JSON.stringify([key, target, bucket]);
 }
 
+/** The counts of this process that a store has not answered yet, by counter name. */
+const counting = new WeakMap<RateLimitStore, Map<string, Promise<unknown>>>();
+
+/** Adds one to a counter, and notes that its answer is still to come. */
+function startCount(store: RateLimitStore, name: string, ttl: number): Promise<number> {
+  const result = Promise.resolve(store.increment(name, ttl));
+  let names = counting.get(store);
+  if (!names) {
+    names = new Map();
+    counting.set(store, names);
+  }
+  const settled = Promise.all([names.get(name), result.catch(() => undefined)]);
+  names.set(name, settled);
+  // Drop the note once no later count has replaced it.
+  void settled.then(() => {
+    if (names.get(name) === settled) {
+      names.delete(name);
+    }
+  });
+  return result;
+}
+
+/**
+ * Reads the count of a counter, after the counts of this process that are
+ * still on their way to the store. A slow store would else give the last
+ * window as empty to a call right after the edge, though a call just before
+ * the edge is already counted here.
+ */
+async function readCount(store: RateLimitStore, name: string): Promise<number | undefined> {
+  await counting.get(store)?.get(name);
+  return store.get(name);
+}
+
 /**
  * The key of a request: the key of the app, or the address of the client.
  * Without either, callers would share one count, and one client could use
@@ -225,10 +258,10 @@ async function check(event: RequestEvent, options: RateLimitOptions): Promise<vo
   // request counts first, and the limit decides on the count that the store returns, so requests
   // at the same time each get their own count. A refused request counts too, so a client that
   // keeps trying stays refused until it slows down.
-  const [current, previous = 0] = await Promise.all([
-    store.increment(counterName(key, target, bucket), window * 2),
-    store.get(counterName(key, target, bucket - 1)),
-  ]);
+  const name = counterName(key, target, bucket);
+  const last = counterName(key, target, bucket - 1);
+  const counted = startCount(store, name, window * 2);
+  const [current, previous = 0] = await Promise.all([counted, readCount(store, last)]);
   const weight = 1 - elapsed / window;
   if (current + previous * weight <= options.max) {
     return;
@@ -267,6 +300,12 @@ async function check(event: RequestEvent, options: RateLimitOptions): Promise<vo
  * production, a limit with neither throws. `rateLimit.middleware(options)`
  * limits every request under a folder of routes, or of the whole app from
  * the entry.
+ *
+ * The count slides over two windows. A burst of `max` at the end of one
+ * window can be followed by up to `max - 1` calls early in the next, so up
+ * to `2 * max - 1` calls pass in any span of one window. A single aligned
+ * window never admits more than `max`. For `rateLimit.strict` that is up to
+ * 5 calls in 10 seconds.
  */
 export const rateLimit: RateLimit = Object.assign(
   (options: RateLimitOptions): Promise<void> => {
