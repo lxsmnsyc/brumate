@@ -1,7 +1,7 @@
 ---
 id: fix-await-split-hoisted-function
 title: Functions declared before an await see names declared after it in a browser render
-status: todo
+status: active
 priority: should
 type: fix
 story: 
