@@ -1818,6 +1818,16 @@ describe('resume', () => {
     await waitFor(() => expect(target.getAttribute('title')).toBe('p'));
   });
 
+  it('writes only the attribute that changed, not the others of the element', async () => {
+    await resume('spreadOrderOthers', {});
+    const target = document.querySelector('[data-order=others]')!;
+    // Other code sets an attribute that the page also writes.
+    target.setAttribute('data-a', 'dom');
+    click(document.querySelector('.order-b')!);
+    await waitFor(() => expect(target.getAttribute('data-b')).toBe('1'));
+    expect(target.getAttribute('data-a')).toBe('dom');
+  });
+
   it('adds the class of an attribute to the class of a spread when the spread updates', async () => {
     await resume('spreadOrderClass', {});
     const target = document.querySelector('[data-order=class]')!;

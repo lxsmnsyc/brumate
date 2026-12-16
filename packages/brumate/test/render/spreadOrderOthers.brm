@@ -1,0 +1,11 @@
+<script>
+  import { $signal } from 'brumate/signals';
+
+  // Two value attributes before a spread. A change of one writes that one only.
+  let a = $signal(0);
+  let b = $signal(0);
+</script>
+
+<button class="order-a" onClick=(() => a++)>A</button>
+<button class="order-b" onClick=(() => b++)>B</button>
+<div data-order="others" data-a=a data-b=b {...(a > 5 ? { title: 't' } : {})}>Text</div>

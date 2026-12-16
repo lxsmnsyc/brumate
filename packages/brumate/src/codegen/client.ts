@@ -1477,6 +1477,17 @@ class ClientGenerator {
       const value =
         parts.length > 1 ? `$$b.mergeAttributes([${parts.join(', ')}])` : (parts[0] ?? '{}');
       // A spread whose values can be promises writes each one once it settles.
+      if (attribute.kind === 'value') {
+        // An update of one attribute writes the merged value of its name only, so it does not
+        // write the other attributes again over what other code set on the element.
+        const picked = `${value}[${JSON.stringify(attribute.name)}]`;
+        const attributeName = JSON.stringify(attribute.name);
+        const write = mayBePromise(attribute.value.ast, site)
+          ? `$$b.fillValue($$s, ${JSON.stringify(`${anchor} ${attribute.name}`)}, ${picked}, ($$v) => $$b.attr($$s, ${anchor}, ${attributeName}, $$v))`
+          : `$$b.attr($$s, ${anchor}, ${attributeName}, ${picked})`;
+        this.emit(`export function ${name('u')}($$s) {\n  ${write};\n}`);
+        return;
+      }
       const helper = promised ? 'fillAttrs' : 'attrs';
       this.emit(
         `export function ${name('u')}($$s) {\n  $$b.${helper}($$s, ${anchor}, ${value}, ${JSON.stringify(own)}${this.heldRef(owner)});\n}`,
