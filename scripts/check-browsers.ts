@@ -3,16 +3,16 @@
 // which strips types). Options:
 //   --json         print the violations as JSON
 //   --files        print the files that it scans and their ignore comments, then stop
-//   --dist <dir>   also scan the .js and .css files of a build output (repeat for more folders)
+//   --dist <dir>   also scan the .js and .mjs files of a build output (repeat for more folders)
 //
 // What it scans:
 //   shipped  `packages/brumate/src/runtime` files that the browser loads (every file that the
 //            entry modules in BROWSER_ROOTS import, directly or with `import()`) and
 //            `packages/ui/src` (.ts, .css, and the `<script>` and `<style>` blocks of .brm files).
-//   built    the .js files of each --dist folder, such as `website/dist/client`. They hold the code
-//            that the compiler writes, which no source file shows. CSS of a build is left out: it is
-//            the CSS of the app, and the CSS of @brumate/ui is read from source. A `built` violation
-//            sets the exit code like a shipped one.
+//   built    the .js and .mjs files of each --dist folder, such as `website/dist/client`. They hold
+//            the code that the compiler writes, which no source file shows. CSS of a build is left
+//            out: it is the CSS of the app, and the CSS of @brumate/ui is read from source. A `built`
+//            violation sets the exit code like a shipped one.
 //   dev      `devtools*.ts` and `devtools-panel/**`, which load in the browser in dev only. They are
 //            reported apart and do not set the exit code.
 // Server-only files (`server.ts`, `codegen/**`, `vite.ts`, `cli.ts`) are not scanned.
@@ -24,12 +24,28 @@
 //
 // How a use is found:
 //   API     `new Foo`, a bare global, `Foo.name` on a global or a known global object such as
-//           `document`, and `x.name`. A name on an unknown receiver (`x.name`) is a violation
-//           only when every core interface (CORE_TYPES) that BCD lists with that name lacks it at
-//           the floor. A partial implementation in BCD counts as support.
+//           `document`, and `x.name`. A string key (`x['name']`, or a template with no `${}`) is read
+//           like a name. A name on an unknown receiver (`x.name`) is a violation only when every core
+//           interface (CORE_TYPES) that BCD lists with that name lacks it at the floor. A partial
+//           implementation in BCD counts as support.
 //   syntax  AST nodes with a BCD entry, such as `?.`, `??=`, `#x`, `static {}`, top-level await,
 //           and regex lookbehind, named groups, property escapes and flags.
 //   CSS     properties, at-rules, pseudo-classes and elements, functions, units and nesting.
+//
+// Unsure sites, in `built` files only. `role` and the `aria*` properties that reflect an attribute of
+// `Element` are also common fields of plain objects, such as the merged attributes that the compiler
+// reads. A minified build does not say which is which. So such a name is listed apart as unsure and
+// does not set the exit code, unless the receiver is an element that the script knows:
+//   - `document.body`, `.documentElement`, `.activeElement`, `.parentElement`, `.firstElementChild`,
+//     `.lastElementChild`, `.nextElementSibling` or `.previousElementSibling`,
+//   - a call of `querySelector`, `closest`, `getElementById`, `createElement`, `createElementNS` or
+//     `elementFromPoint`,
+//   - or a variable in scope whose declaration has one of these as its value.
+// What this hides from the exit code: a real use in a build on any other element. `event.target`,
+// `currentTarget`, `firstChild`, `children[0]` and the results of `querySelectorAll` come out unsure,
+// and so do parameters, destructured and loop variables, and variables assigned after their
+// declaration. `ariaNotify` and the element references (`aria*Element`, `aria*Elements`) are never
+// unsure. Source files have no unsure sites.
 //
 // Guarded uses are not reported. An API use named `N` is guarded when:
 //   1. it sits in a position that tests it: the operand of `typeof`, the left side of `in`, the left
@@ -93,6 +109,8 @@ export interface Ignore {
 // The result of the check of one script or style.
 interface Result {
   violations: Violation[];
+  // ARIA names on a receiver that may be a plain object, in built output.
+  unsure: Violation[];
   ignores: Ignore[];
   error?: string;
 }
@@ -400,7 +418,9 @@ interface Context {
   lineStarts: number[];
   lineOffset: number;
   declared: Set<string>;
+  isBuilt: boolean;
   violations: Violation[];
+  unsure: Violation[];
 }
 
 function getLineStarts(source: string): number[] {
@@ -551,23 +571,22 @@ function reportSyntax(context: Context, node: Node, name: string, path: string):
   }
 }
 
-function getName(node: Node | undefined): string | undefined {
-  if (node === undefined) {
+/** The name of a member: `x.name`, `x['name']` or a template key with no `${}`. */
+function getKey(member: Node): string | undefined {
+  const property: Node = member.property;
+  if (member.computed) {
+    // A minifier may write a string key as a template.
+    return getPlainText(property);
+  }
+  return property.type === 'Identifier' ? property.name : undefined;
+}
+
+/** The text of a string, or of a template with no `${}`. */
+function getPlainText(node: Node): string | undefined {
+  if (node.type === 'TemplateLiteral' && node.expressions.length > 0) {
     return undefined;
   }
-  if (node.type === 'Identifier' || node.type === 'PrivateIdentifier') {
-    return node.name;
-  }
-  if (node.type === 'Literal' && typeof node.value === 'string') {
-    return node.value;
-  }
-  if (node.type === 'ChainExpression') {
-    return getName(node.expression);
-  }
-  if (node.type === 'MemberExpression' && !node.computed) {
-    return node.property.name;
-  }
-  return undefined;
+  return getStaticText(node);
 }
 
 /** True when a subtree names `name` as an identifier, a member or a string. */
@@ -584,12 +603,14 @@ function mentions(node: Node | undefined, name: string): boolean {
     if (current.type === 'Literal' && current.value === name) {
       return true;
     }
-    if (
-      current.type === 'MemberExpression' &&
-      !current.computed &&
-      current.property.name === name
-    ) {
+    if (current.type === 'MemberExpression' && getKey(current) === name) {
       return true;
+    }
+    // A template names a feature as a key or as the left side of `in` only. Elsewhere it is text.
+    if (current.type === 'BinaryExpression' && current.operator === 'in') {
+      if (getPlainText(current.left) === name) {
+        return true;
+      }
     }
     for (const child of getChildren(current)) {
       stack.push(child);
@@ -732,9 +753,169 @@ function checkGlobal(context: Context, node: Node, name: string, path: Node[]): 
   checkApiPaths(context, node, name, existing, false, path);
 }
 
+// Members and methods that give an element.
+const ELEMENT_MEMBERS = new Set([
+  'documentElement',
+  'activeElement',
+  'parentElement',
+  'firstElementChild',
+  'lastElementChild',
+  'nextElementSibling',
+  'previousElementSibling',
+]);
+const ELEMENT_CALLS = new Set([
+  'querySelector',
+  'closest',
+  'getElementById',
+  'createElement',
+  'createElementNS',
+  'elementFromPoint',
+]);
+
+/**
+ * True when a name reflects an ARIA attribute of `Element` and BCD knows it on no other core type.
+ * The `aria*` members of the ARIAMixin interface are properties. A method, such as `ariaNotify`, and
+ * an element reference (`aria*Element`, `aria*Elements`) reflect no attribute value.
+ */
+function isAriaName(name: string, paths: string[]): boolean {
+  for (const path of paths) {
+    if (path !== `api.Element.${name}`) {
+      return false;
+    }
+  }
+  if (name === 'role') {
+    return true;
+  }
+  const spec = String(findFeature(`api.Element.${name}`)?.[COMPAT]?.spec_url);
+  return /^aria[A-Z]/.test(name) && spec.includes('#dom-ariamixin-') && !/Elements?$/.test(name);
+}
+
+/** True when the script knows that an expression gives an element. See the file header. */
+function isElement(node: Node, path: Node[], seen = new Set<Node>()): boolean {
+  switch (node.type) {
+    case 'ChainExpression':
+    case 'ParenthesizedExpression':
+      return isElement(node.expression, path, seen);
+    case 'AssignmentExpression':
+      return isElement(node.right, path, seen);
+    case 'SequenceExpression':
+      return isElement(node.expressions[node.expressions.length - 1], path, seen);
+    case 'LogicalExpression':
+      return isElement(node.left, path, seen) || isElement(node.right, path, seen);
+    case 'ConditionalExpression':
+      return isElement(node.consequent, path, seen) || isElement(node.alternate, path, seen);
+    case 'CallExpression': {
+      const name = node.callee.type === 'MemberExpression' ? getKey(node.callee) : undefined;
+      return name !== undefined && ELEMENT_CALLS.has(name);
+    }
+    case 'MemberExpression': {
+      const name = getKey(node);
+      if (name === undefined) {
+        return false;
+      }
+      // `body` is a field of many objects, so it counts on `document` only.
+      if (name === 'body') {
+        return node.object.type === 'Identifier' && node.object.name === 'document';
+      }
+      return ELEMENT_MEMBERS.has(name);
+    }
+    case 'Identifier': {
+      const found = findValue(node.name, path);
+      // `var a = a.parentElement` would loop.
+      if (found === undefined || seen.has(found.value)) {
+        return false;
+      }
+      seen.add(found.value);
+      // The value is read in the scope of its declaration, not of the use.
+      return isElement(found.value, found.path, seen);
+    }
+    default:
+      return false;
+  }
+}
+
+// The value of a variable and the ancestors of its declaration.
+interface Value {
+  value: Node;
+  path: Node[];
+}
+
+/** The value that the nearest declaration of `name` around a use gives it. */
+function findValue(name: string, path: Node[]): Value | undefined {
+  for (let index = path.length - 1; index >= 0; index--) {
+    const scope = path[index];
+    // Step 1: the declarations of a block, of a `switch` or of the head of a loop.
+    let statements: (Node | null | undefined)[] = [scope.init, scope.left];
+    if (Array.isArray(scope.body)) {
+      statements = scope.body;
+    } else if (scope.type === 'SwitchStatement') {
+      statements = [];
+      for (const branch of scope.cases) {
+        statements.push(...branch.consequent);
+      }
+    }
+    let declarator = findDeclarator(name, statements);
+    // Step 2: a parameter hides an outer variable, and its value is unknown.
+    const params = new Set<string>();
+    for (const param of [...(scope.params ?? []), scope.param]) {
+      collectPatternNames(param, params);
+    }
+    if (params.has(name)) {
+      return undefined;
+    }
+    // Step 3: a `var` in a nested block belongs to the function or to the file.
+    if (declarator === undefined && (scope.type === 'Program' || scope.params !== undefined)) {
+      declarator = findDeclarator(name, findVars(scope));
+    }
+    if (declarator !== undefined) {
+      // A destructured name has an unknown value.
+      if (declarator.id.type !== 'Identifier' || !declarator.init) {
+        return undefined;
+      }
+      return { value: declarator.init, path: path.slice(0, index + 1) };
+    }
+  }
+  return undefined;
+}
+
+/** The declarator of `name` among the variable declarations of a list of statements. */
+function findDeclarator(name: string, statements: (Node | null | undefined)[]): Node | undefined {
+  for (const statement of statements) {
+    const declaration: Node | undefined = statement?.declaration ?? statement ?? undefined;
+    if (declaration?.type !== 'VariableDeclaration') {
+      continue;
+    }
+    for (const declarator of declaration.declarations) {
+      const names = new Set<string>();
+      collectPatternNames(declarator.id, names);
+      if (names.has(name)) {
+        return declarator;
+      }
+    }
+  }
+  return undefined;
+}
+
+/** The `var` declarations of a function or of the file, without those of its inner functions. */
+function findVars(scope: Node): Node[] {
+  const found: Node[] = [];
+  const stack = getChildren(scope);
+  while (stack.length > 0) {
+    const node = stack.pop()!;
+    if (node.type === 'VariableDeclaration' && node.kind === 'var') {
+      found.push(node);
+    }
+    // Only a function has `params`.
+    if (node.params === undefined) {
+      stack.push(...getChildren(node));
+    }
+  }
+  return found;
+}
+
 function checkMember(context: Context, node: Node, path: Node[]): void {
-  const name = getName(node.property);
-  if (name === undefined || node.computed || node.property.type === 'PrivateIdentifier') {
+  const name = getKey(node);
+  if (name === undefined) {
     return;
   }
   const object: Node = node.object;
@@ -791,7 +972,11 @@ function checkMember(context: Context, node: Node, path: Node[]): void {
   if (candidates === undefined) {
     return;
   }
+  const count = context.violations.length;
   checkApiPaths(context, node, name, candidates, true, path);
+  if (context.isBuilt && isAriaName(name, candidates) && !isElement(object, path)) {
+    context.unsure.push(...context.violations.splice(count));
+  }
 }
 
 function checkRegex(context: Context, node: Node, pattern: string, flags: string): void {
@@ -1036,10 +1221,18 @@ function visit(context: Context, node: Node, path: Node[], functionDepth: number
   }
 }
 
-function makeContext(file: string, source: string, floor: Floor, lineOffset: number): Context {
+function makeContext(
+  file: string,
+  source: string,
+  floor: Floor,
+  lineOffset: number,
+  isBuilt: boolean,
+): Context {
   return {
     file,
     floor,
+    isBuilt,
+    unsure: [],
     lineStarts: getLineStarts(source),
     lineOffset,
     imported: new Set(),
@@ -1093,14 +1286,23 @@ function applyIgnores(violations: Violation[], ignores: Ignore[]): Violation[] {
   return kept;
 }
 
-/** Checks one JS or TS source. `lineOffset` shifts line numbers for a block inside a .brm file. */
-export function checkScript(source: string, file: string, floor: Floor, lineOffset = 0): Result {
+/**
+ * Checks one JS or TS source. `lineOffset` shifts line numbers for a block inside a .brm file.
+ * `isBuilt` marks a file of a build output, which may have unsure sites.
+ */
+export function checkScript(
+  source: string,
+  file: string,
+  floor: Floor,
+  lineOffset = 0,
+  isBuilt = false,
+): Result {
   const lang = file.endsWith('.js') || file.endsWith('.mjs') ? 'js' : 'ts';
   const result = parseSync(file.replace(/\.brm$/, '.ts'), source, { lang });
-  const context = makeContext(file, source, floor, lineOffset);
+  const context = makeContext(file, source, floor, lineOffset, isBuilt);
   const fatal = result.errors.find((error) => error.severity === 'Error');
   if (fatal !== undefined) {
-    return { violations: [], ignores: [], error: fatal.message };
+    return { violations: [], unsure: [], ignores: [], error: fatal.message };
   }
   const program = result.program as unknown as Node;
   context.declared = collectDeclared(program, context.imported);
@@ -1119,7 +1321,11 @@ export function checkScript(source: string, file: string, floor: Floor, lineOffs
       ignores.push(ignore);
     }
   }
-  return { violations: applyIgnores(context.violations, ignores), ignores };
+  return {
+    violations: applyIgnores(context.violations, ignores),
+    unsure: applyIgnores(context.unsure, ignores),
+    ignores,
+  };
 }
 
 // CSS
@@ -1192,7 +1398,7 @@ export function checkCss(source: string, file: string, floor: Floor, lineOffset 
     plain = source.replace(/\$\{[^}]*\}/g, (text) => `0${text.replace(/[^\n]/g, '')}`);
     root = parseCss(plain, { from: file });
   } catch (error) {
-    return { violations, ignores: [], error: (error as Error).message };
+    return { violations, unsure: [], ignores: [], error: (error as Error).message };
   }
   const ignores: Ignore[] = [];
   root.walk((node) => {
@@ -1255,7 +1461,7 @@ export function checkCss(source: string, file: string, floor: Floor, lineOffset 
       }
     }
   });
-  return { violations: applyIgnores(violations, ignores), ignores };
+  return { violations: applyIgnores(violations, ignores), unsure: [], ignores };
 }
 
 // Files
@@ -1398,6 +1604,7 @@ export interface Report {
   skipped: { file: string; reason: string }[];
   shipped: Violation[];
   built: Violation[];
+  unsure: Violation[];
   dependencies: Violation[];
   dev: Violation[];
   ignores: Ignore[];
@@ -1410,6 +1617,7 @@ export function scanAll(scans: Scan[], floor: Floor, root = ROOT): Report {
     skipped: [],
     shipped: [],
     built: [],
+    unsure: [],
     dependencies: [],
     dev: [],
     ignores: [],
@@ -1423,6 +1631,7 @@ export function scanAll(scans: Scan[], floor: Floor, root = ROOT): Report {
         summary.skipped.push({ file: label, reason: result.error });
       }
       found.push(...result.violations);
+      summary.unsure.push(...result.unsure);
       summary.ignores.push(...result.ignores);
     };
     if (scan.file.endsWith('.brm')) {
@@ -1440,7 +1649,7 @@ export function scanAll(scans: Scan[], floor: Floor, root = ROOT): Report {
     } else if (scan.file.endsWith('.css')) {
       run(checkCss(source, name, floor), name);
     } else {
-      run(checkScript(source, name, floor), name);
+      run(checkScript(source, name, floor, 0, scan.area === 'built'), name);
     }
     summary.scanned++;
     // One use can match a member and its receiver at the same place. Keep the first.
@@ -1470,6 +1679,11 @@ function isDependencyGuarded(violation: Violation): boolean {
     violation.feature.startsWith('javascript.builtins.Temporal') ||
     violation.feature === 'javascript.builtins.Error.stackTraceLimit'
   );
+}
+
+/** True when a report must set the exit code. */
+export function hasViolations(result: Report): boolean {
+  return result.shipped.length > 0 || result.built.length > 0;
 }
 
 function formatViolation(violation: Violation): string {
@@ -1521,11 +1735,15 @@ function main(): void {
     printGroup('shipped violations', result.shipped);
     if (dists.length > 0) {
       printGroup('built output violations', result.built);
+      printGroup(
+        'built output, unsure: an ARIA name on a receiver that may be a plain object',
+        result.unsure,
+      );
       printGroup('built output, guarded by a flag in a dependency (seroval)', result.dependencies);
     }
     printGroup('dev-only violations (devtools)', result.dev);
   }
-  if (result.shipped.length > 0 || result.built.length > 0) {
+  if (hasViolations(result)) {
     process.exitCode = 1;
   }
 }

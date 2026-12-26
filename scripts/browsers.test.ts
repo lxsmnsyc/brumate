@@ -1,4 +1,7 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import browserslist from 'browserslist';
@@ -10,10 +13,13 @@ import {
   getBlocks,
   getRuntimeFiles,
   hasFeature,
+  hasViolations,
   loadFloor,
   readQuery,
+  scanAll,
   syntaxPaths,
 } from './check-browsers.ts';
+import type { Report, Scan } from './check-browsers.ts';
 
 // A small floor, so the test does not move when browserslist data moves.
 const floor = loadFloor('chrome 103, firefox 115, safari 15.6, ios_saf 15.6');
@@ -186,6 +192,150 @@ describe('scripts', () => {
       }
     `;
     expect(names(source)).toEqual(['toReversed']);
+  });
+});
+
+describe('string keys', () => {
+  test('are read like a name', () => {
+    expect(names('document["startViewTransition"](update);')).toEqual(['startViewTransition']);
+    expect(names('document[`startViewTransition`](update);')).toEqual(['startViewTransition']);
+    expect(names('const role = el["role"];')).toEqual(['role']);
+    expect(names('list?.["toSorted"]();')).toEqual([]);
+  });
+
+  test('that the code computes are not read', () => {
+    expect(names('el[role];\nel[`to${kind}`]();')).toEqual([]);
+  });
+
+  test('count in a guard', () => {
+    expect(names('typeof document[`startViewTransition`] === `function` && run();')).toEqual([]);
+    expect(
+      names('if (`startViewTransition` in document) document[`startViewTransition`](update);'),
+    ).toEqual([]);
+    expect(names('el[`toSorted`] && el[`toSorted`]();')).toEqual([]);
+  });
+
+  test('do not make a guard of a template that is only text', () => {
+    expect(names('list.includes(`toSorted`) ? list.toSorted() : list;')).toEqual(['toSorted']);
+  });
+
+  test('do not make a guard of a template with a value', () => {
+    expect(names('`toSorted${x}` in y && list.toSorted();')).toEqual(['toSorted']);
+    expect(names('`to${x}Sorted` in y && list.toSorted();')).toEqual(['toSorted']);
+  });
+});
+
+// The names of the violations and of the unsure sites of a built file.
+function checkBuilt(source: string): [string[], string[]] {
+  const result = checkScript(source, 'chunk.js', floor, 0, true);
+  return [
+    result.violations.map((violation) => violation.name),
+    result.unsure.map((violation) => violation.name),
+  ];
+}
+
+describe('ARIA names in built output', () => {
+  test('on a plain object are unsure', () => {
+    expect(checkBuilt('const field = { role: "textbox" };\nuse(field.role);')).toEqual([
+      [],
+      ['role'],
+    ]);
+    expect(checkBuilt('use(mergeAttributes([a, b])[`role`], state.ariaLabel);')).toEqual([
+      [],
+      ['role', 'ariaLabel'],
+    ]);
+  });
+
+  test('on an element are still reported', () => {
+    expect(checkBuilt('use(document.body.role);')).toEqual([['role'], []]);
+    expect(checkBuilt('use(a.closest("li").ariaLabel);')).toEqual([['ariaLabel'], []]);
+    expect(
+      checkBuilt('const a = b.querySelector("ul") ?? b;\nfunction f() { a.role = "menu"; }'),
+    ).toEqual([['role'], []]);
+    expect(
+      checkBuilt('for (let a = b.firstElementChild; a; a = a.nextElementSibling) use(a.role);'),
+    ).toEqual([['role'], []]);
+  });
+
+  test('on the result of each element call are still reported', () => {
+    for (const call of ['querySelector', 'closest', 'getElementById', 'elementFromPoint']) {
+      expect([call, checkBuilt(`use(a.${call}(b).role);`)]).toEqual([call, [['role'], []]]);
+    }
+    expect(checkBuilt('use(document.createElement("a").role);')).toEqual([['role'], []]);
+    expect(checkBuilt('use(document.createElementNS(a, "g").role);')).toEqual([['role'], []]);
+  });
+
+  test('`body` counts on `document` only', () => {
+    expect(checkBuilt('use(response.body.role);')).toEqual([[], ['role']]);
+  });
+
+  test('follows a variable to its declaration', () => {
+    for (const source of [
+      'if (x) { var a = document.body; } use(a.role);',
+      'function f() { for (;;) { var a = document.body; break; } return a.role; }',
+      'switch (x) { case 1: const a = document.body; break; case 2: use(a.role); }',
+      'const a = document.body, b = a; function f(a) { return b.role; }',
+    ]) {
+      expect([source, checkBuilt(source)]).toEqual([source, [['role'], []]]);
+    }
+  });
+
+  test('a method and an element reference are never unsure', () => {
+    expect(checkBuilt('e.target.ariaNotify("Saved");')).toEqual([['ariaNotify'], []]);
+    expect(checkBuilt('use(a.ariaControlsElements, a.ariaActiveDescendantElement);')).toEqual([
+      ['ariaControlsElements', 'ariaActiveDescendantElement'],
+      [],
+    ]);
+  });
+
+  test('a parameter hides an outer element', () => {
+    expect(checkBuilt('const a = document.body;\nfunction f(a) { return a.role; }')).toEqual([
+      [],
+      ['role'],
+    ]);
+  });
+
+  test('other names on an unknown receiver are still reported', () => {
+    expect(checkBuilt('list.toSorted();')).toEqual([['toSorted'], []]);
+    expect(checkBuilt('e.target.setHTMLUnsafe(html);')).toEqual([['setHTMLUnsafe'], []]);
+  });
+
+  test('source files have no unsure sites', () => {
+    expect(names('use(field.role);')).toEqual(['role']);
+  });
+});
+
+// Scans one file of each area, written to a folder of its own.
+function scanPair(shipped: string, built: string): Report {
+  const folder = mkdtempSync(join(tmpdir(), 'browsers-'));
+  const scans: Scan[] = [
+    { file: join(folder, 'shipped.ts'), area: 'shipped' },
+    { file: join(folder, 'built.js'), area: 'built' },
+  ];
+  writeFileSync(scans[0].file, shipped);
+  writeFileSync(scans[1].file, built);
+  const report = scanAll(scans, floor, folder);
+  rmSync(folder, { recursive: true });
+  return report;
+}
+
+describe('report', () => {
+  test('lists unsure sites of built files only, without setting the exit code', () => {
+    const report = scanPair('export {};', 'use(field.role);');
+    expect(report.unsure.map((violation) => violation.file)).toEqual(['built.js']);
+    expect(report.built).toEqual([]);
+    expect(hasViolations(report)).toBe(false);
+  });
+
+  test('keeps the same use in a shipped file as a violation', () => {
+    const report = scanPair('use(field.role);', 'export {};');
+    expect(report.shipped.map((violation) => violation.file)).toEqual(['shipped.ts']);
+    expect(report.unsure).toEqual([]);
+    expect(hasViolations(report)).toBe(true);
+  });
+
+  test('sets the exit code for a built violation', () => {
+    expect(hasViolations(scanPair('export {};', 'use(document.body.role);'))).toBe(true);
   });
 });
 
