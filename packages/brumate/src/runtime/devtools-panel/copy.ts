@@ -375,16 +375,16 @@ async function writeClipboard(value: string): Promise<boolean> {
  * nothing when the browser has no `ClipboardItem`.
  */
 function startWrite(pending: Promise<string | undefined>): Promise<void> | undefined {
-  if (typeof ClipboardItem === 'undefined' || !navigator.clipboard?.write) {
-    return undefined;
+  if (typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
+    const blob = pending.then((value) => {
+      if (value === undefined) {
+        throw new Error('Nothing to copy');
+      }
+      return new Blob([value], { type: 'text/plain' });
+    });
+    return navigator.clipboard.write([new ClipboardItem({ 'text/plain': blob })]);
   }
-  const blob = pending.then((value) => {
-    if (value === undefined) {
-      throw new Error('Nothing to copy');
-    }
-    return new Blob([value], { type: 'text/plain' });
-  });
-  return navigator.clipboard.write([new ClipboardItem({ 'text/plain': blob })]);
+  return undefined;
 }
 
 /**

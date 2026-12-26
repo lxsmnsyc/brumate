@@ -152,12 +152,13 @@ function clearNames(named: Set<HTMLElement>): void {
 
 /** Starts the transition, with `types` when the browser knows them. */
 function begin(update: () => unknown, types: string[]): ViewTransition {
-  // Browsers that have transitions without types take only a callback.
+  // Browsers that have transitions without types take only a callback. The callers test that the
+  // browser has `startViewTransition`, and `?.` repeats that test where `pnpm check:browsers` reads it.
   return types.length > 0 &&
     typeof ViewTransition !== 'undefined' &&
     'types' in ViewTransition.prototype
-    ? document.startViewTransition({ update, types })
-    : document.startViewTransition(update);
+    ? document.startViewTransition?.({ update, types })
+    : document.startViewTransition?.(update);
 }
 
 /**

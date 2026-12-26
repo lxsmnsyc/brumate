@@ -1148,8 +1148,10 @@ export function toCleanup(value: unknown): (() => unknown) | undefined {
     return value as () => unknown;
   }
   if (typeof value === 'object' && value !== null) {
+    // Browsers of the floor can lack `Symbol.dispose`, so it is tested before it is a key.
     const dispose =
-      (value as AsyncDisposable)[Symbol.asyncDispose] ?? (value as Disposable)[Symbol.dispose];
+      (value as AsyncDisposable)[Symbol.asyncDispose] ??
+      (Symbol.dispose ? (value as Disposable)[Symbol.dispose] : undefined);
     if (typeof dispose === 'function') {
       return () => dispose.call(value);
     }

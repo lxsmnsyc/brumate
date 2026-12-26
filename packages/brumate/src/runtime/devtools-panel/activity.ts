@@ -295,7 +295,7 @@ function collectRows(state: DevtoolsState): Row[] {
     });
   }
   // Array#sort is stable, so rows with the same time keep the order above.
-  return rows.toSorted((a, b) => a.time - b.time);
+  return [...rows].sort((a, b) => a.time - b.time);
 }
 
 /** Marks the writes, effects and calls that a handler caused, so they hang under it. */
