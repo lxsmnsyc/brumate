@@ -40,6 +40,7 @@ CI runs `pnpm check:browsers` on the source of the client runtime and of `@bruma
 
 - Firefox before 144 and Safari before 18 have no view transitions. `transition()` and navigation update the page without an animation.
 - View transition classes need Chrome or Edge 125, Firefox 144 or Safari 18.2. Types need Chrome or Edge 125, Firefox 147 or Safari 18.2. In older browsers of the table, CSS rules that select them do nothing.
+- In Chrome and Edge 111, a form that posts to a server function sends an image button as its name and value, not as `name.x` and `name.y`. An image button without a name sends nothing. A submit input with a name and no `value` sends an empty string.
 - Chrome on macOS before 147 ignores the `ContextMenu` key, so `ContextMenu` of `@brumate/ui` does not open from that key.
 
 ## Older browsers

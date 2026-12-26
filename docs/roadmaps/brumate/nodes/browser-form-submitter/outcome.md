@@ -2,10 +2,10 @@
 
 ## Built
 
-- `packages/brumate/src/runtime/read-form.ts`, `readForm(form, submitter)`. It probes for the second argument of `FormData`. A browser that has it reads the form as before. Without it, hidden fields before the button stand for the button, so its entries are at its place in the order of the form.
+- `packages/brumate/src/runtime/read-form.ts`, `readForm(form, submitter)`. It probes for the second argument of `FormData`. A browser that has it reads the form as before. Without it, one hidden field before the button stands for the button, so its entry is at its place in the order of the form.
 - `rpc.ts` (`$action` forms) and `loader.ts` (forms that the loader posts) read forms with it.
 - `scripts/check-browsers.ts` reports arguments and options that the floor lacks. Option keys and versions come from BCD. The positions of parameters are listed in `PARAMETERS`, since BCD does not give them. A function with a probe (`try { new X(a, b); } catch`) is not reported. See the file header.
-- `check:browsers` now reads `loader.ts`, `static-loader.ts`, `env.ts`, `gather.ts` and `values.ts`. A test compares the exports of the package with the files that it reads.
+- `check:browsers` now reads `loader.ts`, `static-loader.ts`, `env.ts`, `gather.ts`, `values.ts` and `packages/brumate/forms`. A test compares the exports of the package with the files that it reads.
 - `examples/nitro/src/routes/choose.brm` and three steps of `e2e/suites/nitro.mjs`.
 
 ## Proof
@@ -27,7 +27,7 @@ All BCD sub-entries of functions that are above the floor, against the calls of 
 - `addEventListener` options (`capture`, `passive`, `once`, `signal`), `focus({ preventScroll })`, `scrollIntoView({ block })`, `attachShadow({ mode })` (devtools), `fetch` and `Request` init (`method`, `headers`, `body`, `signal`, `duplex`), `createElementNS`, `getContext('2d')`, `URLSearchParams`, `JSON.parse` (no reviver context), `Intl` constructors.
 - One finding besides `FormData`: `duplex: 'half'` in `serial.ts`. Firefox and Safari lack it and cannot send a stream body at all, so the check lists it as harmless.
 - Three findings in the builds of `examples/ui` and the website: `roundingIncrement: 1`, `roundingMode: 'halfExpand'` and `roundingPriority: 'auto'` of `@internationalized/number`. All are the defaults, so the check does not report these values.
-- With every example build and the website build as `--dist`: no report of an argument or option. 15 reports of API names remain, all in the website build (the compiler that it runs in the page, and guarded uses). This change does not touch how names are found.
+- With every example build and the website build as `--dist`: no report of an argument or option. 15 reports of API names remain (13 after `browser-docs`), all in the website build (the compiler that it runs in the page, and guarded uses). This change does not touch how names are found.
 
 The check does not see an option that is built apart from its call, such as with `Object.assign`, or a positional parameter that `PARAMETERS` does not list.
 

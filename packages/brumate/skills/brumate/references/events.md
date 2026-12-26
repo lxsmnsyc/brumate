@@ -99,6 +99,7 @@ A handler runs after the event has finished dispatching, so the browser has acte
 - `viewTransitionName=(expr)` is the name, to pair an element of one page with the element of the next one: ``<img viewTransition="photo" viewTransitionName=(`photo-${photo.id}`) src={photo.src}>``.
 - `brumate({ navigate: { transition: true } })` in the plugin options changes pages inside a view transition. The marks work there too.
 - The transition holds the writes that the handler makes before its first `await`. `transition(handler, ...types)` gives types, which CSS matches with `:active-view-transition-type(type)`.
+- Classes need Chrome or Edge 125, Firefox 144 or Safari 18.2, and types need Chrome or Edge 125, Firefox 147 or Safari 18.2. Older browsers ignore their rules.
 - A transition of a handler does not start with `prefers-reduced-motion`. A navigation does not check it, so switch the animation off in CSS.
 
 ## Cancel from a part

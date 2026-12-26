@@ -2,7 +2,7 @@
 
 ## Built
 
-- `website/docs/browsers.md`, in the Reference group of the sidebar and linked from the introduction. It names the floor, what tests and what lint cover, two limits and how to set a lower `build.target`.
+- `website/docs/browsers.md`, in the Reference group of the sidebar and linked from the introduction. It names the floor, what tests and what lint cover, the limits and how to set a lower `build.target`.
 - `README.md` states the floor in one line and links the page.
 - `.github/workflows/test.yml` runs `pnpm check:browsers` and `pnpm test:scripts` after lint.
 - `FormFilterBarDemo.brm` sorts the filtered copy with `sort`.
