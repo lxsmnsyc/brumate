@@ -1,7 +1,7 @@
 ---
 id: browser-docs
 title: Document the supported browsers and check them in CI
-status: todo
+status: active
 priority: must
 type: docs
 story: browser-support
@@ -61,6 +61,9 @@ Add the page `website/docs/browsers.md` and run `pnpm check:browsers` in CI, so 
 - `packages/ui/README.md`, `website/ui/introduction.md` and `website/ui/influences.md` already name the floor beside the 95% usage rule of `@brumate/ui`. Keep the new page consistent with them.
 - Two places of the website fail in Firefox 114 (review of browser-check-built, 2026-12-26). `website/ui/demos/FormFilterBarDemo.brm:25` calls `toSorted` (Firefox 115): use a copy with `sort`. `website/src/components/CopyMarkdown.brm:12` uses `ClipboardItem` (Firefox 127), so "Copy Markdown" does nothing: test for it, and fall back to `navigator.clipboard.writeText`, as `devtools-panel/copy.ts` does. The website is not part of the promise of the story, and CI does not run the check on its build: the playground bundles server code and postcss, which give 12 more sites.
 - The build target does not change, so no changeset is needed for the build. Add one only if the page or README count as user-visible in this repo's practice (they do not: docs need none).
+
+- What was tested (browser-old-engines, 2026-12-26): the e2e suites pass on macOS in the current Chrome, in Chrome for Testing 113 (the first stable 113, the oldest release with an official download) and in the Chromium snapshot 111.0.5563.0, which is a pre-release build of 111. No released 111 or 112, no Firefox and no Safari was run: those are checked by lint only. Nobody needs `contain` for view transitions; that rule was only in builds before 111.0.5563.22. Chrome on macOS ignores the `ContextMenu` key before 147, so `ContextMenu` of `@brumate/ui` does not open from that key there.
+- The runs in 111 and 113 are done by hand (`pnpm e2e --chrome 111`), not in CI. Do not say that CI covers them.
 
 ## Acceptance
 

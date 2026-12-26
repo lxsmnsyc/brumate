@@ -1,7 +1,8 @@
 ---
 id: browser-old-engines
 title: Run the e2e smoke tests in the oldest Chrome and Firefox of the floor
-status: active
+status: done
+spent: 449104
 priority: must
 type: feature
 story: browser-support
