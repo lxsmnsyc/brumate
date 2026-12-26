@@ -39,7 +39,7 @@ import { leaveGuesses, settled } from './guesses.ts';
 import { failBoundary, replaceTry } from './errors.ts';
 import { callable, handle, isBox, resetHandler } from './handlers.ts';
 import { refresh } from './insert.ts';
-import { removeScope, resetIds, treeChanged } from './scopes.ts';
+import { removeScope, resetIds } from './scopes.ts';
 import {
   DEV,
   comments,
@@ -219,7 +219,6 @@ function addScopes(state: PageState, root: string): Scope[] {
       if (scope.p) {
         (scope.p.children ??= new Set()).add(scope);
       }
-      treeChanged();
     }
     if (record.o !== undefined) {
       scope.o = scopes.get(record.o);

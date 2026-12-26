@@ -47,14 +47,6 @@ export function findRoot(scope: Scope): Scope {
   return current;
 }
 
-/** Counts changes to the scope tree, so `run` knows when the descendants it found are out of date. */
-export let treeChanges: number = 0;
-
-/** Counts a change to the scope tree that `addScopes` makes. */
-export function treeChanged(): void {
-  treeChanges++;
-}
-
 export function descendants(scope: Scope, kind: number, result: Scope[] = []): Scope[] {
   for (const child of scope.children ?? []) {
     if (child.k === kind) {
@@ -155,7 +147,6 @@ export function removeScope(scope: Scope): void {
   }
   scope.p?.children?.delete(scope);
   scope.o?.owned?.delete(scope);
-  treeChanges++;
 }
 
 /**
@@ -372,7 +363,6 @@ export function createScope(
   if (parentScope) {
     (parentScope.children ??= new Set()).add(created);
   }
-  treeChanges++;
   scopes.set(id, created);
   return id;
 }

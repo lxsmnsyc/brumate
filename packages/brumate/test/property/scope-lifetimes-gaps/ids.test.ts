@@ -1,34 +1,22 @@
 // @vitest-environment happy-dom
 /* oxlint-disable vitest/no-conditional-expect -- A model test checks the runtime after the step that ran, so the checks follow the kind of step. */
 /**
- * Scope IDs and the change counter of the scope tree, on the runtime alone (SCP-07, SCP-09).
+ * Scope IDs, on the runtime alone (SCP-07).
  *
  * SCP-07 (website/docs/page-format.md, scopes.ts "Scopes that the client creates get negative
  * IDs"): the scopes that the browser makes get the IDs -1, -2, -3 and so on, one after the other
  * and never again, so no ID equals one that the server writes (zero or more). `resetIds` starts
  * again at -1, for the next page. The IDs of a server render are never negative.
  *
- * SCP-09: `treeChanges` goes up with each change of the scope tree: a scope that is made, a scope
- * that is removed. The model snapshots the descendants of every scope before and after a step. A
- * step that changed any list of descendants has gone up in `treeChanges`, so a list that was cached
- * under an older count is never read after a change. The count never goes down.
- *
- * The model keeps the live scopes, by ID, with their parent. It knows nothing of the tables.
+ * The model keeps the next ID and the IDs given since the last reset. It knows nothing of the
+ * tables.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import * as fc from 'fast-check';
 import { assertProperty } from '../support/run.ts';
-import {
-  createScope,
-  descendants,
-  destroy,
-  removeScope,
-  resetIds,
-  treeChanges,
-} from '../../../src/runtime/client/scopes.ts';
+import { createScope, destroy, removeScope, resetIds } from '../../../src/runtime/client/scopes.ts';
 import * as scopeModule from '../../../src/runtime/client/scopes.ts';
 import { scopes } from '../../../src/runtime/client/state.ts';
-import type { ScopeId } from '../../../src/runtime/shared.ts';
 import { render } from '../../../src/runtime/server.ts';
 import { prepare, release, serverComponent } from '../scope-lifetimes/pages.ts';
 import { arbitraryScenario } from '../scope-lifetimes/model.ts';
@@ -57,36 +45,6 @@ const operation: fc.Arbitrary<Operation> = fc.oneof(
   { weight: 2, arbitrary: fc.record({ kind: fc.constant('destroy' as const), pick: fc.nat(30) }) },
   { weight: 1, arbitrary: fc.constant({ kind: 'again' as const }) },
 );
-
-/** The lists of descendants of every live scope, by kind, as one string each. */
-function snapshot(): Map<ScopeId, string> {
-  const found = new Map<ScopeId, string>();
-  for (const [id, scope] of scopes) {
-    const parts: string[] = [];
-    for (const kind of [1, 2, 3]) {
-      parts.push(
-        descendants(scope, kind)
-          .map((child) => child.id)
-          .join(','),
-      );
-    }
-    found.set(id, parts.join('|'));
-  }
-  return found;
-}
-
-/** True when a scope is live, or a list of descendants differs between two snapshots. */
-function differs(before: Map<ScopeId, string>, after: Map<ScopeId, string>): boolean {
-  if (before.size !== after.size) {
-    return true;
-  }
-  for (const [id, value] of after) {
-    if (before.get(id) !== value) {
-      return true;
-    }
-  }
-  return false;
-}
 
 describe('client scope IDs (SCP-07)', { timeout: 120_000 }, () => {
   it('counts down from -1 and never gives an ID twice until `resetIds`', async () => {
@@ -160,59 +118,5 @@ describe('client scope IDs (SCP-07)', { timeout: 120_000 }, () => {
         }
       });
     });
-  });
-});
-
-describe('treeChanges (SCP-09)', { timeout: 120_000 }, () => {
-  it('goes up with every change of a list of descendants, and never down', async () => {
-    await assertProperty(fc.array(operation, { minLength: 1, maxLength: 40 }), (operations) => {
-      resetRuntime();
-      for (const step of operations) {
-        const live = [...scopes.values()];
-        const before = snapshot();
-        const count = treeChanges;
-        if (step.kind === 'again') {
-          resetIds();
-        } else if (step.kind === 'make') {
-          const parent = live.length > 0 ? live[(step.parent ?? 0) % live.length] : undefined;
-          createScope(step.scopeKind, step.parent === undefined ? undefined : parent);
-          // A scope that is made is a change of the tree, with or without a parent.
-          expect(treeChanges, 'after a scope was made').toBeGreaterThan(count);
-        } else if (live.length > 0) {
-          const scope = live[step.pick % live.length]!;
-          if (step.kind === 'remove') {
-            removeScope(scope);
-          } else {
-            destroy(scope);
-          }
-          expect(treeChanges, 'after a scope was removed').toBeGreaterThan(count);
-        }
-        expect(treeChanges, 'never down').toBeGreaterThanOrEqual(count);
-        if (differs(before, snapshot())) {
-          expect(treeChanges, 'a list of descendants changed').toBeGreaterThan(count);
-        }
-      }
-    });
-  });
-
-  it('goes up by one for each scope that `destroy` removes', async () => {
-    await assertProperty(
-      fc.array(fc.option(fc.nat(30), { nil: undefined }), { minLength: 1, maxLength: 20 }),
-      (parents) => {
-        resetRuntime();
-        const made: number[] = [];
-        for (const pick of parents) {
-          const live = [...scopes.values()];
-          made.push(createScope(1, pick === undefined ? undefined : live[pick % live.length]));
-        }
-        const count = treeChanges;
-        // The first scope has no parent, so it is the root of the others that picked it.
-        const root = scopes.get(made[0]!)!;
-        const size = scopes.size;
-        destroy(root);
-        const gone = size - scopes.size;
-        expect(treeChanges - count).toBe(gone);
-      },
-    );
   });
 });
