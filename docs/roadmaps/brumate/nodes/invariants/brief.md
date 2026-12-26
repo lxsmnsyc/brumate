@@ -45,4 +45,4 @@ List the invariants the code relies on but never states, and for each one either
 - [ ] `inventory.md` lists every invariant found with its source and covering test, and no row lacks a cover.
 - [ ] Every counterexample has an `it.fails` test and a fix node in 0.11.0, or is recorded as an accepted divergence with a reason.
 - [ ] The property suite runs in under 3 minutes with default run counts, and `pnpm test`, `pnpm lint`, `pnpm format:check` and `pnpm typecheck` pass on the story branch.
-- [ ] No file under `packages/*/src` changes in this story; fixes land in their own nodes.
+- [ ] No test node changes a file under `packages/*/src`; fixes land in their own nodes.
