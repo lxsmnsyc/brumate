@@ -1,7 +1,7 @@
 ---
 id: for-else-cleanup
 title: The fallback of a for block runs its cleanups when rows arrive
-status: todo
+status: active
 priority: must
 type: fix
 story: invariants
