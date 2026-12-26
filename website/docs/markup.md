@@ -231,6 +231,7 @@ const stop = cancelWhen(form, 'submit', () => form.hasAttribute('data-pending'))
 - The transition holds the writes that the handler makes before its first `await`, and the page changes when that part returns. Writes after it, such as after a server call, change the page without an animation.
 - When the code of the page has not loaded yet, the transition waits for it. The browser keeps the old page on screen until then.
 - `transition(handler, ...types)` gives the transition types, which CSS matches with `:active-view-transition-type(type)`.
+- Classes and types need newer browsers than view transitions do. See [Supported browsers](./browsers.md#limits).
 - Without view transitions, or with `prefers-reduced-motion`, the handler runs as it is.
 - It nests with the other wrappers, in any order: `transition(prevent(save))`.
 - The browser runs one view transition at a time, and blocks clicks while it runs. Keep them short, and use CSS transitions for changes that repeat fast, such as typing.

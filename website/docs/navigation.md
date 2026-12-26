@@ -292,13 +292,13 @@ header {
 }
 ```
 
-In a browser without view transitions, the page changes at once.
+In a browser without view transitions, the page changes at once. `:active-view-transition-type()` needs Chrome or Edge 125, Firefox 147 or Safari 18.2. Older browsers ignore its rules. See [Supported browsers](./browsers.md#limits).
 
 ### Marking elements
 
 Two attributes mark an element for a transition, in a navigation with `transition: true` and in a handler wrapped in `transition()`:
 
-- `viewTransition="card"` is a class of the element, which CSS matches as `::view-transition-group(.card)`. The core gives the element a name of its own, `card-<n>`. An element that a keyed `#for` moves keeps its name and slides, a new one fades in and a removed one fades out.
+- `viewTransition="card"` is a class of the element, which CSS matches as `::view-transition-group(.card)`. The core gives the element a name of its own, `card-<n>`. An element that a keyed `#for` moves keeps its name and slides, a new one fades in and a removed one fades out. The class needs Chrome or Edge 125, Firefox 144 or Safari 18.2, and older browsers ignore the rules that match it.
 - `viewTransitionName=(expr)` is the name, to pair an element of one page with the element of the next one.
 
 ```brm

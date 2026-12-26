@@ -64,6 +64,11 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
       - run: pnpm lint
+      # Looks in the shipped client source for features that the oldest supported browsers lack.
+      # It can miss a use.
+      - run: pnpm check:browsers
+      # The check's own tests, which fail when Vite's default target moves.
+      - run: pnpm test:scripts
       - run: pnpm format:check
       - run: pnpm typecheck
 
