@@ -1,7 +1,8 @@
 ---
 id: ui-reopen-max-height
 title: A popover reopened while it leaves still follows its trigger
-status: active
+status: done
+spent: 187480
 priority: must
 type: fix
 story: browser-support
