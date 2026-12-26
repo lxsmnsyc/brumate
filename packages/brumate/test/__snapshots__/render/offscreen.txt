@@ -44,6 +44,7 @@ export default async function Offscreen($$props: Record<string, any>, $$ctx: $$b
       $$html += "<!--b" + $$s2 + ":7:-1--><!--/b-->";
     }
     $$ctx.leave();
+    $$html += "<!--q5:" + $$s2 + "-->";
     const $$portal0 = await (async () => {
       let $$html = '';
       const $$s5 = $$ctx.scope(5, $$s2);
@@ -227,7 +228,7 @@ export function e33($$s) {
 const $$k4 = $$b.template("<p b-x=\"0\" b-c-1oupne3 class=\"inner\">Inner </p>", 1);
 const $$k5 = $$b.template("<p b-x=\"0\" b-c-1oupne3 class=\"late\">Late </p>", 1);
 const $$k6 = $$b.template("<!--x0--><aside b-x=\"1\" b-c-1oupne3 class=\"portal-a\">Portal </aside><!--/P-->", 2);
-const $$k7 = $$b.template("<template b-x=\"0\" b-client=\"idle=Offscreen_1oupne3#c16\"></template><template b-x=\"1\" b-listen=\"window\" b-on=\"keydown=Offscreen_1oupne3#h17\"></template><section b-c-1oupne3 class=\"panel-a flex\"><input b-x=\"2\" b-c-1oupne3 class=\"draft\" b-on=\"input=Offscreen_1oupne3#h19\"><p b-x=\"3\" b-c-1oupne3 class=\"draft-text\"></p><!--x4--></section><p b-c-1oupne3 class=\"inline\" style=\"display: grid\">Inline</p><p b-x=\"5\" b-c-1oupne3 class=\"styled\">Styled</p>Count <!--x6--><!--x7--><!--x8-->", 9, undefined, 1);
+const $$k7 = $$b.template("<template b-x=\"0\" b-client=\"idle=Offscreen_1oupne3#c16\"></template><template b-x=\"1\" b-listen=\"window\" b-on=\"keydown=Offscreen_1oupne3#h17\"></template><section b-c-1oupne3 class=\"panel-a flex\"><input b-x=\"2\" b-c-1oupne3 class=\"draft\" b-on=\"input=Offscreen_1oupne3#h19\"><p b-x=\"3\" b-c-1oupne3 class=\"draft-text\"></p><!--x4--></section><p b-c-1oupne3 class=\"inline\" style=\"display: grid\">Inline</p><p b-x=\"5\" b-c-1oupne3 class=\"styled\">Styled</p>Count <!--x6--><!--x7--><!--x8--><!--x9-->", 10, undefined, 1);
 export function r2($$p) {
   let $$html = '';
   let inner = $$b.get($$p, 2);
@@ -249,7 +250,7 @@ export function r2($$p) {
     $$b.appendText($$s4, 0, $$e[0], (count));
     return $$f;
   };
-  const $$e = $$b.clone($$k7), $$f = $$e[9];
+  const $$e = $$b.clone($$k7), $$f = $$e[10];
   $$b.keep($$s2, 0, $$e[0]);
   $$b.keep($$s2, 1, $$e[1]);
   $$b.setAttr($$e[2], "value", (draft));
@@ -261,6 +262,7 @@ export function r2($$p) {
   $$b.keep($$s2, 5, $$e[5]);
   $$b.keepText($$s2, 6, $$e[6], (count));
   $$b.place($$e[7], $$b.branchNodes($$s2, 7, (count > 1) ? 0 : -1, [$$body1]));
+  $$b.nameComment($$e[8], "q5:" + $$s2);
   const $$portal2 = (() => {
     let $$html = '';
     const $$s5 = $$b.createScope(5, $$s2, undefined, 1);
@@ -270,7 +272,7 @@ export function r2($$p) {
     return $$f;
   })();
   $$b.addPortal($$portal2);
-  $$b.place($$e[8], $$b.componentNodes(OffscreenChild, { "value": (count) }, undefined, $$s2, 8));
+  $$b.place($$e[9], $$b.componentNodes(OffscreenChild, { "value": (count) }, undefined, $$s2, 8));
   $$b.setSlots($$s2, [draft]);
   return $$f;
 }
@@ -337,7 +339,7 @@ const $$css = ".flex:where([b-c-1oupne3]) {\n    display: flex;\n  }";
 const $$t0 = $$b.template("<p b-x=\"0\" b-c-1oupne3 class=\"inner\">Inner </p>", 1);
 const $$t1 = $$b.template("<p b-x=\"0\" b-c-1oupne3 class=\"late\">Late </p>", 1);
 const $$t2 = $$b.template("<!--x0--><aside b-x=\"1\" b-c-1oupne3 class=\"portal-a\">Portal </aside><!--/P-->", 2);
-const $$t3 = $$b.template("<template b-x=\"0\" b-client=\"idle=Offscreen_1oupne3#c16\"></template><template b-x=\"1\" b-listen=\"window\" b-on=\"keydown=Offscreen_1oupne3#h17\"></template><section b-c-1oupne3 class=\"panel-a flex\"><input b-x=\"2\" b-c-1oupne3 class=\"draft\" b-on=\"input=Offscreen_1oupne3#h19\"><p b-x=\"3\" b-c-1oupne3 class=\"draft-text\"></p><!--x4--></section><p b-c-1oupne3 class=\"inline\" style=\"display: grid\">Inline</p><p b-x=\"5\" b-c-1oupne3 class=\"styled\">Styled</p>Count <!--x6--><!--x7--><!--x8-->", 9, undefined, 1);
+const $$t3 = $$b.template("<template b-x=\"0\" b-client=\"idle=Offscreen_1oupne3#c16\"></template><template b-x=\"1\" b-listen=\"window\" b-on=\"keydown=Offscreen_1oupne3#h17\"></template><section b-c-1oupne3 class=\"panel-a flex\"><input b-x=\"2\" b-c-1oupne3 class=\"draft\" b-on=\"input=Offscreen_1oupne3#h19\"><p b-x=\"3\" b-c-1oupne3 class=\"draft-text\"></p><!--x4--></section><p b-c-1oupne3 class=\"inline\" style=\"display: grid\">Inline</p><p b-x=\"5\" b-c-1oupne3 class=\"styled\">Styled</p>Count <!--x6--><!--x7--><!--x8--><!--x9-->", 10, undefined, 1);
 const $$t4 = $$b.template("<section b-x=\"0\" b-c-1oupne3 class=\"panel-b\">B </section>", 1);
 const $$t5 = $$b.template("<button b-x=\"0\" b-c-1oupne3 class=\"tab-a\" b-on=\"click=Offscreen_1oupne3#h7\">A</button><button b-x=\"1\" b-c-1oupne3 class=\"tab-b\" b-on=\"click=Offscreen_1oupne3#h8\">B</button><button b-x=\"2\" b-c-1oupne3 class=\"bump\" b-on=\"click=Offscreen_1oupne3#h9\">Bump</button><button b-x=\"3\" b-c-1oupne3 class=\"toggle-inner\" b-on=\"click=Offscreen_1oupne3#h10\">Inner</button><button b-x=\"4\" b-c-1oupne3 class=\"remove\" b-on=\"click=Offscreen_1oupne3#h11\">Remove</button><button b-x=\"5\" b-c-1oupne3 class=\"restyle\" b-on=\"click=Offscreen_1oupne3#h12\">Restyle</button><main b-c-1oupne3><!--x6--><!--x7--><!--x8--><!--/b--></main>", 9);
 
@@ -372,7 +374,7 @@ export default function Offscreen($$props: Record<string, any>): string | Docume
       $$b.appendText($$s4, 0, $$e[0], (count));
       return $$f;
     };
-    const $$e = $$b.clone($$t3), $$f = $$e[9];
+    const $$e = $$b.clone($$t3), $$f = $$e[10];
     $$b.keep($$s2, 0, $$e[0]);
     $$b.keep($$s2, 1, $$e[1]);
     $$b.setAttr($$e[2], "value", (draft));
@@ -384,6 +386,7 @@ export default function Offscreen($$props: Record<string, any>): string | Docume
     $$b.keep($$s2, 5, $$e[5]);
     $$b.keepText($$s2, 6, $$e[6], (count));
     $$b.place($$e[7], $$b.branchNodes($$s2, 7, (count > 1) ? 0 : -1, [$$body2]));
+    $$b.nameComment($$e[8], "q5:" + $$s2);
     const $$portal3 = (() => {
       let $$html = '';
       const $$s5 = $$b.createScope(5, $$s2, undefined, 1);
@@ -393,7 +396,7 @@ export default function Offscreen($$props: Record<string, any>): string | Docume
       return $$f;
     })();
     $$b.addPortal($$portal3);
-    $$b.place($$e[8], $$b.componentNodes(OffscreenChild, { "value": (count) }, undefined, $$s2, 8));
+    $$b.place($$e[9], $$b.componentNodes(OffscreenChild, { "value": (count) }, undefined, $$s2, 8));
     $$b.setSlots($$s2, [draft]);
     return $$f;
   };
@@ -448,6 +451,7 @@ Offscreen.brumateId = "Offscreen_1oupne3";
 <p b-c-1oupne3 class="styled" style="color: red" b-b="0.0:5">Styled</p>Count <!--t0.0:6-->0<!--/t-->
 <!--b0.0:7:-1-->
 <!--/b-->
+<!--q5:0.0-->
 <span class="child">Child <!--t0.2:0-->0<!--/t-->
 </span>
 <!--/b-->

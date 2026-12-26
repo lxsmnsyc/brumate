@@ -2,7 +2,7 @@
 
 import { HAS_ROOT_WAIT, HAS_WINDOWS } from '../features.ts';
 import { parseId } from '../shared.ts';
-import { blockStart, clear, rangeEnd } from './blocks.ts';
+import { blockStart, clear, parkedRows, rangeEnd } from './blocks.ts';
 import type { Render } from './branches.ts';
 import { insertHTML, refresh } from './insert.ts';
 import { destroyNodes, disposeKinds, inPlace, removeBlock } from './scopes.ts';
@@ -402,6 +402,21 @@ export function windowList(
         destroyNodes(scope, parked.nodes.firstChild, null, [parked.scope]);
       }
     }
+    // The rows out of view on one side, worked out only when a block closes, from the keys of
+    // this draw. The array and what a key reads can have changed since, so no key runs again.
+    function findParked(above: boolean): { scope: Scope; nodes: Node }[] {
+      const order = [...keys];
+      const rows: { scope: Scope; nodes: Node }[] = [];
+      for (const id of above ? order.slice(0, from) : order.slice(from)) {
+        const row = window.parked.get(id);
+        if (row) {
+          rows.push(row);
+        }
+      }
+      return rows;
+    }
+    parkedRows.set(before, () => findParked(true));
+    parkedRows.set(after, () => findParked(false));
     before.style.height = `${from * size}px`;
     after.style.height = `${(count - to) * size}px`;
     // The height of an item, from those that rendered.

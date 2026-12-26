@@ -427,7 +427,7 @@ function shiftFor(state: Element | null, requested: number): Shift | undefined {
 }
 
 // An ID inside a `#loading` body is the boundary's ID, a dot and more, such as `5.1`.
-const COMMENT_IDS = /^([tb])([\d.]+)(:.*)$|^([ilP])([\d.]+)$/;
+const COMMENT_IDS = /^([tb])([\d.]+)(:.*)$|^([ilP]|q\d+:)([\d.]+)$/;
 /** Attributes that hold a scope ID, then `:` and more. */
 const SCOPED = ['b-b', 'b-result'];
 /** Attributes that hold only a scope or boundary ID. */

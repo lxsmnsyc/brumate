@@ -638,8 +638,8 @@ export function clonedTemplate(
       list[index + 1] = { static: nextStatic!.slice(end[0].length) };
       continue;
     }
-    // A comment that names a scope, such as `<!--i`, the scope, `-->`.
-    const named = /<!--([a-zA-Z])$/.exec(reader.html);
+    // A comment that names a scope, such as `<!--i`, the scope, `-->`, or `<!--q3:`, the scope.
+    const named = /<!--([a-zA-Z](?:\d+:)?)$/.exec(reader.html);
     if (SCOPE.test(code) && named && nextStatic?.startsWith('-->')) {
       reader.takeBack(named[0], 'text');
       const mark = writes.length;
