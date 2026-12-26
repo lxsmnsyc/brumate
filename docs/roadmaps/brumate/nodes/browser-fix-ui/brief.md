@@ -1,7 +1,7 @@
 ---
 id: browser-fix-ui
 title: Clear the @brumate/ui violations of the browser floor
-status: todo
+status: active
 priority: must
 type: fix
 story: browser-support
@@ -21,6 +21,7 @@ fulfilled_by:
 gate: false
 owns:
   - packages/ui/src/**
+  - .changeset/**
 shared: []
 reserves: []
 provides: []
@@ -42,6 +43,7 @@ Rewrite each use of a JS API, syntax or CSS feature in `packages/ui/src` that th
 - Left from the frozen list of browser-compat-check under that floor:
   - `CalendarGrid.brm:52` `calendar.ariaLabel` (Firefox 119): a false positive, `calendar` is the context object of `calendar.ts:75`. Rename the field or mark the line with the script's ignore.
   - `ColorWheelTrack.brm:81` CSS `forced-color-adjust` (no Safari): progressive, it matters only in forced-colors mode. Mark it as allowed with a reason.
+- The ignore syntax is in the header of `scripts/check-browsers.ts`: `// browsers-ignore: <reason>` or `/* browsers-ignore: <reason> */`, alone on the line before the site. A minifier removes it, so a site in built output is still reported; rename `ariaLabel` rather than ignore it if the rename stays small.
 - The HTML `popover` attribute and `showPopover` are not used. The `Popover`, `PopoverGroup` and `PreviewTrigger` components position their own layer in script, so no fallback, polyfill (`@oddbird/popover-polyfill` 0.7.3, BSD-3-Clause) or rewrite is needed. Do not add one.
 - `checkVisibility` (`overlay.ts:36`) is guarded. `inert` is used as an attribute (Chrome 102, Safari 15.5, Firefox 112), inside the floor. The `moveBefore` hits in `data.brm.ts` are an unrelated local function.
 - UI CSS (16 `<style>` blocks) has no feature past the floor at this commit. Re-check after the compat check lands, since it checks CSS too.

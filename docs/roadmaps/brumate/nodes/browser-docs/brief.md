@@ -52,13 +52,15 @@ Add the page `website/docs/browsers.md` and run `pnpm check:browsers` in CI, so 
 - The page says: brumate supports the browsers of Vite's default `build.target` (the maintainer, 2026-12-15), the versions for the Vite major in the peer range (from Vite's resolved config, not copied from here), that the floor moves with a Vite major, that a project can set its own `build.target` and that brumate tests nothing below the default, that the plugin sets no target, which engines the project tests in (from the old-engines outcome) and that Safari is checked by lint only, with no browser run (the maintainer, 2026-12-15), what `pnpm check:browsers` checks, and that IE 11 is out (no ES modules, no Proxy).
 - Add the page to the docs navigation the way other pages are listed (see [where-to-start.md](../../../../architecture/where-to-start.md), docs page). `pnpm --filter website check:samples` must still pass.
 - CI (`.github/workflows/test.yml`) runs on a public repository only: check `gh repo view --json visibility` before any workflow edit, and run the checks locally. Do not trigger a run.
+- `pnpm test:scripts` runs in no workflow and not in `pnpm test` (browser-floor-vite, 2026-12-26). Without it a Vite major that moves the default target fails nothing. Add it to CI beside `pnpm check:browsers`.
+- `packages/ui/README.md`, `website/ui/introduction.md` and `website/ui/influences.md` already name the floor beside the 95% usage rule of `@brumate/ui`. Keep the new page consistent with them.
 - The build target does not change, so no changeset is needed for the build. Add one only if the page or README count as user-visible in this repo's practice (they do not: docs need none).
 
 ## Acceptance
 
 - [ ] `website/docs/browsers.md` exists, is in the navigation, and `pnpm --filter website test && pnpm --filter website build` pass.
 - [ ] `pnpm --filter website check:samples` passes.
-- [ ] `.github/workflows/test.yml` has a `pnpm check:browsers` step after lint, and the command passes locally.
+- [ ] `.github/workflows/test.yml` has `pnpm check:browsers` and `pnpm test:scripts` steps after lint, and both pass locally.
 - [ ] The README says in one line that brumate supports Vite's default browser target, and links the page.
 
 ## Sizing
