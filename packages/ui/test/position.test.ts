@@ -291,3 +291,24 @@ it('sets max-height when the engine refused the one of the author', async () => 
   }, movingAnchor().anchor);
   expect(overlay.style.maxHeight).not.toBe('');
 });
+
+it('keeps an inline max-height of the author for a second follower on the element', async () => {
+  const { anchor, move } = movingAnchor();
+  const overlay = await follow((element) => {
+    element.style.maxHeight = '50px';
+  }, anchor);
+  // Two followers would write over each other, so the first one stops, as `hold` stops it.
+  stops.shift()!();
+  stops.push(followTrigger(anchor, overlay, { ...options, fitHeight: true }, () => {}));
+  await move(300);
+  expect(overlay.style.maxHeight).toBe('50px');
+});
+
+it('writes nothing after it stops, also for a change that was waiting', async () => {
+  const overlay = await follow(() => {}, movingAnchor().anchor);
+  // The record of this change waits for the observer when the follower stops.
+  overlay.style.cssText = 'color: red';
+  stops.shift()!();
+  await settle();
+  expect(overlay.style.cssText).toBe('color: red;');
+});

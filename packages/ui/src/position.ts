@@ -169,6 +169,10 @@ export function computePosition(
   return { top, left, side, arrow, maxHeight };
 }
 
+// The `max-height` that a follower last set on an overlay, as the style read it back, and whether it
+// set `overflow-y` with it. Only our own writes are kept: what the author's CSS sets can change.
+const written = new WeakMap<HTMLElement, { height: string; scrolls: boolean }>();
+
 /**
  * Keeps the overlay next to its trigger, or at a point: now, as the page scrolls or resizes, and as either of
  * them changes size. Returns the function that stops it.
@@ -190,6 +194,15 @@ export function followTrigger(
   let scrolls = false;
   function fit(element: HTMLElement, room: number): void {
     if (capped === undefined) {
+      // An overlay that opens again while it leaves still has what the last follower set. It comes
+      // off before the read, so it does not count as the author's.
+      const last = written.get(element);
+      if (last?.height && element.style.maxHeight === last.height) {
+        element.style.removeProperty('max-height');
+        if (last.scrolls) {
+          element.style.removeProperty('overflow-y');
+        }
+      }
       const computed = getComputedStyle(element);
       const height = element.style.maxHeight;
       capped = (height !== '' || computed.maxHeight !== 'none') && computed.maxHeight !== '';
@@ -211,6 +224,7 @@ export function followTrigger(
     if (scrolls) {
       put('overflow-y', 'auto');
     }
+    written.set(element, { height: fitted, scrolls });
   }
   function update(): void {
     cancelAnimationFrame(frame);

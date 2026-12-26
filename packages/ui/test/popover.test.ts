@@ -398,3 +398,87 @@ it('moves Shift+Tab from the start of a non-modal popover to its trigger', async
   page.get('.elsewhere').focus();
   await page.waitFor(() => expect(find('.loose-popover')).toBeNull());
 });
+
+// Opens the popover that has a transition, moves its trigger to `next` while its leave waits, and
+// opens it again on the same element. `during` runs while it leaves.
+async function reopenWhileLeaving(
+  page: Awaited<ReturnType<typeof popovers>>,
+  next: number,
+  during?: (fade: HTMLElement) => Promise<void>,
+) {
+  const button = page.get('.fade-trigger');
+  // happy-dom has no layout, so the trigger reports a rectangle that the test moves.
+  let top = 300;
+  button.getBoundingClientRect = () =>
+    ({ top, bottom: top + 30, left: 200, right: 280, width: 80, height: 30 }) as DOMRect;
+  // The press checks that the pointer is on the button.
+  function pressButton() {
+    pressWith(button, { clientX: 210, clientY: top + 10 });
+  }
+  pressButton();
+  await page.waitFor(() => expect(document.activeElement).toBe(find('.fade-dialog')));
+  const fade = find('.fade')!;
+  const first = fade.style.getPropertyValue('--available-height');
+  // Once it leaves, an animation that never finishes keeps the leave running.
+  const leave = { finished: new Promise(() => {}), effect: null } as unknown as Animation;
+  fade.getAnimations = () => (fade.hasAttribute('data-leave') ? [leave] : []);
+  press('Escape', find('.fade-dialog')!);
+  await page.waitFor(() => expect(fade.hasAttribute('data-leave')).toBe(true));
+  await during?.(fade);
+  top = next;
+  fade.getAnimations = () => [];
+  pressButton();
+  await page.waitFor(() => expect(fade.hasAttribute('data-leave')).toBe(false));
+  await page.waitFor(() =>
+    expect(fade.style.getPropertyValue('--available-height')).not.toBe(first),
+  );
+  expect(find('.fade')).toBe(fade);
+  return fade;
+}
+
+it('sets max-height to the new room when it opens again while it leaves', async () => {
+  const page = await popovers();
+  const fade = await reopenWhileLeaving(page, 500);
+  expect(fade.style.maxHeight).toBe(fade.style.getPropertyValue('--available-height'));
+  expect(fade.style.overflowY).toBe('auto');
+});
+
+it('keeps the max-height of the author when it opens again while it leaves', async () => {
+  const sheet = document.createElement('style');
+  sheet.textContent = '.fade { max-height: 40px }';
+  document.head.append(sheet);
+  try {
+    const page = await popovers();
+    const fade = await reopenWhileLeaving(page, 500);
+    expect(fade.style.maxHeight).toBe('');
+  } finally {
+    sheet.remove();
+  }
+});
+
+// Sets the `style` prop of the popover with a transition to `max-height: 50px`, and changes it with
+// the button while the popover leaves.
+async function reopenWithStyle(button: '.recap' | '.uncap', style: (fade: HTMLElement) => string) {
+  const page = await popovers();
+  find('.cap')!.click();
+  const fade = await reopenWhileLeaving(page, 500, async (leaving) => {
+    expect(leaving.style.maxHeight).toBe('50px');
+    find(button)!.click();
+    await page.waitFor(() => expect(style(leaving)).not.toBe(''));
+  });
+  return fade;
+}
+
+it('sets max-height when the author takes theirs off before it opens again', async () => {
+  const fade = await reopenWithStyle('.uncap', (element) => element.style.color);
+  expect(fade.style.maxHeight).toBe(fade.style.getPropertyValue('--available-height'));
+  expect(fade.style.overflowY).toBe('auto');
+});
+
+it('keeps the max-height that the author changes before it opens again', async () => {
+  const fade = await reopenWithStyle('.recap', (element) =>
+    element.style.maxHeight === '80px' ? '80px' : '',
+  );
+  expect(fade.style.maxHeight).toBe('80px');
+  expect(fade.style.overflowY).toBe('');
+});
