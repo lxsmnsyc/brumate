@@ -48,7 +48,7 @@ A component in the fallback of a streamed `#loading` or `#defer` is destroyed, w
 ## Context
 
 - Found by `for-else-cleanup` (2026-12-26). The script of the stream swaps the markup, and nothing tells the client. The cleanups of the fallback run when an outer block closes, or never. An `it.fails` test in `test/property/scope-lifetimes/fallbacks.test.ts` pins it for `#loading`.
-- `#defer` also swaps with a script. It was not tested.
+- `#defer` has the same gap. The review ran `#defer ('load')` with a component in `#else`: the body shows, no cleanup runs, and the scope of the fallback stays in `scopes`.
 - A fallback whose `$client` code never ran has nothing to clean up. The bug needs a fallback that was already live, so the page must have loaded its code before the body arrives.
 - The script of the stream is on every streamed page, so its size counts. Look for a way in the client first, such as a check of the range when the new state arrives.
 
