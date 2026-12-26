@@ -1,7 +1,8 @@
 ---
 id: browser-check-built
 title: The browser check reports no false positive in built apps
-status: active
+status: done
+spent: 306109
 priority: must
 type: chore
 story: browser-support
