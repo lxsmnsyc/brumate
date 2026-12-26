@@ -41,6 +41,9 @@ depends_on:
   - on: perf
     kind: hard
     why: a must story of 0.11.0
+  - on: restart-before-core
+    kind: hard
+    why: a bug that the invariants story pinned
   - on: browser-support
     kind: hard
     why: a must story of 0.11.0
