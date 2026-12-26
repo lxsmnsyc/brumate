@@ -1,6 +1,7 @@
 import { toJSONAsync } from 'seroval/write';
 import { build, skew } from './client.ts';
 import type { Scope } from './client.ts';
+import { readForm } from './read-form.ts';
 import { callPlugins, serialOptions } from './serial.ts';
 import { fromChunkStream } from './stream-read.ts';
 import { TRACE } from './trace-flag.ts';
@@ -200,7 +201,7 @@ export function sendAction(
   const [scopeText, slotText] = form.getAttribute('b-result')!.split(':') as [string, string];
   const scopeId = Number(scopeText);
   const slot = Number(slotText);
-  const data = new FormData(form, submitter);
+  const data = readForm(form, submitter);
   const action = form.getAttribute('b-action')!;
   return import('./client.ts').then(({ asyncMemo, rpcPrefix, scopes, track }) => {
     const scope = scopes.get(scopeId);

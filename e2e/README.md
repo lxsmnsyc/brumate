@@ -91,6 +91,8 @@ Each check is a named step. Any uncaught error, console error or failed request 
 
 - The page resumes, and its counter counts.
 - The form calls a server function and the list of notes refreshes, without loading a new page. An empty note shows the error.
+- The loader posts the entries of a form and its button when `FormData` takes no submitter, such as in Chrome 111.
+- The server gets the name and value of the clicked button, from a form of an `$action` and from a form that the loader posts.
 
 `kit` serves the Nitro build of `examples/kit-app` with `serveNitro`, under the nonce policy of its entry and Trusted Types. Its page renders the components of `examples/ui-kit`, a package of components.
 

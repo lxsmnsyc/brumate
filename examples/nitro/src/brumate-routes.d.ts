@@ -4,5 +4,6 @@ export {};
 declare module 'brumate/routes' {
   interface Routes {
     '/': {};
+    '/choose': {};
   }
 }
