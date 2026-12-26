@@ -1,11 +1,13 @@
 // The tests of the placement of overlays.
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import {
   computePosition,
   followTrigger,
+  keepStyle,
   parseLength,
   parsePlacement,
   readLength,
+  type Anchor,
 } from '../src/position.ts';
 
 const trigger = { top: 100, bottom: 130, left: 200, right: 280, width: 80, height: 30 } as DOMRect;
@@ -22,20 +24,27 @@ const options = {
 
 // followTrigger in the DOM: the max-height that it sets.
 const stops: (() => void)[] = [];
-async function follow(setup: (overlay: HTMLElement) => void): Promise<HTMLElement> {
-  const anchor = document.createElement('button');
+async function follow(
+  setup: (overlay: HTMLElement) => void,
+  anchor: Element | Anchor = document.createElement('button'),
+  offset = options.offset,
+): Promise<HTMLElement> {
   const overlay = document.createElement('div');
   setup(overlay);
-  document.body.append(anchor, overlay);
-  const stop = followTrigger(anchor, overlay, { ...options, fitHeight: true }, () => {});
-  stops.push(
-    stop,
-    () => anchor.remove(),
-    () => overlay.remove(),
-  );
-  await new Promise((resolve) => requestAnimationFrame(resolve));
-  await new Promise((resolve) => requestAnimationFrame(resolve));
+  document.body.append(overlay);
+  if (anchor instanceof Element) {
+    document.body.append(anchor);
+    stops.push(() => anchor.remove());
+  }
+  const stop = followTrigger(anchor, overlay, { ...options, offset, fitHeight: true }, () => {});
+  stops.push(stop, () => overlay.remove());
+  await frames();
   return overlay;
+}
+// The placement runs in a frame.
+async function frames(): Promise<void> {
+  await new Promise((resolve) => requestAnimationFrame(resolve));
+  await new Promise((resolve) => requestAnimationFrame(resolve));
 }
 afterEach(() => {
   for (const stop of stops.splice(0)) {
@@ -155,4 +164,130 @@ it('puts max-height and overflow back when a new style replaces them', async () 
   await new Promise((resolve) => setTimeout(resolve, 0));
   expect(overlay.style.maxHeight).toBe(height);
   expect(overlay.style.overflowY).toBe('auto');
+});
+
+// The style of an engine that reads a value back differently from the written text. `read` returns
+// what the style keeps for a value, or undefined when it refuses it. Every write makes a mutation
+// record, also one that changes nothing or is refused. That is stricter than Chromium 111, which
+// makes no record for a refused write. After 20 writes the style ignores them, so a loop ends and
+// the test fails on the count.
+function mockStyle(element: HTMLElement, read: (value: string) => string | undefined) {
+  const style = element.style;
+  const set = style.setProperty.bind(style);
+  const writes = vi.fn<() => void>();
+  vi.spyOn(style, 'setProperty').mockImplementation((name, value) => {
+    writes();
+    if (writes.mock.calls.length > 20) {
+      return;
+    }
+    const stored = read(value as string);
+    if (stored !== undefined) {
+      set(name, stored);
+    }
+    element.setAttribute('style', element.getAttribute('style') ?? '');
+  });
+  return writes;
+}
+
+// keepStyle on such a style.
+function keep(read: (value: string) => string | undefined) {
+  const element = document.createElement('div');
+  const writes = mockStyle(element, read);
+  document.body.append(element);
+  const keeper = keepStyle(element);
+  stops.push(keeper.stop, () => element.remove());
+  return { element, put: keeper.put, writes };
+}
+
+// The observer runs as a microtask, again for each write that it makes.
+function settle(): Promise<unknown> {
+  return new Promise((resolve) => setTimeout(resolve, 20));
+}
+
+// Chromium 111 keeps three decimals of a length in a custom property.
+function shorten(value: string): string {
+  return value.replace(/[\d.]+(?=px)/, (digits) =>
+    String(Math.round(Number(digits) * 1000) / 1000),
+  );
+}
+
+it('keeps a value that the engine rewrites, with one write for each change', async () => {
+  const { element, put, writes } = keep(shorten);
+  put('--available-height', '123.45678901px');
+  await settle();
+  expect(writes).toHaveBeenCalledTimes(1);
+  // A new attribute without the property.
+  element.setAttribute('style', 'color: red');
+  await settle();
+  expect(writes).toHaveBeenCalledTimes(2);
+  expect(element.style.getPropertyValue('--available-height')).toBe('123.457px');
+  // A new attribute with the text as it was written.
+  element.setAttribute('style', '--available-height: 123.45678901px');
+  await settle();
+  expect(writes).toHaveBeenCalledTimes(3);
+  expect(element.style.getPropertyValue('--available-height')).toBe('123.457px');
+});
+
+it('does not write a refused value again and again', async () => {
+  const { element, put, writes } = keep((value) => (value === 'NaNpx' ? undefined : value));
+  put('top', 'NaNpx');
+  await settle();
+  expect(writes).toHaveBeenCalledTimes(1);
+  // A refused value after a kept one: the style still reads the kept one.
+  put('left', '4px');
+  put('left', 'NaNpx');
+  await settle();
+  expect(writes).toHaveBeenCalledTimes(3);
+  // A new attribute drops `left`, and the refused value cannot put it back.
+  element.setAttribute('style', 'color: red');
+  await settle();
+  expect(writes).toHaveBeenCalledTimes(4);
+  expect(element.style.getPropertyValue('left')).toBe('');
+});
+
+// A trigger with fractions of a pixel, which a test moves.
+function movingAnchor(): { anchor: Anchor; move: (top: number) => Promise<void> } {
+  let top = 100.3125;
+  return {
+    anchor: {
+      getBoundingClientRect: () =>
+        ({ top, bottom: top + 30, left: 200, right: 280, width: 80, height: 30 }) as DOMRect,
+    },
+    async move(next) {
+      top = next;
+      window.dispatchEvent(new Event('resize'));
+      await frames();
+    },
+  };
+}
+
+it('sets max-height again when the engine rewrote the last one', async () => {
+  const { anchor, move } = movingAnchor();
+  const overlay = await follow((element) => mockStyle(element, shorten), anchor, 8.123456);
+  // Above the trigger: its top, less the padding of 12 and the offset.
+  expect(overlay.style.maxHeight).toBe('80.189px');
+  await move(300.3125);
+  expect(overlay.style.maxHeight).toBe('280.189px');
+});
+
+it('keeps a max-height of the author that the engine rewrites', async () => {
+  const { anchor, move } = movingAnchor();
+  const overlay = await follow(
+    (element) => {
+      mockStyle(element, shorten);
+      element.style.setProperty('max-height', '50.123456px');
+    },
+    anchor,
+    8.123456,
+  );
+  await move(300.3125);
+  expect(overlay.style.maxHeight).toBe('50.123px');
+});
+
+it('sets max-height when the engine refused the one of the author', async () => {
+  const overlay = await follow((element) => {
+    mockStyle(element, (value) => (value === 'bogus' ? undefined : shorten(value)));
+    element.style.setProperty('max-height', 'bogus');
+  }, movingAnchor().anchor);
+  expect(overlay.style.maxHeight).not.toBe('');
 });
