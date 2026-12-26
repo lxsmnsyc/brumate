@@ -12,11 +12,38 @@ pnpm e2e
 - `--no-build` uses the builds that are there. By default it runs `pnpm build`, then the build of each suite.
 - `--headed` shows the browser.
 - `--install-browser` downloads Playwright's Chromium when no Chrome is found.
+- `--chrome 111` or `--chrome 113` runs the suites in an old Chrome. See [Old browsers](#old-browsers).
 
 ## Requirements
 
 - Node 22 or later, and `pnpm install` at the root.
 - Chrome or Chromium. The tests look for it where the benchmarks look, in [`benchmarks/harness/chrome.mjs`](../benchmarks/harness/chrome.mjs). Set `CHROME_PATH` to use another one.
+
+## Old browsers
+
+Brumate supports the browsers of Vite's default `build.target`, which starts at Chrome 111. Two old builds are listed:
+
+```bash
+pnpm e2e --chrome 111   # the floor: a snapshot
+pnpm e2e --chrome 113   # a release
+```
+
+- `111` is a Chromium snapshot of the main branch (111.0.5563.0 on Apple silicon). Use it to check the floor. It shows uses of web APIs and engine behavior newer than 111, such as `Headers.getSetCookie` or how a custom property reads back. It lacks the fixes of the release branch, so a failure can be one that no released 111 has. No released 111 has an official download.
+- `113` is Chrome for Testing 113.0.5672.63, the first stable 113. No 111 or 112 release has an official download. A failure there is one that users had. A pass says nothing about 111 and 112.
+
+`--chrome` overrides `CHROME_PATH`, and the run prints the version. The first run downloads the build with `npx @puppeteer/browsers`, so it needs the network and Node 22.12 or later. It goes to `~/.cache/brumate-browsers`, outside the repo (about 250 MB for each build). Delete that folder to get the space back. `pnpm install` downloads nothing.
+
+The builds of each platform are in `OLD_CHROMES` of [`benchmarks/harness/chrome.mjs`](../benchmarks/harness/chrome.mjs): macOS (Apple silicon and Intel) and Linux x64. Only the Apple silicon builds have run here. The Linux and Intel builds have never run. Linux needs `unzip`. On other platforms, set `CHROME_PATH`. When the floor moves, change that list.
+
+A failure in an old build is a finding about brumate or the app. A suite differs only where the browser does:
+
+- Chrome on macOS does not handle the `ContextMenu` key before 147. A person on macOS gets no menu from the key in such a Chrome either. There the test dispatches `contextmenu` itself. Elsewhere the key alone has to work.
+- Up to 113, the animations of a view transition do not name their `old` and `new` pseudo-elements, so the test counts them.
+- Before 111.0.5563.22, Chrome skips a view transition when a named element has no `contain: paint` or `contain: layout`. No released Chrome does. The test leaves out the animation checks and that console error.
+
+A failed step skips the rest of its flow, so one failure in `ui` or `website` hides the steps after it.
+
+Firefox and Safari have no run here. Playwright drives Firefox only through its own patched build of a current version, and these suites use Playwright. Playwright's WebKit is current only. `pnpm check:browsers` is the check for both.
 
 ## What it checks
 
@@ -95,6 +122,8 @@ Each check is a named step. Any uncaught error, console error or failed request 
 ## Failures
 
 The summary lists each failed step with its error. The run exits with 1 when a step fails.
+
+A step fails after 10 minutes, so a page in an endless loop does not hang the run. The later steps on that page are skipped.
 
 A failed step saves a screenshot and the HTML of its page in `e2e/.output/<time>/`. Git ignores that folder.
 

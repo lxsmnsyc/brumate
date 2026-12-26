@@ -2,7 +2,15 @@
 // `viewTransitionName` get a name only while a transition runs. The test reads the animations of
 // the pseudo-elements that the browser makes, by name.
 import path from 'node:path';
-import { assert, repo, serveBuild, watch, watchPolicy } from '../lib.mjs';
+import {
+  assert,
+  isOldChrome,
+  needsContain,
+  repo,
+  serveBuild,
+  watch,
+  watchPolicy,
+} from '../lib.mjs';
 
 const root = path.join(repo, 'examples/view-transitions');
 const TIMEOUT = 5000;
@@ -50,19 +58,44 @@ export async function run({ browser, url, runner }) {
         .map((element) => element.style.getPropertyValue('view-transition-class'))
         .filter(Boolean),
     );
-  /** The pseudo-elements with an animation, once the transition is ready: `group(item-1)`. */
+  // Up to Chrome 113, `pseudoElement` has no name: `group`, `old` and `new`.
+  const unnamed = isOldChrome(browser);
+  // Where Chrome skips the transition for the containment rule, the steps leave out the
+  // checks of its animations, and keep the others. See `needsContain` for the versions.
+  const skipped = needsContain(browser);
+  /**
+   * The pseudo-element of each animation, once the transition is ready: `group(item-1)`.
+   * Without names, a group takes its name from its animation, and `old` and `new` stay bare.
+   */
   const pseudos = () =>
     page.evaluate(async () => {
       await window.last.ready;
-      const found = new Set();
+      const found = [];
       for (const animation of document.getAnimations({ subtree: true })) {
         const pseudo = animation.effect?.pseudoElement;
-        if (pseudo?.startsWith('::view-transition-')) {
-          found.add(pseudo.slice('::view-transition-'.length));
+        if (!pseudo?.startsWith('::view-transition-')) {
+          continue;
         }
+        const kind = pseudo.slice('::view-transition-'.length);
+        const group = animation.animationName?.match(/^-ua-view-transition-group-anim-(.+)$/);
+        found.push(kind === 'group' && group ? `group(${group[1]})` : kind);
       }
-      return [...found];
+      return found;
     });
+  /** How many of the found pseudo-elements match, counting each name once. */
+  const countMatches = (found, pattern) => {
+    let total = 0;
+    for (const name of unnamed ? found : new Set(found)) {
+      if (pattern.test(name)) {
+        total++;
+      }
+    }
+    return total;
+  };
+  // The old and new images of the items. Without names, they also count the root and the hero.
+  const images = (kind) =>
+    unnamed ? new RegExp(`^${kind}$`) : new RegExp(`^${kind}\\(item-\\d+\\)$`);
+  const others = unnamed ? 2 : 0;
   const settle = () =>
     page.evaluate(() => window.last.finished.catch(() => {}), null, { timeout: 10_000 });
   const items = () => page.locator('.item').allTextContents();
@@ -92,13 +125,17 @@ export async function run({ browser, url, runner }) {
       `named: ${named}`,
     );
     assert(!named.some((name) => name.startsWith('far-')), 'an element out of view was named');
-    const groups = await pseudos();
     const itemNames = named.filter((name) => name.startsWith('item-'));
     assert(itemNames.length === before.length, `${itemNames.length} items named`);
-    for (const name of itemNames) {
-      assert(groups.includes(`group(${name})`), `no group for ${name}: ${groups}`);
+    if (!skipped) {
+      const groups = await pseudos();
+      for (const name of itemNames) {
+        assert(groups.includes(`group(${name})`), `no group for ${name}: ${groups}`);
+      }
+      assert(!groups.some((group) => group.includes('far-')), 'the far element has a group');
     }
-    assert(!groups.some((group) => group.includes('far-')), 'the far element has a group');
+    // The handler runs in the update of the transition, which a skipped one still calls.
+    await page.evaluate(() => window.last.updateCallbackDone);
     assert((await items()).join() === before.toReversed().join(), 'the list did not reverse');
     await settle();
     assert((await names()).length === 0, `names after: ${await names()}`);
@@ -116,20 +153,24 @@ export async function run({ browser, url, runner }) {
       await page.waitForFunction((count) => window.starts === count + 1, before, {
         timeout: TIMEOUT,
       });
-      let found = await pseudos();
-      const added = found.filter((name) => /^new\(item-\d+\)$/.test(name));
-      const old = found.filter((name) => /^old\(item-\d+\)$/.test(name));
       // The five items are on the page; the new one has no old image.
-      assert(added.length === 5 && old.length === 4, `added ${added.length}, old ${old.length}`);
+      if (!skipped) {
+        const found = await pseudos();
+        const added = countMatches(found, images('new'));
+        const old = countMatches(found, images('old'));
+        assert(added === 5 + others && old === 4 + others, `added ${added}, old ${old}`);
+      }
       await settle();
       await page.click('.remove');
       await page.waitForFunction((count) => window.starts === count + 2, before, {
         timeout: TIMEOUT,
       });
-      found = await pseudos();
-      const gone = found.filter((name) => /^old\(item-\d+\)$/.test(name));
-      const stay = found.filter((name) => /^new\(item-\d+\)$/.test(name));
-      assert(gone.length === 5 && stay.length === 4, `gone ${gone.length}, new ${stay.length}`);
+      if (!skipped) {
+        const found = await pseudos();
+        const gone = countMatches(found, images('old'));
+        const stay = countMatches(found, images('new'));
+        assert(gone === 5 + others && stay === 4 + others, `gone ${gone}, new ${stay}`);
+      }
       await settle();
       assert((await names()).length === 0, 'names after the removal');
     },
@@ -169,9 +210,14 @@ export async function run({ browser, url, runner }) {
     const named = await page.evaluate(() => window.named);
     assert(named.includes('hero'), `named: ${named}`);
     assert(!named.some((name) => name.startsWith('far-')), 'the far element was named');
-    const found = await pseudos();
-    assert(found.includes('group(hero)'), `no group for the hero: ${found}`);
-    assert(found.includes('old(hero)') && found.includes('new(hero)'), `not paired: ${found}`);
+    if (!skipped) {
+      const found = await pseudos();
+      // Only a name with both an old and a new image has a group that animates.
+      assert(found.includes('group(hero)'), `no group for the hero: ${found}`);
+      if (!unnamed) {
+        assert(found.includes('old(hero)') && found.includes('new(hero)'), `not paired: ${found}`);
+      }
+    }
     await settle();
     assert((await names()).length === 0, 'the hero keeps its name');
     assert((await page.evaluate(() => location.pathname)) === '/detail', 'not on /detail');

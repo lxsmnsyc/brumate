@@ -1,13 +1,13 @@
 // Smoke tests in Chrome: builds the website and examples, serves each one,
 // and uses it as a person would. See README.md.
 //
-//   pnpm e2e [--only website,todos,tracker,nitro,kit,ui,browser-async,trace,scripts,transitions,printed] [--no-build] [--headed] [--install-browser]
+//   pnpm e2e [--only website,todos,tracker,nitro,kit,ui,browser-async,trace,scripts,transitions,printed] [--no-build] [--headed] [--install-browser] [--chrome 111|113]
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { chromium } from 'playwright-core';
 // The benchmarks find Chrome the same way. Both pin the same playwright-core,
 // so a browser that --install-browser downloads serves both.
-import { findChrome } from '../benchmarks/harness/chrome.mjs';
+import { OLD_CHROMES, findChrome, installOldChrome } from '../benchmarks/harness/chrome.mjs';
 import { Runner, exec, indent, repo } from './lib.mjs';
 import * as browserAsync from './suites/browser-async/index.mjs';
 import * as kit from './suites/kit.mjs';
@@ -41,6 +41,7 @@ const { values } = parseArgs({
     'no-build': { type: 'boolean', default: false },
     headed: { type: 'boolean', default: false },
     'install-browser': { type: 'boolean', default: false },
+    chrome: { type: 'string' },
     help: { type: 'boolean', short: 'h', default: false },
   },
 });
@@ -50,7 +51,8 @@ if (values.help) {
   --only website,todos,tracker,nitro,kit,ui,browser-async,trace,scripts,transitions,printed  run these suites (default: all)
   --no-build                              use the builds that are there
   --headed                                show the browser
-  --install-browser                       download Playwright's Chromium when no Chrome is found`);
+  --install-browser                       download Playwright's Chromium when no Chrome is found
+  --chrome ${Object.keys(OLD_CHROMES).join('|')}                              run in an old Chrome, downloaded on the first use`);
   process.exit(0);
 }
 
@@ -63,7 +65,24 @@ if (unknown.length > 0) {
   process.exit(2);
 }
 
-const launch = findChrome({ install: values['install-browser'] });
+if (values.chrome && !(values.chrome in OLD_CHROMES)) {
+  console.error(
+    `Unknown Chrome: ${values.chrome}. --chrome takes ${Object.keys(OLD_CHROMES).join(', ')}.`,
+  );
+  process.exit(2);
+}
+
+let launch;
+if (values.chrome) {
+  try {
+    launch = installOldChrome(values.chrome);
+  } catch (error) {
+    console.error(error.message);
+    process.exit(2);
+  }
+} else {
+  launch = findChrome({ install: values['install-browser'] });
+}
 if (!launch) {
   console.error(`No Chrome found. The smoke tests run in Chrome.
   - Set CHROME_PATH to a Chrome or Chromium executable, or
@@ -134,6 +153,9 @@ try {
     exitCode = 1;
   } else {
     browser = await chromium.launch({ ...launch, headless: !values.headed });
+    if (values.chrome) {
+      console.log(`Browser: Chrome ${browser.version()}`);
+    }
     await useBrowserAgent(browser);
     for (const name of names) {
       console.log(`\n${name}`);
@@ -195,6 +217,6 @@ if (failed.length > 0) {
   exitCode = 1;
 }
 if (skipped.length > 0) {
-  console.log(`\n${skipped.length} steps skipped after a failure in their flow.`);
+  console.log(`\n${skipped.length} steps skipped after a failure in their flow or on their page.`);
 }
 process.exit(exitCode);
