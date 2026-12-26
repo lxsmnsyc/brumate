@@ -1,7 +1,8 @@
 ---
 id: invariants-cover-gaps
 title: Close the gaps in the cover of the invariants
-status: active
+status: done
+spent: 251429
 priority: must
 type: chore
 story: invariants

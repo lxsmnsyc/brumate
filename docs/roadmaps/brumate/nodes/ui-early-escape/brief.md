@@ -1,7 +1,8 @@
 ---
 id: ui-early-escape
 title: Escape closes an overlay from the moment it shows
-status: active
+status: done
+spent: 383752
 priority: must
 type: fix
 story: browser-support
