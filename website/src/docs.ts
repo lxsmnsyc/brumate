@@ -57,6 +57,7 @@ const groups = [
       'reference-plugin',
       'reference-serialization',
       'reference-security',
+      'browsers',
     ],
   },
   {
