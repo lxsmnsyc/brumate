@@ -107,6 +107,24 @@ let runs = 0;
 /** Server functions of every sample on the page, by ID. */
 const functions: Record<string, (...args: unknown[]) => unknown> = Object.create(null);
 
+/**
+ * Adds `Headers.getSetCookie`, which the server runtime calls, to a browser
+ * without it, such as Chrome 111.
+ */
+function addSetCookie(): void {
+  if (typeof Headers.prototype.getSetCookie === 'function') {
+    return;
+  }
+  Headers.prototype.getSetCookie = function getSetCookie(this: Headers): string[] {
+    const value = this.get('set-cookie');
+    // `get` joins the cookies with commas. A comma that separates two cookies is
+    // followed by `name=`, and the comma of an `Expires` date is not.
+    // A value that holds `, name=` is split too, and a cookie without `=` stays
+    // joined to the one before it. Both are rare in a sample.
+    return value === null ? [] : value.split(/,\s*(?=[^\s,;=]+=)/);
+  };
+}
+
 let answering = false;
 
 /** Sends calls of server functions to the functions of the samples. */
@@ -173,6 +191,7 @@ export async function runSample(
   if (!files[0]?.name.endsWith('.brm')) {
     throw new Error('The first file renders the page, so it must be a component, a .brm file.');
   }
+  addSetCookie();
   const run = ++runs;
   const folder = `live${run}`;
   function path(name: string): string {
