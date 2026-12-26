@@ -1,3 +1,7 @@
+import { createRequire } from 'node:module';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+import browserslist from 'browserslist';
 import { describe, expect, test } from 'vitest';
 
 import {
@@ -7,6 +11,7 @@ import {
   getRuntimeFiles,
   hasFeature,
   loadFloor,
+  readQuery,
   syntaxPaths,
 } from './check-browsers.ts';
 
@@ -24,9 +29,53 @@ describe('floor', () => {
   });
 
   test('reads the query of .browserslistrc', () => {
-    const real = loadFloor('cover 95%, not ie 11');
-    expect(real.has('chrome')).toBe(true);
-    expect(real.has('ie')).toBe(false);
+    const real = loadFloor(readQuery());
+    expect([...real.keys()].toSorted()).toEqual([
+      'chrome',
+      'edge',
+      'firefox',
+      'safari',
+      'safari_ios',
+    ]);
+  });
+});
+
+// Reads `build.target` from the Vite that `packages/brumate` installs. The root does not depend on
+// Vite, so it is resolved from that package.
+async function getViteTarget(): Promise<string[]> {
+  const require = createRequire(new URL('../packages/brumate/package.json', import.meta.url));
+  const vite = (await import(pathToFileURL(require.resolve('vite')).href)) as {
+    resolveConfig(
+      inline: { configFile: false; root: string },
+      command: 'build',
+    ): Promise<{ build: { target: string[] } }>;
+  };
+  const root = fileURLToPath(new URL('.', import.meta.url));
+  const config = await vite.resolveConfig({ configFile: false, root }, 'build');
+  return config.build.target;
+}
+
+describe("Vite's default target", () => {
+  test('.browserslistrc names the same browsers and minimum versions', async () => {
+    // Step 1: `safari16.4` to browser and version. Vite says `ios` where browserslist says `ios_saf`.
+    const expected: Record<string, number> = {};
+    for (const target of await getViteTarget()) {
+      const match = /^([a-z]+)(\d+(?:\.\d+)?)$/.exec(target);
+      if (match === null) {
+        throw new Error(`unknown build.target entry: ${target}`);
+      }
+      const [, name, version] = match;
+      expected[name === 'ios' ? 'ios_saf' : name] = Number(version);
+    }
+    // Step 2: the oldest version of each browser of the query. Every browser of the query counts,
+    // so one that Vite does not name fails too.
+    const actual: Record<string, number> = {};
+    for (const entry of browserslist(readQuery())) {
+      const [name, versions] = entry.split(' ');
+      const version = Number.parseFloat(versions.split('-')[0]);
+      actual[name] = Math.min(version, actual[name] ?? version);
+    }
+    expect(actual).toEqual(expected);
   });
 });
 
@@ -177,6 +226,62 @@ describe('CSS', () => {
     expect(violations.map((violation) => [violation.name, violation.line])).toEqual([
       ['text-wrap', 4],
     ]);
+  });
+});
+
+function cssNames(source: string): string[] {
+  return checkCss(source, 'sample.css', floor).violations.map((violation) => violation.name);
+}
+
+describe('ignore comments', () => {
+  test('hides the site on the next line only, in a script', () => {
+    const source = [
+      '// browsers-ignore: guarded by the caller',
+      'list.toSorted();',
+      'list.toReversed();',
+    ].join('\n');
+    const result = checkScript(source, 'sample.ts', floor, 10);
+    expect(result.violations.map((violation) => violation.name)).toEqual(['toReversed']);
+    expect(result.ignores).toEqual([
+      { file: 'sample.ts', line: 12, reason: 'guarded by the caller' },
+    ]);
+  });
+
+  test('needs a reason', () => {
+    expect(names('// browsers-ignore\nlist.toSorted();')).toEqual(['toSorted']);
+    expect(names('// browsers-ignore:   \nlist.toSorted();')).toEqual(['toSorted']);
+  });
+
+  test('is a comment of its own on the line before', () => {
+    expect(names('start(); // browsers-ignore: no\nlist.toSorted();')).toEqual(['toSorted']);
+    expect(names('// browsers-ignore: no\n\nlist.toSorted();')).toEqual(['toSorted']);
+    expect(names('const text = `\n// browsers-ignore: no`;\nlist.toSorted();')).toEqual([
+      'toSorted',
+    ]);
+  });
+
+  test('hides the declaration on the next line only, in CSS', () => {
+    const source = [
+      '.a {',
+      '  /* browsers-ignore: only matters in forced colors */',
+      '  text-wrap: balance;',
+      '  height: 100dvh;',
+      '}',
+    ].join('\n');
+    const result = checkCss(source, 'sample.css', floor);
+    expect(result.violations.map((violation) => violation.name)).toEqual(['unit dvh']);
+    expect(result.ignores).toEqual([
+      { file: 'sample.css', line: 3, reason: 'only matters in forced colors' },
+    ]);
+  });
+
+  test('needs a reason and its own line in CSS', () => {
+    expect(cssNames('.a {\n  /* browsers-ignore: */\n  text-wrap: balance;\n}')).toEqual([
+      'text-wrap',
+    ]);
+    expect(
+      cssNames('.a {\n  color: red; /* browsers-ignore: no */\n  text-wrap: balance;\n}'),
+    ).toEqual(['text-wrap']);
   });
 });
 

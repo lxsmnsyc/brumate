@@ -33,4 +33,4 @@ The [WAI-ARIA Authoring Practices](https://www.w3.org/WAI/ARIA/apg/) decide the 
 
 ## The platform
 
-A part uses a native element where the browser has one, such as `<button>`, `<a>`, `<input type="checkbox">` and `<form>`. It works without scripts, a screen reader knows it, and a form posts it. A part uses a feature of the platform only when at least 95% of global usage supports it.
+A part uses a native element where the browser has one, such as `<button>`, `<a>`, `<input type="checkbox">` and `<form>`. It works without scripts, a screen reader knows it, and a form posts it. A part uses a feature of the platform only when at least 95% of global usage supports it and every browser of Vite's default `build.target` has it. A newer feature is allowed when the part works without it.

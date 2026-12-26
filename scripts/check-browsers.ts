@@ -2,7 +2,7 @@
 // the query in `.browserslistrc` lacks. Run it with `pnpm check:browsers` (Node 22.18 or later,
 // which strips types). Options:
 //   --json         print the violations as JSON
-//   --files        print the files that it scans, then stop
+//   --files        print the files that it scans and their ignore comments, then stop
 //   --dist <dir>   also scan the .js and .css files of a build output (repeat for more folders)
 //
 // What it scans:
@@ -41,6 +41,14 @@
 // Syntax and CSS are never guarded, since a syntax error stops the whole module. A `try` block is not a
 // guard. A guard on a different name does not count, so `typeof x === 'function'` guards only the use
 // of that `x`. A use after an early return (`if (!x.N) return;`) is reported.
+//
+// Ignore comments hide a false positive or a progressive feature. The comment sits alone on the line
+// before the site and needs a reason:
+//   // browsers-ignore: <reason>        in a script
+//   /* browsers-ignore: <reason> */     in CSS
+// It hides every violation that starts on the next line, and nothing else. A comment without a reason,
+// or one that shares its line with code, does nothing. `--files` and `--json` list the comments. A
+// minifier removes comments, so a comment in a source file does not hide a `built` violation.
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -74,6 +82,22 @@ export interface Violation {
   feature: string;
   needs: Need[];
 }
+
+// A line that an ignore comment hides, with the reason that the comment gives.
+export interface Ignore {
+  file: string;
+  line: number;
+  reason: string;
+}
+
+// The result of the check of one script or style.
+interface Result {
+  violations: Violation[];
+  ignores: Ignore[];
+  error?: string;
+}
+
+const IGNORE_COMMENT = /^\s*browsers-ignore:\s*(\S[\s\S]*?)\s*$/;
 
 // The key of the support data of a feature in BCD.
 const COMPAT = '__compat';
@@ -172,6 +196,17 @@ const SYNTAX = {
 const NEUTRAL_KEYS = new Set(['type', 'start', 'end', 'loc', 'range']);
 
 // Support data
+
+/** Reads the query of `.browserslistrc` as one line. */
+export function readQuery(root = ROOT): string {
+  const lines: string[] = [];
+  for (const line of readFileSync(join(root, '.browserslistrc'), 'utf8').split('\n')) {
+    if (line.trim() !== '' && !line.startsWith('#')) {
+      lines.push(line.trim());
+    }
+  }
+  return lines.join(', ');
+}
 
 /** Reads the floor of a browserslist query: the oldest version of each BCD browser. */
 export function loadFloor(query: string): Floor {
@@ -1013,26 +1048,78 @@ function makeContext(file: string, source: string, floor: Floor, lineOffset: num
   };
 }
 
-/** Checks one JS or TS source. `lineOffset` shifts line numbers for a block inside a .brm file. */
-export function checkScript(
+// Ignore comments
+
+/**
+ * Reads an ignore comment from the text between the comment marks. `start` and `end` are the offsets
+ * of the whole comment in `source`.
+ */
+function readIgnore(
   source: string,
+  text: string,
+  start: number,
+  end: number,
   file: string,
-  floor: Floor,
-  lineOffset = 0,
-): { violations: Violation[]; error?: string } {
+  lineOffset: number,
+): Ignore | undefined {
+  const match = IGNORE_COMMENT.exec(text);
+  if (match === null) {
+    return undefined;
+  }
+  // The comment is alone on its line, so a trailing comment does not hide the next line.
+  const before = source.slice(source.lastIndexOf('\n', start - 1) + 1, start);
+  const newline = source.indexOf('\n', end);
+  const after = source.slice(end, newline === -1 ? source.length : newline);
+  if (before.trim() !== '' || after.trim() !== '') {
+    return undefined;
+  }
+  // The hidden line is the one after the line where the comment ends.
+  const { line } = getPosition(getLineStarts(source), end);
+  return { file, line: line + lineOffset + 1, reason: match[1] };
+}
+
+/** Drops the violations on the lines that the ignore comments hide. */
+function applyIgnores(violations: Violation[], ignores: Ignore[]): Violation[] {
+  const lines = new Set<number>();
+  for (const ignore of ignores) {
+    lines.add(ignore.line);
+  }
+  const kept: Violation[] = [];
+  for (const violation of violations) {
+    if (!lines.has(violation.line)) {
+      kept.push(violation);
+    }
+  }
+  return kept;
+}
+
+/** Checks one JS or TS source. `lineOffset` shifts line numbers for a block inside a .brm file. */
+export function checkScript(source: string, file: string, floor: Floor, lineOffset = 0): Result {
   const lang = file.endsWith('.js') || file.endsWith('.mjs') ? 'js' : 'ts';
   const result = parseSync(file.replace(/\.brm$/, '.ts'), source, { lang });
   const context = makeContext(file, source, floor, lineOffset);
   const fatal = result.errors.find((error) => error.severity === 'Error');
   if (fatal !== undefined) {
-    return { violations: [], error: fatal.message };
+    return { violations: [], ignores: [], error: fatal.message };
   }
   const program = result.program as unknown as Node;
   context.declared = collectDeclared(program, context.imported);
   for (const statement of program.body as Node[]) {
     visit(context, statement, [program], 0);
   }
-  return { violations: context.violations };
+  // Only real comments count, not a string that holds the same text.
+  const ignores: Ignore[] = [];
+  for (const comment of result.comments) {
+    if (comment.type !== 'Line') {
+      continue;
+    }
+    const { value, start, end } = comment;
+    const ignore = readIgnore(source, value, start, end, file, lineOffset);
+    if (ignore !== undefined) {
+      ignores.push(ignore);
+    }
+  }
+  return { violations: applyIgnores(context.violations, ignores), ignores };
 }
 
 // CSS
@@ -1096,22 +1183,30 @@ function reportCss(
 }
 
 /** Checks one CSS source. `lineOffset` shifts line numbers for a `<style>` block inside a .brm file. */
-export function checkCss(
-  source: string,
-  file: string,
-  floor: Floor,
-  lineOffset = 0,
-): { violations: Violation[]; error?: string } {
+export function checkCss(source: string, file: string, floor: Floor, lineOffset = 0): Result {
   const violations: Violation[] = [];
   let root: Root;
+  let plain: string;
   try {
     // A `${...}` value of a .brm style is code. Swap it for a number that CSS accepts.
-    const plain = source.replace(/\$\{[^}]*\}/g, (text) => `0${text.replace(/[^\n]/g, '')}`);
+    plain = source.replace(/\$\{[^}]*\}/g, (text) => `0${text.replace(/[^\n]/g, '')}`);
     root = parseCss(plain, { from: file });
   } catch (error) {
-    return { violations, error: (error as Error).message };
+    return { violations, ignores: [], error: (error as Error).message };
   }
+  const ignores: Ignore[] = [];
   root.walk((node) => {
+    if (node.type === 'comment') {
+      const start = node.source?.start?.offset;
+      const end = node.source?.end?.offset;
+      if (start !== undefined && end !== undefined) {
+        const ignore = readIgnore(plain, node.text, start, end, file, lineOffset);
+        if (ignore !== undefined) {
+          ignores.push(ignore);
+        }
+      }
+      return;
+    }
     const line = (node.source?.start?.line ?? 1) + lineOffset;
     const column = node.source?.start?.column ?? 1;
     const add = (name: string, paths: string[]): void => {
@@ -1160,7 +1255,7 @@ export function checkCss(
       }
     }
   });
-  return { violations };
+  return { violations: applyIgnores(violations, ignores), ignores };
 }
 
 // Files
@@ -1305,6 +1400,7 @@ export interface Report {
   built: Violation[];
   dependencies: Violation[];
   dev: Violation[];
+  ignores: Ignore[];
 }
 
 /** Scans every file and groups the violations by area. */
@@ -1316,16 +1412,18 @@ export function scanAll(scans: Scan[], floor: Floor, root = ROOT): Report {
     built: [],
     dependencies: [],
     dev: [],
+    ignores: [],
   };
   for (const scan of scans) {
     const source = readFileSync(scan.file, 'utf8');
     const name = relative(root, scan.file) || scan.file;
     const found: Violation[] = [];
-    const run = (result: { violations: Violation[]; error?: string }, label: string): void => {
+    const run = (result: Result, label: string): void => {
       if (result.error !== undefined) {
         summary.skipped.push({ file: label, reason: result.error });
       }
       found.push(...result.violations);
+      summary.ignores.push(...result.ignores);
     };
     if (scan.file.endsWith('.brm')) {
       for (const block of getBlocks(source)) {
@@ -1395,15 +1493,15 @@ function main(): void {
       dists.push(args[++index]);
     }
   }
-  const query = readFileSync(join(ROOT, '.browserslistrc'), 'utf8')
-    .split('\n')
-    .filter((line) => line.trim() !== '' && !line.startsWith('#'))
-    .join(', ');
+  const query = readQuery();
   const floor = loadFloor(query);
   const scans = getScans(ROOT, dists);
   if (args.includes('--files')) {
     for (const scan of scans) {
       console.log(`${scan.area}  ${relative(ROOT, scan.file)}`);
+    }
+    for (const ignore of scanAll(scans, floor).ignores) {
+      console.log(`ignore  ${ignore.file}:${ignore.line}  ${ignore.reason}`);
     }
     return;
   }

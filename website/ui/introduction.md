@@ -62,4 +62,4 @@ A part that holds other parts gives them their IDs and state through a context. 
 
 ## Browser support
 
-A part uses a feature of the platform only when at least 95% of global usage supports it. So the parts use `inert`, `:focus-visible` and `checkVisibility()`, and not the Popover API, `@starting-style` or CSS anchor positioning.
+A part uses a feature of the platform only when at least 95% of global usage supports it and every browser of Vite's default `build.target` has it. A newer feature is allowed when the part works without it. So the parts use `inert` and `:focus-visible`, call `checkVisibility()` where the browser has it, and do not use the Popover API, `@starting-style` or CSS anchor positioning.

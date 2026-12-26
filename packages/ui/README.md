@@ -11,7 +11,7 @@ pnpm add @brumate/ui brumate
 The brumate Vite plugin finds the parts in the package, so a page imports them as `import Button from '@brumate/ui/Button.brm'`.
 
 - The parts render markup, ARIA attributes and `data-*` state, and no CSS of their own, except what a part needs to work, such as the styles that hide the content of `VisuallyHidden`.
-- A part uses a feature of the platform only when at least 95% of global usage supports it.
+- A part uses a feature of the platform only when at least 95% of global usage supports it and every browser of Vite's default `build.target` has it. A newer feature is allowed when the part works without it.
 - A part can have a `.stories.ts` file for the workbench of the dev server, at `/__brumate/workbench`.
 
 ## Parts
