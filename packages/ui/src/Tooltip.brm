@@ -37,7 +37,7 @@
   import { DEFAULT_LOCALE, LocaleContext } from './locale.ts';
   import { followTrigger, keepArrows } from './position.ts';
   import { mergeStyle } from './style.ts';
-  import { TooltipTriggerContext, keepStops, runStops } from './tooltip.ts';
+  import { TooltipTriggerContext, keepStops, listenForEscape, runStops, stopEscape } from './tooltip.ts';
   import { enterSteps, leaveSteps, nextFrame, stepClasses } from './transition.ts';
 
   /**
@@ -87,6 +87,8 @@
 
   async function show(token: number) {
     shown = true;
+    // Escape hides it from the moment it is in the page, and it is placed only on the next frame.
+    listenForEscape(layerId, () => triggerGiven?.close?.(true));
     mounted = true;
     await nextFrame();
     const element = ref as HTMLElement | undefined;
@@ -96,17 +98,7 @@
     }
     // A show during a leave stops what the show before it started.
     runStops(element);
-    // Escape hides only the tooltip, so a Dialog or a Popover around the
-    // trigger stays open. This listener runs during the event, so it can prevent it.
-    function escape(event: KeyboardEvent): void {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        event.stopPropagation();
-        triggerGiven?.close?.(true);
-      }
-    }
-    document.addEventListener('keydown', escape, true);
-    const stops = [() => document.removeEventListener('keydown', escape, true)];
+    const stops: (() => void)[] = [];
     if (anchor) {
       const arrows = keepArrows(element);
       stops.push(
@@ -136,6 +128,7 @@
     if (element) {
       runStops(element);
     }
+    stopEscape(layerId);
     mounted = false;
   }
 
@@ -143,6 +136,7 @@
     const element = ref as HTMLElement | undefined;
     if (element && !element.isConnected) {
       runStops(element);
+      stopEscape(layerId);
     }
   }
 
@@ -155,6 +149,7 @@
       // A route that leaves keeps the markup of a portal, so the layer goes here.
       element.closest('[data-layer]')?.remove();
     }
+    stopEscape(layerId);
     // An #offscreen body that hides runs this too, and runs the client callback again when it
     // shows, which shows the tooltip again if it is still wanted.
     shown = false;
