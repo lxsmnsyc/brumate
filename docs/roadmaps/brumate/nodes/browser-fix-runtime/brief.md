@@ -1,7 +1,8 @@
 ---
 id: browser-fix-runtime
 title: Clear the runtime and compiled-code violations of the browser floor
-status: active
+status: done
+spent: 193176
 priority: must
 type: fix
 story: browser-support
