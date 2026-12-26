@@ -1,7 +1,8 @@
 ---
 id: property-core-waits
 title: Property tests wait for the core to start and for late work
-status: active
+status: done
+spent: 447938
 priority: must
 type: fix
 story: invariants
