@@ -24,6 +24,8 @@ owns:
   - website/docs/index.md
   - README.md
   - .github/workflows/test.yml
+  - website/ui/demos/FormFilterBarDemo.brm
+  - website/src/components/CopyMarkdown.brm
 shared:
   - website/docs/page-format.md
 reserves: []
@@ -57,6 +59,7 @@ Add the page `website/docs/browsers.md` and run `pnpm check:browsers` in CI, so 
 - CI (`.github/workflows/test.yml`) runs on a public repository only: check `gh repo view --json visibility` before any workflow edit, and run the checks locally. Do not trigger a run.
 - `pnpm test:scripts` runs in no workflow and not in `pnpm test` (browser-floor-vite, 2026-12-26). Without it a Vite major that moves the default target fails nothing. Add it to CI beside `pnpm check:browsers`.
 - `packages/ui/README.md`, `website/ui/introduction.md` and `website/ui/influences.md` already name the floor beside the 95% usage rule of `@brumate/ui`. Keep the new page consistent with them.
+- Two places of the website fail in Firefox 114 (review of browser-check-built, 2026-12-26). `website/ui/demos/FormFilterBarDemo.brm:25` calls `toSorted` (Firefox 115): use a copy with `sort`. `website/src/components/CopyMarkdown.brm:12` uses `ClipboardItem` (Firefox 127), so "Copy Markdown" does nothing: test for it, and fall back to `navigator.clipboard.writeText`, as `devtools-panel/copy.ts` does. The website is not part of the promise of the story, and CI does not run the check on its build: the playground bundles server code and postcss, which give 12 more sites.
 - The build target does not change, so no changeset is needed for the build. Add one only if the page or README count as user-visible in this repo's practice (they do not: docs need none).
 
 ## Acceptance
@@ -64,6 +67,7 @@ Add the page `website/docs/browsers.md` and run `pnpm check:browsers` in CI, so 
 - [ ] `website/docs/browsers.md` exists, is in the navigation, and `pnpm --filter website test && pnpm --filter website build` pass.
 - [ ] `pnpm --filter website check:samples` passes.
 - [ ] `.github/workflows/test.yml` has `pnpm check:browsers` and `pnpm test:scripts` steps after lint, and both pass locally.
+- [ ] The filter demo and "Copy Markdown" work without `toSorted` and `ClipboardItem`.
 - [ ] The README says in one line that brumate supports Vite's default browser target, and links the page.
 
 ## Sizing
