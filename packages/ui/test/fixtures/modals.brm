@@ -81,6 +81,37 @@
       <Dialog class="own-dialog" aria-label="Own">Own</Dialog>
     </Modal>
   </ModalOverlay>
+  <DialogTrigger>
+    <Button class="host-trigger">Host</Button>
+    <Popover class="host">
+      <Dialog class="host-dialog" aria-label="Host">
+        <DialogTrigger>
+          <Button class="over-trigger">Over</Button>
+          <Modal class="over">
+            <Dialog class="over-dialog" aria-label="Over">Over</Dialog>
+          </Modal>
+        </DialogTrigger>
+        <DialogTrigger>
+          <Button class="slow-trigger">Slow</Button>
+          <Modal class="slow" transition>
+            <Dialog class="slow-dialog" aria-label="Slow">Slow</Dialog>
+          </Modal>
+        </DialogTrigger>
+        <DialogTrigger>
+          <Button class="soft-trigger">Soft</Button>
+          <Popover class="soft" transition>
+            <Dialog class="soft-dialog" aria-label="Soft">Soft</Dialog>
+          </Popover>
+        </DialogTrigger>
+        <DialogTrigger>
+          <Button class="warn-trigger">Warn</Button>
+          <Modal class="warn" isKeyboardDismissDisabled>
+            <Dialog role="alertdialog" class="warn-dialog" aria-label="Warn">Warn</Dialog>
+          </Modal>
+        </DialogTrigger>
+      </Dialog>
+    </Popover>
+  </DialogTrigger>
   <p class="changes">{changes}</p>
   <p class="state">{String(open)} {String(sheet)}</p>
 </main>

@@ -27,6 +27,7 @@
   import { mergeStyle } from './style.ts';
   import {
     containTab,
+    escapeOutside,
     focusInto,
     followViewport,
     hold,
@@ -35,6 +36,7 @@
     lockScroll,
     queueLoad,
     release,
+    stopEscapeOutside,
   } from './overlay.ts';
   import { TransitionContext, enterSteps, leaveSteps, nextFrame, stepClasses } from './transition.ts';
   import type { TransitionParent } from './transition.ts';
@@ -120,8 +122,16 @@
 
   async function show(token: number) {
     shown = true;
-    mounted = true;
     const returnTo = document.activeElement;
+    // Escape closes it from now on: its element comes later, and focus moves in later still. One
+    // that Escape does not close takes the key too, so the overlay around it stays.
+    const opener = trigger ? document.getElementById(trigger.triggerId) : null;
+    escapeOutside(layerId, returnTo === document.body ? opener : returnTo, () => {
+      if (!isKeyboardDismissDisabled) {
+        close();
+      }
+    });
+    mounted = true;
     await nextFrame();
     const element = overlay;
     const holder = layer;
@@ -165,11 +175,15 @@
     rested = true;
     // Focus moves in once it has entered, so it lands on a modal that has settled.
     focusInto(focusTarget(element));
+    // Focus is in it now, so its own handler closes it.
+    stopEscapeOutside(layerId);
   }
 
   async function hide(token: number) {
     shown = false;
     rested = false;
+    // One that closes before focus moved in leaves the next Escape to the overlay around it.
+    stopEscapeOutside(layerId);
     const element = overlay;
     if (transition && element) {
       const done = await leaveSteps(
@@ -197,6 +211,7 @@
     const element = overlay;
     if (element && !element.isConnected) {
       release(element, layer);
+      stopEscapeOutside(layerId);
     }
   }
 
@@ -207,6 +222,7 @@
     if (element) {
       release(element, layer);
     }
+    stopEscapeOutside(layerId);
     // A route that leaves keeps the markup of a portal, so the layer goes here.
     layer?.remove();
     // An #offscreen body that hides runs this too, and runs the client callback again when it shows,
@@ -226,14 +242,20 @@
   // An effect never runs when the page loads, so a start value of `true` opens it here, after the
   // modals before it. Its cleanup runs even when the value never changes.
   $client(() => {
+    // The overlay can leave before its turn comes, and a show then would add listeners that nothing
+    // stops.
+    let gone = false;
     queueLoad(() => {
-      if (wanted && !shown) {
+      if (!gone && wanted && !shown) {
         run += 1;
         leaving = false;
         return show(run);
       }
     });
-    return leavePage;
+    return () => {
+      gone = true;
+      leavePage();
+    };
   }, 'load');
 
   function change(next: boolean) {

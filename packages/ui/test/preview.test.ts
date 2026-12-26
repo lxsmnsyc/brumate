@@ -1,11 +1,12 @@
 // The tests of PreviewTrigger.
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { mount } from 'virtual:brumate/testing';
 import Previews from './fixtures/previews.brm?brumate-server';
-import { pointer, press } from './interact.ts';
+import { holdFrames, pointer, press } from './interact.ts';
 
 let unmount: (() => void) | undefined;
 afterEach(async () => {
+  vi.unstubAllGlobals();
   unmount?.();
   // A portal renders outside the mounted container, which unmount removes.
   for (const layer of document.querySelectorAll('[data-layer]')) {
@@ -190,4 +191,14 @@ it('shows on a Tab onto the trigger after a press that did not focus it', async 
   document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
   author.focus();
   await page.waitFor(() => expect(find('.card')).not.toBeNull());
+});
+
+it('hides on Escape before the first frame after it shows', async () => {
+  const page = await previews();
+  const release = holdFrames();
+  pointer('pointerenter', page.get('.author'));
+  await page.waitFor(() => expect(find('.card')).not.toBeNull());
+  press('Escape', document.body);
+  await release();
+  await page.waitFor(() => expect(find('.card')).toBeNull());
 });
