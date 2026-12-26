@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
 import * as fc from 'fast-check';
+import { idle } from '../support/idle.ts';
 import { assertProperty } from '../support/run.ts';
 import { clearLog, dropLog, loadPages, pageRuns, readLog } from './support.ts';
 
@@ -53,7 +54,8 @@ describe('reads inside a batch', () => {
             },
             { timeout: 5000 },
           );
-          await new Promise((done) => setTimeout(done, 15));
+          // A pass that the page does not show ends.
+          await idle();
           const seen = (globalThis as { handlerSeen?: number[] }).handlerSeen;
           expect(seen).toEqual([1 + a + 0, 1 + a + b, 2 + b, 1 + c + b]);
           expect(document.querySelector('.v-m1')!.textContent).toBe(String(2 + b));

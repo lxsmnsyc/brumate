@@ -76,7 +76,8 @@ function appendChunk(html: string): void {
 
 /**
  * Compiles a page once, as `Page.brm`, with the components of `extra` (file name to source)
- * that it imports. `./gate.ts` in a script is the gate of the async memos.
+ * that it imports. A file of `extra` that is not `.brm` is written as it is. `./gate.ts` in a
+ * script is the gate of the async memos.
  */
 export function prepare(
   name: string,
@@ -91,9 +92,13 @@ export function prepare(
   for (const [filename, text] of sources) {
     writeFileSync(join(dir, filename), text);
   }
-  const liveProps = analyzeProject(sources);
+  const components = new Map([...sources].filter(([filename]) => filename.endsWith('.brm')));
+  const liveProps = analyzeProject(components);
   const ids = new Map<string, string>();
   for (const [filename, text] of sources) {
+    if (!filename.endsWith('.brm')) {
+      continue;
+    }
     const compiled = compile(text, {
       filename,
       liveProps: liveProps.get(filename),

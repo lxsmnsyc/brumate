@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
 import * as fc from 'fast-check';
+import { idle } from '../support/idle.ts';
 import { assertProperty } from '../support/run.ts';
 import { clearLog, dropLog, loadPages, pageRuns, readLog } from './support.ts';
 
@@ -116,8 +117,8 @@ describe('update order with writes into the parent', () => {
               },
               { timeout: 5000 },
             );
-            // oxlint-disable-next-line no-await-in-loop -- Let a pass that the page does not show finish.
-            await new Promise((done) => setTimeout(done, 15));
+            // oxlint-disable-next-line no-await-in-loop -- A pass that the page does not show ends.
+            await idle();
             const log = readLog();
             const names = log.filter((entry) => entry.kind !== 'clean');
             const sums = 1 + s0 + s1;

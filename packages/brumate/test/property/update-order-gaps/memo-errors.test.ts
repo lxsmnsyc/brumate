@@ -12,16 +12,13 @@
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import * as fc from 'fast-check';
+import { idle } from '../support/idle.ts';
 import { assertProperty } from '../support/run.ts';
 import { clearLog, dropLog, loadPages, pageRuns, readLog } from '../update-order/support.ts';
 import { gate, longTest, open, prepare, release, settleTo } from '../block-machines/harness.ts';
 import type { Opened, Prepared } from '../block-machines/harness.ts';
 
 const bad = 9;
-
-function pause(ms: number): Promise<void> {
-  return new Promise((done) => setTimeout(done, ms));
-}
 
 /**
  * `a` throws for the bad value, `b` reads `a`, `c` reads the state only, `d` reads `c` and
@@ -97,7 +94,7 @@ describe('errors of memos in a pass', () => {
               { timeout: 5000 },
             );
             // oxlint-disable-next-line no-await-in-loop -- A pass that the page does not show ends.
-            await pause(15);
+            await idle();
             const changed = written !== current;
             const log = readLog().map((entry) => `${entry.name}:${entry.reads}`);
             const [a, b, c, d] = heldValues(written);
@@ -241,7 +238,7 @@ describe('a memo that reads a loading value', () => {
           delete (globalThis as { labelRuns?: string[] }).labelRuns;
           opened = await open(prepared.page!, { start });
           // The server computes the label once. The page counts the computes of the browser.
-          await pause(20);
+          await idle();
           delete (globalThis as { labelRuns?: string[] }).labelRuns;
           const model = new Model(start);
           let offset = 0;

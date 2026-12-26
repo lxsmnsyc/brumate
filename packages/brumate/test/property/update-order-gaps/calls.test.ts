@@ -240,11 +240,9 @@ describe('calls of function props and setters', () => {
     );
   }, 300_000);
 
-  // Pinned counterexample (proposed fix-call-load-rejection). The code of a later call fails
-  // while an earlier call still waits for its code. `call` holds the failing load in `loaded`
-  // and no one handles it until the earlier call has started, so the browser reports
-  // `unhandledrejection` and the dev tools show the error, though the call rejects as it should.
-  // Fixed input: two modules, the first answers after 8 ms, the second fails at once.
+  // The code of a later call fails while an earlier call still waits for its code. The call
+  // rejects, and the failed load is not an unhandled rejection. Fixed input: two modules, the
+  // first answers after 8 ms, the second fails at once.
   it('reports no unhandled rejection for a call whose code fails to load', async () => {
     const ran: number[] = [];
     const modules: Module[] = [

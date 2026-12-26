@@ -111,9 +111,7 @@ describe('dev tools record', () => {
     long,
   );
 
-  // Counterexample: seed 20261209, shrunk input "0" (also "null", "[]", "\"x\""). `decodeServerRecord`
-  // returns `JSON.parse` of any JSON text, so it returns a number, a string, an array or null.
-  // Proposed node: devtools-decode-shape.
+  // A header can hold any JSON text, such as `0`, `[]` or `"x"`.
   it(
     'DEV-04: decoding the header of any JSON text gives a record or nothing',
     async () => {

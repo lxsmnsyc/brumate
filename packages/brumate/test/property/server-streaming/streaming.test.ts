@@ -27,7 +27,14 @@ import {
   tick,
 } from './pages.ts';
 import type { Body, PageSpec, Run, Schedule } from './pages.ts';
-import { RequestEvent, deferTarget, render, renderToStream } from '../../../src/runtime/server.ts';
+import {
+  RequestEvent,
+  deferTarget,
+  memo,
+  read,
+  render,
+  renderToStream,
+} from '../../../src/runtime/server.ts';
 
 beforeEach(() => {
   // Failing bodies log their errors, which these tests expect.
@@ -126,11 +133,7 @@ describe('server rendering and streaming', () => {
   }, 120_000);
 
   it('STR-02, STR-06: the page in order is the page of the model, and has the scopes of the streamed page', async () => {
-    // The pages with a gap are left out here, and pinned by the it.fails test below.
-    const arbitrary = arbitraryRuns(true).filter(
-      ({ spec, first }) => !expectPage(spec, new Set(first.failing)).nestedCatch,
-    );
-    await assertProperty(arbitrary, async ({ spec, first }) => {
+    await assertProperty(arbitraryRuns(true), async ({ spec, first }) => {
       const source = printPage(spec);
       const expected = expectPage(spec, new Set(first.failing));
       const after = readPage(await runPage(source, first), false);
@@ -158,11 +161,7 @@ describe('server rendering and streaming', () => {
           inOrder,
         );
         expect(thrown.scopes).toEqual(calm.scopes.filter(kept));
-        // The streamed page of a nested `#try` that throws can keep a fallback (see the it.fails test),
-        // so the buttons are compared in the page in order.
-        expect(inOrder ? buttonScopes(thrown.markup) : []).toEqual(
-          inOrder ? buttonScopes(calm.markup).filter(kept) : [],
-        );
+        expect(buttonScopes(thrown.markup)).toEqual(buttonScopes(calm.markup).filter(kept));
       }
     });
   }, 120_000);
@@ -243,6 +242,45 @@ describe('server rendering and streaming', () => {
         expect(chunks.length).toBe(seen);
       },
     );
+  }, 120_000);
+
+  it('STR-03: a memo computes once however often it is read', () => {
+    let computed = 0;
+    const node = memo(() => ++computed);
+    expect([read(node), read(node), computed]).toEqual([1, 1, 1]);
+    // A compute that throws is not run again either.
+    const failing = memo(() => {
+      computed++;
+      throw new Error('failed');
+    });
+    expect(() => read(failing)).toThrow('failed');
+    expect(() => read(failing)).toThrow('failed');
+    expect(computed).toBe(2);
+  });
+
+  it('STR-13: an aborted request sends no body that is ready after it', async () => {
+    await assertProperty(arbitraryRuns(), async ({ spec, first }) => {
+      const module = await loadServer(printPage(spec));
+      const event = new RequestEvent(new Request('http://localhost/'));
+      const reader = renderToStream(
+        module.default as never,
+        {},
+        { event, inOrder: false },
+      ).getReader();
+      const chunks: string[] = [];
+      const reading = (async () => {
+        for (let step = await reader.read(); !step.done; step = await reader.read()) {
+          chunks.push(step.value);
+        }
+      })();
+      await tick();
+      event.abort();
+      await tick();
+      const sent = chunks.join('').split('<template b-l=').length;
+      await openGates(module, first);
+      await reading;
+      expect(chunks.join('').split('<template b-l=')).toHaveLength(sent);
+    });
   }, 120_000);
 
   it('STR-09, STR-11: a second render finds the block of the first, and numbers it the same', async () => {
@@ -382,8 +420,6 @@ interface Expectation {
   bare: number;
   /** The `b-catch` records the stream sends: one for each failed body that a `#try` holds. */
   catchRecords: number;
-  /** True when a `#catch` shows that is inside another body, which a page in order does not show (see the it.fails test). */
-  nestedCatch: boolean;
 }
 
 /**
@@ -398,7 +434,6 @@ function expectPage(spec: PageSpec, failing: Set<number>): Expectation {
   const guards = new Set<number>();
   let bare = 0;
   let caught = 0;
-  let nestedCatch = false;
   // The bodies that render: no body around them fails. A failed body is the nearest `#try` out.
   function find(body: Body, chain: Body[]): void {
     const own = [...chain, body];
@@ -407,7 +442,6 @@ function expectPage(spec: PageSpec, failing: Set<number>): Expectation {
       if (guard) {
         caught++;
         guards.add(guard.id);
-        nestedCatch ||= guard !== own[0] || false;
       } else {
         bare++;
       }
@@ -437,7 +471,7 @@ function expectPage(spec: PageSpec, failing: Set<number>): Expectation {
   for (const body of spec.bodies) {
     show(body, false, false);
   }
-  return { shows, bare, catchRecords: caught, nestedCatch };
+  return { shows, bare, catchRecords: caught };
 }
 
 /** Opens the gates of a schedule, one turn apart, once the render has started. */
@@ -456,7 +490,7 @@ async function openGates(
   }
 }
 
-describe('documented behavior and known gaps', () => {
+describe('documented behavior and single cases', () => {
   // STR-13. The decisions promise that the signal aborts and that no more bodies go out. They do
   // not promise that started work stops: a body that renders after the abort may start the memo
   // loads of its own. Code that fetches reads the signal. This example pins the behavior today.
@@ -494,11 +528,9 @@ describe('documented behavior and known gaps', () => {
     expect([...module.calls.keys()].filter((id) => !started.includes(id))).toEqual([1]);
   });
 
-  // Found by STR-06 with `arbitraryThrowPage()`, seed 20261209. Shrunk input: a `#try` body 0 holds
-  // a plain body 1 and a `#try` body 3; body 1 holds a `#try` body 2 that opens a block and
-  // throws; every gate is open before the render. The template of body 1 reaches the browser
-  // before the template of body 0 that holds its marker, so its swap finds no marker and body 1 keeps
-  // its fallback `wait1`. Expected: body 1 shows, with the catch of body 2. Found: `wait1` stays.
+  // A `#try` body 0 holds a plain body 1 and a `#try` body 3; body 1 holds a `#try` body 2 that
+  // opens a block and throws; every gate is open before the render. The template of body 1 must
+  // not reach the browser before the template of body 0 that holds its marker.
   it('STR-06: a streamed body keeps its content when a #try inside it throws', async () => {
     const body = (id: number, guarded: boolean, children: Body[], throws = false): Body => ({
       id,
@@ -517,9 +549,8 @@ describe('documented behavior and known gaps', () => {
     expect(streamed.markup.includes('caught2')).toBe(true);
   });
 
-  // Found by STR-02 with `arbitraryRuns(true)`, seed 20261209. Shrunk input: an unguarded body 0
-  // that holds a `#try` body 1, where gate 1 rejects. The model, and the streamed page, show the
-  // `#catch` of body 1. The page in order shows the `#loading` fallback `wait1` and no catch.
+  // An unguarded body 0 holds a `#try` body 1, where gate 1 rejects. The page in order shows the
+  // `#catch` of body 1, as the streamed page does.
   it('STR-10: a #try that holds a failed #loading body shows its catch in the page in order', async () => {
     const spec: PageSpec = {
       bodies: [

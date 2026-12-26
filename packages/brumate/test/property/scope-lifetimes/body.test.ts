@@ -201,8 +201,8 @@ class Model {
         return this.leaves.length > 0;
       }
       case 'bump': {
-        // A leaf follows its first load, not its latest, while that load is pending (see the
-        // `it.fails` tests below), so no newer load starts before it settles.
+        // The property starts no newer load while the first load of a leaf is pending. The
+        // cases of 'the first load of a leaf that the browser renders' below cover that order.
         const leaf = this.leaves[operation.pick % Math.max(1, this.leaves.length)];
         return leaf !== undefined && !(leaf.loads[0]?.first && !leaf.loads[0].settled);
       }
@@ -609,13 +609,11 @@ async function superseded(): Promise<void> {
   expect(gate().loads.map((load) => load.id)).toEqual([11000, 11001]);
 }
 
-// Found: the `#loading` body of a leaf that the browser renders follows the first load of its
-// memo, not the latest one. async-data.md says only the latest run is written and an older answer
-// that arrives late is dropped. Input: a leaf rendered by the browser, a bump, then each of the
-// three cases below (hand written, since the property avoids them). Proposed fix node:
-// loading-first-load.
+// The `#loading` body of a leaf that the browser renders follows the latest load of its memo.
+// async-data.md says only the latest run is written and an older answer that arrives late is
+// dropped. The three cases below are written by hand, as the property avoids them.
 describe('the first load of a leaf that the browser renders', { timeout: longTest }, () => {
-  // Expected: the latest load (11001) is pending, so the fallback shows. Found: the empty body.
+  // The latest load (11001) is pending, so the fallback shows.
   it('does not show the body when only the first load settles', async () => {
     await superseded();
     gate().loads[0]!.done({ name: 'v11000' });
@@ -623,8 +621,7 @@ describe('the first load of a leaf that the browser renders', { timeout: longTes
     expect(visible()).toEqual(['leaf:top', 'mine:v100', 'leaf:row100', 'wait']);
   });
 
-  // Expected: the latest load settled, so the body shows its value. Found: the fallback stays
-  // until the first load settles.
+  // The latest load settled, so the body shows its value.
   it('shows the body when the latest load settles first', async () => {
     await superseded();
     gate().loads[1]!.done({ name: 'v11001' });
@@ -632,7 +629,7 @@ describe('the first load of a leaf that the browser renders', { timeout: longTes
     expect(visible()).toEqual(['leaf:top', 'mine:v100', 'leaf:row100', 'mine:v11001']);
   });
 
-  // Expected: a load that a newer one replaced reports nothing. Found: its error reaches `onError`.
+  // A load that a newer one replaced reports nothing.
   it('reports no error of a load that a newer load replaced', async () => {
     await superseded();
     gate().loads[0]!.fail(new Error('boom11000'));

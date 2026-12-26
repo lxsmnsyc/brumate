@@ -297,7 +297,7 @@ async function runPhase(
   model: Model,
   // The log of the render that started the phase.
   first: string[],
-  options: { serverReset?: boolean; nested?: boolean },
+  options: { nested?: boolean },
 ): Promise<void> {
   const label = (step: number): string =>
     `${mode} after ${step} commands ${JSON.stringify(spec.commands.slice(0, step))}`;
@@ -338,16 +338,9 @@ async function runPhase(
     if (command === 'reset' && !wasCaught) {
       continue;
     }
-    // A `reset` of an error that the server caught renders an empty body (found, pinned below).
-    if (command === 'reset' && fromServer && !options.serverReset) {
-      continue;
-    }
-    thrown().length = 0;
     // A reset of an error that the server caught shows the error the state holds again: the
     // browser does not compute the memo, so the text stays the safe one of the server.
-    if (command === 'reset' && !options.serverReset) {
-      fromServer = false;
-    }
+    thrown().length = 0;
     model.apply(command);
     page.views.click(mode, command);
     // An update that throws for the first time throws the first error first. A `reset` reads the
@@ -363,10 +356,7 @@ async function runPhase(
   }
 }
 
-async function runCase(
-  spec: Spec,
-  options: { serverReset?: boolean; nested?: boolean } = {},
-): Promise<void> {
+async function runCase(spec: Spec, options: { nested?: boolean } = {}): Promise<void> {
   const nested = options.nested === true;
   const source = nested
     ? `${printNested()}\n--- Body.brm ---\n${printBody(spec)}`
@@ -404,17 +394,13 @@ describe('errors of memos that are read in markup', { timeout: longTest }, () =>
     });
   });
 
-  // Found: seed 20261209, shrunk by fast-check. A `reset` of a body whose memo threw on the
-  // server showed an empty `<p class="r0"></p>`, as the state held no error for the memo.
+  // The state of the server holds the error of the memo, which the `reset` shows again.
   it('shows the catch body again when a reset renders a body whose memo threw on the server', async () => {
-    await runCase(
-      {
-        memos: [{ terms: [{ kind: 'fail', sig: 'a', limit: 0 }] }],
-        reads: [{ place: 'text', memo: 0 }],
-        start: { a: 1, b: 0 },
-        commands: ['reset'],
-      },
-      { serverReset: true },
-    );
+    await runCase({
+      memos: [{ terms: [{ kind: 'fail', sig: 'a', limit: 0 }] }],
+      reads: [{ place: 'text', memo: 0 }],
+      start: { a: 1, b: 0 },
+      commands: ['reset'],
+    });
   });
 });

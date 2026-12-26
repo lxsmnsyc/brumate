@@ -256,49 +256,6 @@ function sortClasses(markup: string): string {
   });
 }
 
-/**
- * True when a computed `title` comes before a spread that can write `title`. The docs say the later
- * one wins, but an update of the attribute writes it over the spread (found, pinned below).
- */
-function titleBeforeSpread(spec: Spec): boolean {
-  let computed = false;
-  for (const item of spec.items) {
-    if (item.kind === 'titleIf') {
-      computed = true;
-    } else if (computed) {
-      const writes =
-        (item.kind === 'rest' && spec.rest.title !== undefined) ||
-        (item.kind === 'spreadConst' && item.attrs.title !== undefined) ||
-        (item.kind === 'spreadIf' && (item.yes.title !== undefined || item.no.title !== undefined));
-      if (writes) {
-        return true;
-      }
-    }
-  }
-  return false;
-}
-
-/**
- * True when a computed attribute (`class` or `title`, of a signal or of a constant) comes with a
- * spread that changes and can write the same attribute. The update of the spread writes the
- * attribute without the computed one (found, pinned below).
- */
-function computedWithSpread(spec: Spec): boolean {
-  for (const name of ['class', 'title'] as const) {
-    const computed = spec.items.some(
-      (item) => item.kind === `${name}If` || item.kind === `${name}Const`,
-    );
-    const spread = spec.items.some(
-      (item) =>
-        item.kind === 'spreadIf' && (item.yes[name] !== undefined || item.no[name] !== undefined),
-    );
-    if (computed && spread) {
-      return true;
-    }
-  }
-  return false;
-}
-
 const modes: Mode[] = ['server', 'resume', 'browser'];
 
 /** Runs a case: the three renders show the markup of the model at the start and after each click. */
@@ -329,15 +286,10 @@ async function runCase(spec: Spec): Promise<void> {
 
 describe('spreads and conditions that never change', { timeout: longTest }, () => {
   it('shows the markup of the model in every render, at the start and after each click', async () => {
-    await assertProperty(
-      arbitrarySpec.filter((spec) => !titleBeforeSpread(spec) && !computedWithSpread(spec)),
-      runCase,
-      { runs: pageRuns() },
-    );
+    await assertProperty(arbitrarySpec, runCase, { runs: pageRuns() });
   });
 
-  // Found: seed 20261209, shrunk by fast-check. After the click the title is `x` and the model
-  // says `z`: the update of the computed `title` writes it over the later `{...rest}`.
+  // The update of a computed `title` must not write over a later `{...rest}`.
   it('lets a spread that comes after a computed title win after an update', async () => {
     await runCase({
       items: [
@@ -354,9 +306,7 @@ describe('spreads and conditions that never change', { timeout: longTest }, () =
     });
   });
 
-  // Found: seed 20261209, shrunk by fast-check. After the click the class is `y` and the model
-  // says `x y`: both the computed `class` and the spread update on the click, and the update of
-  // the spread writes `class` without the attribute.
+  // The computed `class` and the spread both update on the click.
   it('keeps a computed class when a spread that changes adds a class', async () => {
     await runCase({
       items: [
@@ -372,8 +322,8 @@ describe('spreads and conditions that never change', { timeout: longTest }, () =
     });
   });
 
-  // Found: seed 20261209, shrunk by fast-check. A computed class of a constant has no update of
-  // its own, and the update of the spread that changes writes `class` without it.
+  // A computed class of a constant has no update of its own, so the update of the spread that
+  // changes must write `class` with it.
   it('keeps a computed class of a constant when a spread that changes adds a class', async () => {
     await runCase({
       items: [

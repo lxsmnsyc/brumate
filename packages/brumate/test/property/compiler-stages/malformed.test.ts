@@ -235,8 +235,7 @@ describe('compile on valid sources', { timeout: longTest }, () => {
 
 describe('compile on malformed sources', { timeout: longTest }, () => {
   // CMP-20: a valid source with one change gives output or a coded error. The only errors without
-  // a code are oxc syntax errors, by `isOxcMessage`: another class does not hide behind
-  // the `it.fails` tests below. Never a crash, never a hang.
+  // a code are oxc syntax errors, by `isOxcMessage`. Never a crash, never a hang.
   it('has no uncoded error but oxc syntax errors, no crash and no hang on a mutated source', async () => {
     await expect(assertProperty(arbitraryMutation(), expectNoCrash)).resolves.toBeUndefined();
   });
@@ -251,16 +250,14 @@ describe('compile on malformed sources', { timeout: longTest }, () => {
     ).resolves.toBeUndefined();
   });
 
-  // CMP-20: a valid source with one change gives output or a `BRMnnn` error. Counterexample:
-  // seed 20261209 (the default), shrunk by fast-check to a source whose script tag is damaged
-  // (`<script module>` cut to `script module>`), so the script text is parsed as an expression and
-  // oxc reports "Unexpected token" with no code. See `compile-script-syntax-codes` in `outcome.md`.
+  // CMP-20: a valid source with one change gives output or a `BRMnnn` error, also when the change
+  // damages a script tag, so the script text parses as markup.
   it('reports a BRMnnn code for each error of a mutated valid source', async () => {
     await expect(assertProperty(arbitraryMutation(), expectHandled)).resolves.toBeUndefined();
   });
 
-  // CMP-20: an error in the script of a component has a BRMnnn code. Counterexample, found by the
-  // mutation property above: the script holds an incomplete statement.
+  // CMP-20: an error in the script of a component has a BRMnnn code, such as for an incomplete
+  // statement.
   it('reports a BRMnnn code for a syntax error in a script', async () => {
     await expect(expectHandled('<script>let a = </script>')).resolves.toBeUndefined();
   });

@@ -118,10 +118,8 @@ describe('spread props of a component', () => {
     );
   }, 300_000);
 
-  // Pinned counterexample (proposed fix-spread-props-server-keys, found by the property with a
-  // generated initial spread, seed 20261209, shrunk to this input). The names that the server
-  // rendered in the spread are not in `spreadKeys` of the browser, so the first update that drops
-  // one leaves its value in the child. Today `a` still shows 0. It passes when fixed.
+  // The browser must know the names that the server rendered in the spread, so the first update
+  // that drops one clears it in the child.
   it('drops a name that the server rendered in the spread', async () => {
     const initial: Spread = { a: 0 };
     const steps: Spread[] = [{ b: 1 }, {}];

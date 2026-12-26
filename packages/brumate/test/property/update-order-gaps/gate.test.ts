@@ -7,6 +7,7 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 import * as fc from 'fast-check';
+import { idle } from '../support/idle.ts';
 import { assertProperty } from '../support/run.ts';
 import { clearLog, dropLog, loadPages, pageRuns, readLog } from '../update-order/support.ts';
 
@@ -25,10 +26,6 @@ const guards: Guard[] = [
 
 /** The value that makes the gated expression throw. */
 const bad = 9;
-
-function pause(ms: number): Promise<void> {
-  return new Promise((done) => setTimeout(done, ms));
-}
 
 function buttons(values: number[]): string {
   return [...new Set(values)]
@@ -140,7 +137,7 @@ describe('$gate', () => {
               { timeout: 5000 },
             );
             // oxlint-disable-next-line no-await-in-loop -- A pass that the page does not show ends.
-            await pause(15);
+            await idle();
             // Readers run once when the value changed, and not at all when it did not.
             const log = readLog().map((entry) => `${entry.kind}:${entry.name}:${entry.reads}`);
             expect(log.toSorted()).toEqual(
@@ -182,7 +179,7 @@ describe('$gate', () => {
               { timeout: 5000 },
             );
             // oxlint-disable-next-line no-await-in-loop -- A pass that the page does not show ends.
-            await pause(15);
+            await idle();
             // The reader memo ran once, with the new value, when the value changed to a number.
             const log = readLog().map((entry) => `${entry.name}:${entry.reads}`);
             expect(log).toEqual(next === 'err' || next === held ? [] : [`r:${next}`]);

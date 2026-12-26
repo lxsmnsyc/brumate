@@ -384,16 +384,10 @@ describe('providers of a context', { timeout: longTest }, () => {
   });
 });
 
-// Found: a component with nothing that changes (no signal, event, binding or effect) leaves its
-// scope in `scopes` when its block closes. Cause: its markup has no `b-b` attribute and no comment
-// marker, so `destroyNodes` (`scopes.ts`), which finds the scopes of a block by those, cannot reach
-// the scope. The block has no scope of its own, so the component is only in `host.owned`, which
-// nothing walks when a block closes. SCP-05 says a closed block destroys the components it
-// rendered. Cheaper runtime fix than a compiler marker: pass the scopes that the block rendered
-// (the `rendered` list, `blocks.ts` near line 43) as `extra` to `destroyNodes`.
-// Fixed input: `#if (outside) { <Reader name="bare" /> }` with a reader that only shows its
-// props, opened and closed. Expected: only the scope of the page. Found: the scope of the reader
-// stays, one more for each time the block opened. Proposed fix node: scope-static-component-leak.
+// A component with nothing that changes (no signal, event, binding or effect) has no `b-b`
+// attribute and no comment marker in its markup. A closed block destroys it too (SCP-05). Fixed
+// input: `#if (outside) { <Reader name="bare" /> }` with a reader that only shows its props,
+// opened and closed. Only the scope of the page stays.
 async function openClose(): Promise<number> {
   const files = prepareFiles('static', staticFiles);
   try {
