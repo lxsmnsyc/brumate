@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -12,9 +12,11 @@ import {
   checkScript,
   getBlocks,
   getRuntimeFiles,
+  getScans,
   hasFeature,
   hasViolations,
   loadFloor,
+  argumentPaths,
   readQuery,
   scanAll,
   syntaxPaths,
@@ -90,6 +92,95 @@ describe('BCD paths', () => {
     for (const path of syntaxPaths()) {
       expect([path, hasFeature(path)]).toEqual([path, true]);
     }
+  });
+});
+
+// A newer floor than that of the other tests, at which `FormData` still has no submitter.
+const chrome111 = loadFloor('chrome 111, firefox 114, safari 16.4');
+
+function argumentNames(source: string, isBuilt = false): string[] {
+  const file = isBuilt ? 'sample.js' : 'sample.ts';
+  return checkScript(source, file, chrome111, 0, isBuilt).violations.map((one) => one.name);
+}
+
+describe('arguments and options', () => {
+  test('every argument path exists in the installed data', () => {
+    for (const path of argumentPaths()) {
+      expect([path, hasFeature(path)]).toEqual([path, true]);
+    }
+  });
+
+  test('reports the submitter of FormData, also behind a test of it', () => {
+    expect(argumentNames('const data = new FormData(form, submitter);')).toEqual(['submitter']);
+    expect(argumentNames('const data = submitter ? new FormData(form, submitter) : null;')).toEqual(
+      ['submitter'],
+    );
+    expect(argumentNames('const data = new FormData(form);')).toEqual([]);
+    expect(argumentNames('new window.FormData(form, submitter);')).toEqual(['submitter']);
+    expect(argumentNames('new globalThis.FormData(form, submitter);')).toEqual(['submitter']);
+  });
+
+  test('does not report it in a function with a probe, as in a build', () => {
+    const probed =
+      'function read(e,t){try{new FormData(document.createElement(`form`),e)}catch{return new FormData(e,t)}return old(e,t)}';
+    expect(argumentNames(probed, true)).toEqual([]);
+    // The probe of another function does not count.
+    expect(argumentNames(`${probed}function other(e,t){return new FormData(e,t)}`, true)).toEqual([
+      'submitter',
+    ]);
+  });
+
+  test('does not take a `try` around a use for a probe', () => {
+    const source =
+      'function read(form, submitter) { try { return new FormData(form, submitter); } catch { return null; } }';
+    expect(argumentNames(source)).toEqual(['submitter']);
+  });
+
+  test('reports an argument of a method of URLSearchParams only', () => {
+    expect(argumentNames('url.searchParams.has(name, value);')).toEqual(['value_parameter']);
+    expect(
+      argumentNames('const params = new URLSearchParams(); params.delete(name, value);'),
+    ).toEqual(['value_parameter']);
+    expect(argumentNames('cache.delete(request, options);')).toEqual([]);
+  });
+
+  test('reports an option that BCD lists, in a literal or a variable', () => {
+    expect(argumentNames('fetch(url, { keepalive: true });')).toEqual(['keepalive']);
+    expect(argumentNames('input.focus({ focusVisible: true });')).toEqual(['focusVisible']);
+    expect(argumentNames('const options = { priority: `low` }; fetch(url, options);')).toEqual([
+      'priority',
+    ]);
+    expect(argumentNames('element.attachShadow({ mode, clonable: true } as Init);')).toEqual([
+      'clonable',
+    ]);
+    expect(argumentNames('input.focus({ preventScroll: true });')).toEqual([]);
+    // A function of the file has its own options.
+    expect(argumentNames('function fetch() {} fetch(url, { priority: 1 });')).toEqual([]);
+  });
+
+  test('reads the constructors of Intl', () => {
+    expect(argumentNames('new Intl.PluralRules(locale, options);')).toEqual(['options_parameter']);
+    expect(argumentNames('new Intl.PluralRules(locale);')).toEqual([]);
+  });
+
+  test('does not report the default value of an option', () => {
+    expect(argumentNames('new Intl.NumberFormat(locale, { roundingIncrement: 1 });')).toEqual([]);
+    expect(argumentNames('new Intl.NumberFormat(locale, { roundingIncrement: 5 });')).toEqual([
+      'roundingIncrement',
+    ]);
+    // A minified build writes the string as a template.
+    for (const value of ["'halfExpand'", '`halfExpand`']) {
+      expect(argumentNames(`new Intl.NumberFormat(locale, { roundingMode: ${value} });`)).toEqual(
+        [],
+      );
+    }
+    expect(argumentNames("new Intl.NumberFormat(locale, { roundingMode: 'floor' });")).toEqual([
+      'roundingMode',
+    ]);
+  });
+
+  test('does not report an option that loses nothing where it is missing', () => {
+    expect(argumentNames(`new Request(url, { method, body, duplex: 'half' });`)).toEqual([]);
   });
 });
 
@@ -453,5 +544,33 @@ describe('files', () => {
     expect(files).toContain('client/updates.ts');
     expect(files).not.toContain('server.ts');
     expect(files).not.toContain('request.ts');
+  });
+
+  test('a build folder with no script is an error', () => {
+    expect(() => getScans(undefined, ['no-such-folder'])).toThrow(
+      'No .js or .mjs file is in no-such-folder.',
+    );
+  });
+
+  test('the runtime set holds every export of the package that a browser loads', () => {
+    // The exports that run on the server, in tests or in dev only. Helpers of `./server` that a
+    // browser build takes in are read by `--dist` alone.
+    const elsewhere = new Set(['./server', './otel', './testing', './devtools']);
+    const manifest = JSON.parse(
+      readFileSync(new URL('../packages/brumate/package.json', import.meta.url), 'utf8'),
+    ) as { exports: Record<string, { default?: string } | string> };
+    const files = new Set(
+      getRuntimeFiles().map((file) => file.replace(/^.*\/(?:runtime|brumate(?=\/forms\/))\//, '')),
+    );
+    const missing: string[] = [];
+    for (const [name, entry] of Object.entries(manifest.exports)) {
+      const target = typeof entry === 'string' ? entry : (entry.default ?? '');
+      const built = /^\.\/dist\/runtime\/(.+)\.js$/.exec(target);
+      const file = built ? `${built[1]}.ts` : /^\.\/(forms\/.+\.ts)$/.exec(target)?.[1];
+      if (file !== undefined && !elsewhere.has(name) && !files.has(file)) {
+        missing.push(name);
+      }
+    }
+    expect(missing).toEqual([]);
   });
 });

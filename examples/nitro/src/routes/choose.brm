@@ -1,0 +1,53 @@
+<script module>
+  // Kept in memory for the example. A real app would use a database.
+  const picks = ['nothing'];
+</script>
+
+<script>
+  import { $action, $memo } from 'brumate/signals';
+  import { getEvent } from 'brumate/server';
+
+  async function readLast() {
+    'use server';
+    return picks.at(-1)!;
+  }
+
+  // The server tells the buttons of a form apart by their name and value.
+  async function choose(form: FormData) {
+    'use server';
+    const event = getEvent();
+    const pick = `${form.get('item')}: ${form.get('op') ?? 'no button'}`;
+    picks.push(pick);
+    event.refresh(readLast);
+    return pick;
+  }
+
+  // A form without an `$action`: the loader posts it, and the page shows what the server kept.
+  async function keep(form: FormData) {
+    'use server';
+    picks.push(`${form.get('item')}: ${form.get('op') ?? 'no button'}`);
+  }
+
+  const result = $action(choose);
+  const chosen = $memo(readLast());
+</script>
+
+#head {
+  <title>Choose</title>
+}
+
+<h1>Choose</h1>
+<form class="result" action=choose>
+  <input type="hidden" name="item" value="result">
+  <button name="op" value="save">Save</button>
+  <button name="op" value="delete">Delete</button>
+</form>
+#if (result) {
+  <p class="result">{result}</p>
+}
+<form class="page" action=keep>
+  <input type="hidden" name="item" value="page">
+  <button name="op" value="save">Save</button>
+  <button name="op" value="delete">Delete</button>
+</form>
+<p class="chosen">{chosen}</p>

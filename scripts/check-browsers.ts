@@ -7,7 +7,8 @@
 //
 // What it scans:
 //   shipped  `packages/brumate/src/runtime` files that the browser loads (every file that the
-//            entry modules in BROWSER_ROOTS import, directly or with `import()`) and
+//            entry modules in BROWSER_ROOTS import, directly or with `import()`),
+//            `packages/brumate/forms` and
 //            `packages/ui/src` (.ts, .css, and the `<script>` and `<style>` blocks of .brm files).
 //   built    the .js and .mjs files of each --dist folder, such as `website/dist/client`. They hold
 //            the code that the compiler writes, which no source file shows. CSS of a build is left
@@ -46,6 +47,20 @@
 // and so do parameters, destructured and loop variables, and variables assigned after their
 // declaration. `ariaNotify` and the element references (`aria*Element`, `aria*Elements`) are never
 // unsure. Source files have no unsure sites.
+//
+// Arguments. An older browser ignores an argument or an option that it lacks, without an error, so
+// the check reads them too. BCD has an entry for many of them, below the entry of the function:
+//   option     `options_<key>_parameter`, `<key>_option` or a child of `options_parameter`, and the
+//              same with `init`, `settings` and `configuration`. It is used by a call of the
+//              function with an object literal, or with a variable that holds one, that has `<key>`.
+//   parameter  a name with no key, such as `submitter`. BCD does not say which argument it is, so
+//              PARAMETERS lists the ones that the check knows. A new one is added there by hand.
+// HARMLESS_OPTIONS lists the options that are not reported, and DEFAULT_VALUES those that are not
+// reported with their default value.
+// The receiver of a method is found as for an API: a static, a global object, or else the core types
+// that have the method. An argument use is guarded only when its function has a probe: a `try` block
+// with a statement that is only a `new` of the same constructor with as many arguments, so that a
+// browser with the argument throws. The rules below do not guard it.
 //
 // Guarded uses are not reported. An API use named `N` is guarded when:
 //   1. it sits in a position that tests it: the operand of `typeof`, the left side of `in`, the left
@@ -145,6 +160,13 @@ const BROWSER_ROOTS = [
   'html.ts',
   'search-params.ts',
   'sheets.ts',
+  'loader.ts',
+  'static-loader.ts',
+  'env.ts',
+  'gather.ts',
+  'values.ts',
+  // `brumate/forms`, which the compiler copies into the component that calls it.
+  '../../forms/forms.brm.ts',
 ];
 
 // Maps browserslist names to BCD names. Browsers with no BCD data (and_uc, and_qq, kaios) are left out.
@@ -210,6 +232,36 @@ const SYNTAX = {
   flagV: 'javascript.builtins.RegExp.unicodeSets',
   flagY: 'javascript.builtins.RegExp.sticky',
 };
+
+// The position of the arguments that BCD names but does not place.
+const PARAMETERS: Record<string, number> = {
+  'api.FormData.FormData.submitter': 1,
+  'javascript.builtins.Intl.PluralRules.PluralRules.options_parameter': 1,
+  'api.URLSearchParams.delete.value_parameter': 1,
+  'api.URLSearchParams.has.value_parameter': 1,
+};
+
+// Options that a browser without them loses nothing by, so they are not reported.
+const HARMLESS_OPTIONS = new Set([
+  // Needed for a stream body only, which the browsers without it cannot send at all.
+  'api.Request.Request.options_parameter.duplex',
+  'api.fetch.options_parameter.duplex',
+]);
+
+// Options whose default value changes nothing where the option is missing.
+const DEFAULT_VALUES: Record<string, unknown> = {
+  // `@internationalized/number`, which `@brumate/ui` uses, passes them.
+  'javascript.builtins.Intl.NumberFormat.NumberFormat.options_parameter.options_roundingIncrement_parameter': 1,
+  'javascript.builtins.Intl.NumberFormat.NumberFormat.options_parameter.options_roundingPriority_parameter':
+    'auto',
+  'javascript.builtins.Intl.NumberFormat.NumberFormat.options_parameter.options_roundingMode_parameter':
+    'halfExpand',
+};
+
+// The names of BCD entries of options: `options_keepalive_parameter` and `mediation_option`.
+const OPTION_GROUP = /^(?:options|init|settings|configuration)(?:_parameter)?$/;
+const OPTION_ENTRY =
+  /^(?:(?:options|init|settings|configuration)_([A-Za-z]+)_parameter|([A-Za-z]+)_option)$/;
 
 const NEUTRAL_KEYS = new Set(['type', 'start', 'end', 'loc', 'range']);
 
@@ -344,6 +396,10 @@ export function hasFeature(path: string): boolean {
 
 export function syntaxPaths(): string[] {
   return Object.values(SYNTAX);
+}
+
+export function argumentPaths(): string[] {
+  return [...Object.keys(PARAMETERS), ...HARMLESS_OPTIONS, ...Object.keys(DEFAULT_VALUES)];
 }
 
 // Interfaces and built-ins whose members the check looks up by name when the receiver is unknown.
@@ -1006,6 +1062,247 @@ function checkRegex(context: Context, node: Node, pattern: string, flags: string
   }
 }
 
+// Arguments
+
+/** The key of the option that a BCD entry below `parent` describes, if it describes one. */
+function getOptionKey(parent: string, name: string): string | undefined {
+  const match = OPTION_ENTRY.exec(name);
+  if (match !== null) {
+    return match[1] ?? match[2];
+  }
+  // A child of `options_parameter` is a key, with or without a suffix.
+  return OPTION_GROUP.test(parent) ? name : undefined;
+}
+
+/** The options of a function that BCD lists, as pairs of a key and a BCD path. */
+function listOptions(path: string): [string, string][] {
+  const options: [string, string][] = [];
+  for (const [name, entry] of Object.entries<any>(findFeature(path) ?? {})) {
+    if (name === COMPAT) {
+      continue;
+    }
+    if (OPTION_GROUP.test(name)) {
+      for (const child of Object.keys(entry)) {
+        const key = child === COMPAT ? undefined : getOptionKey(name, child);
+        if (key !== undefined) {
+          options.push([key, `${path}.${name}.${child}`]);
+        }
+      }
+      continue;
+    }
+    const key = getOptionKey('', name);
+    if (key !== undefined) {
+      options.push([key, `${path}.${name}`]);
+    }
+  }
+  return options;
+}
+
+/** The BCD paths of the function that a call or a `new` runs. */
+function getCalleePaths(context: Context, node: Node, path: Node[]): string[] {
+  const callee: Node = node.callee;
+  if (callee.type === 'Identifier') {
+    const name: string = callee.name;
+    if (context.declared.has(name)) {
+      return [];
+    }
+    // A constructor is a member of its interface with the same name.
+    return node.type === 'NewExpression'
+      ? [`api.${name}.${name}`, `javascript.builtins.${name}.${name}`]
+      : [`api.${name}`];
+  }
+  if (callee.type !== 'MemberExpression') {
+    return [];
+  }
+  const name = getKey(callee);
+  const object: Node = callee.object;
+  if (name === undefined) {
+    return [];
+  }
+  if (node.type === 'NewExpression') {
+    // `new window.FormData()`, and `new Intl.Segmenter()` of the namespace that has constructors.
+    if (GLOBAL_WINDOWS.has(object.name)) {
+      return [`api.${name}.${name}`, `javascript.builtins.${name}.${name}`];
+    }
+    return object.name === 'Intl' ? [`javascript.builtins.Intl.${name}.${name}`] : [];
+  }
+  if (object.type === 'Identifier') {
+    if (context.imported.has(object.name)) {
+      return [];
+    }
+    if (!context.declared.has(object.name)) {
+      if (GLOBAL_WINDOWS.has(object.name) && hasFeature(`api.${name}`)) {
+        return [`api.${name}`];
+      }
+      const iface = GLOBAL_OBJECTS[object.name] ?? object.name;
+      const known: string[] = [];
+      for (const feature of [
+        `api.${iface}.${name}`,
+        `api.${iface}.${name}_static`,
+        `javascript.builtins.${iface}.${name}`,
+      ]) {
+        if (hasFeature(feature)) {
+          known.push(feature);
+        }
+      }
+      if (known.length > 0) {
+        return known;
+      }
+    }
+  }
+  if ((name === 'has' || name === 'delete') && isSearchParams(object, path)) {
+    return [`api.URLSearchParams.${name}`];
+  }
+  return getMemberIndex().get(name) ?? [];
+}
+
+/** The expression inside a type assertion or parentheses. */
+function unwrap(node: Node): Node {
+  return node.type.startsWith('TS') || node.type === 'ParenthesizedExpression'
+    ? unwrap(node.expression)
+    : node;
+}
+
+/** True when an expression gives a `URLSearchParams`, as far as the script knows. */
+function isSearchParams(expression: Node, path: Node[]): boolean {
+  const node = unwrap(expression);
+  if (node.type === 'MemberExpression') {
+    return getKey(node) === 'searchParams';
+  }
+  if (node.type === 'Identifier') {
+    const found = findValue(node.name, path);
+    return found !== undefined && isSearchParams(found.value, found.path);
+  }
+  return node.type === 'NewExpression' && node.callee.name === 'URLSearchParams';
+}
+
+/** The value of a property `key` of an object literal, or of a variable that holds one. */
+function findProperty(argument: Node, key: string, path: Node[]): Node | undefined {
+  const node = unwrap(argument);
+  if (node.type === 'Identifier') {
+    const found = findValue(node.name, path);
+    return found?.value.type === 'ObjectExpression'
+      ? findProperty(found.value, key, found.path)
+      : undefined;
+  }
+  if (node.type !== 'ObjectExpression') {
+    return undefined;
+  }
+  for (const property of node.properties) {
+    if (property.type !== 'Property') {
+      continue;
+    }
+    const name = property.computed
+      ? getPlainText(property.key)
+      : (property.key.name ?? property.key.value);
+    if (name === key) {
+      return property.value;
+    }
+  }
+  return undefined;
+}
+
+/** `X` of `new X()` and of `new window.X()`. */
+function getConstructorName(callee: Node): string | undefined {
+  return callee.type === 'MemberExpression' ? getKey(callee) : callee.name;
+}
+
+/**
+ * True when the function around a `new` has a probe for it: a `try` block with a statement that
+ * is only a `new` of the same constructor with as many arguments. See the file header.
+ */
+function hasProbe(node: Node, path: Node[]): boolean {
+  if (node.type !== 'NewExpression') {
+    return false;
+  }
+  // The nearest function, or the whole file.
+  let scope = path[0];
+  for (const ancestor of path) {
+    if (ancestor.params !== undefined) {
+      scope = ancestor;
+    }
+  }
+  const stack: Node[] = [scope];
+  while (stack.length > 0) {
+    const current = stack.pop()!;
+    if (current.type === 'TryStatement') {
+      for (const statement of current.block.body) {
+        const run: Node | undefined = statement.expression;
+        if (
+          run?.type === 'NewExpression' &&
+          getConstructorName(run.callee) === getConstructorName(node.callee) &&
+          run.arguments.length === node.arguments.length
+        ) {
+          return true;
+        }
+      }
+    }
+    stack.push(...getChildren(current));
+  }
+  return false;
+}
+
+/** Reports the arguments and options of a call that a browser of the floor lacks. */
+function checkArguments(context: Context, node: Node, path: Node[]): void {
+  const args: Node[] = node.arguments;
+  if (args.length === 0) {
+    return;
+  }
+  const candidates = getCalleePaths(context, node, path);
+  if (candidates.length === 0) {
+    return;
+  }
+  // Step 1: the parameters that have a known position.
+  for (const candidate of candidates) {
+    for (const [feature, position] of Object.entries(PARAMETERS)) {
+      if (!feature.startsWith(`${candidate}.`) || args.length <= position) {
+        continue;
+      }
+      reportArgument(context, node, path, feature.slice(candidate.length + 1), feature);
+    }
+  }
+  // Step 2: the options. With more than one candidate, such as `focus` on an unknown receiver,
+  // the first one that lists the key is reported.
+  const found = new Map<string, string>();
+  for (const candidate of candidates) {
+    for (const [key, feature] of listOptions(candidate)) {
+      if (!found.has(key) && !HARMLESS_OPTIONS.has(feature)) {
+        found.set(key, feature);
+      }
+    }
+  }
+  for (const [key, feature] of found) {
+    for (const argument of args) {
+      const value = findProperty(argument, key, path);
+      const defaultValue = DEFAULT_VALUES[feature];
+      // A minifier writes a string as a template.
+      const isDefault =
+        value !== undefined &&
+        defaultValue !== undefined &&
+        (value.type === 'Literal'
+          ? value.value === defaultValue
+          : getPlainText(value) === defaultValue);
+      if (value !== undefined && !isDefault) {
+        reportArgument(context, node, path, key, feature);
+        break;
+      }
+    }
+  }
+}
+
+function reportArgument(
+  context: Context,
+  node: Node,
+  path: Node[],
+  name: string,
+  feature: string,
+): void {
+  const needs = missingIn(feature, context.floor);
+  if (needs !== undefined && needs.length > 0 && !hasProbe(node, path)) {
+    report(context, node, 'api', name, feature, needs);
+  }
+}
+
 function checkSyntax(context: Context, node: Node, path: Node[], functionDepth: number): void {
   const parent = path[path.length - 1];
   switch (node.type) {
@@ -1209,6 +1506,10 @@ function visit(context: Context, node: Node, path: Node[], functionDepth: number
         visit(context, node.declaration, next, depth);
       }
       return;
+    case 'NewExpression':
+    case 'CallExpression':
+      checkArguments(context, node, path);
+      break;
     case 'ImportExpression':
       visit(context, node.source, next, depth);
       return;
@@ -1592,7 +1893,12 @@ export function getScans(root = ROOT, dists: string[] = []): Scan[] {
   }
   // Build output
   for (const dist of dists) {
-    for (const file of listFiles(resolve(dist), (path) => /\.(js|mjs)$/.test(path))) {
+    const files = listFiles(resolve(dist), (path) => /\.(js|mjs)$/.test(path));
+    // A wrong path would pass as a clean build.
+    if (files.length === 0) {
+      throw new Error(`No .js or .mjs file is in ${dist}.`);
+    }
+    for (const file of files) {
       scans.push({ file, area: 'built' });
     }
   }
@@ -1703,8 +2009,12 @@ function main(): void {
   const args = process.argv.slice(2);
   const dists: string[] = [];
   for (let index = 0; index < args.length; index++) {
-    if (args[index] === '--dist' && args[index + 1] !== undefined) {
-      dists.push(args[++index]);
+    if (args[index] === '--dist' || args[index].startsWith('--dist=')) {
+      const folder = args[index].slice('--dist='.length) || args[++index];
+      if (folder === undefined) {
+        throw new Error('--dist needs a folder.');
+      }
+      dists.push(folder);
     }
   }
   const query = readQuery();
