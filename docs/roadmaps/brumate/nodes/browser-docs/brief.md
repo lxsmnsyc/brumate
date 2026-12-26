@@ -1,7 +1,8 @@
 ---
 id: browser-docs
 title: Document the supported browsers and check them in CI
-status: active
+status: done
+spent: 402046
 priority: must
 type: docs
 story: browser-support

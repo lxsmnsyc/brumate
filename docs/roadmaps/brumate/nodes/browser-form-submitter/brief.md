@@ -1,7 +1,8 @@
 ---
 id: browser-form-submitter
 title: A form action gets the clicked button in Chrome 111
-status: active
+status: done
+spent: 346043
 priority: must
 type: fix
 story: browser-support

@@ -1,7 +1,8 @@
 ---
 id: portal-cleanup-order
 title: Cleanups run children first through portals and held bodies
-status: active
+status: done
+spent: 656496
 priority: must
 type: fix
 story: invariants
