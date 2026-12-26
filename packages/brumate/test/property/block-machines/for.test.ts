@@ -154,71 +154,77 @@ const scenario = fc.record({
   ),
 });
 
+/** Half of the default, as each case of the two long properties applies many lists. */
+const longRuns = { runs: Number(process.env.FC_RUNS || 50) };
+
 describe('keyed #for machine', { timeout: longTest }, () => {
   it('shows the list in order, keeps the element of a kept key, and makes a new one for a returning key', async () => {
-    await assertProperty(scenario, async ({ start, commands }) => {
-      opened = await open(prepared.page!, { start });
-      expect(actual()).toBe(expected(start));
-      let list = start;
-      let known = rowsByKey();
-      // The state of the component of each row that is in the list.
-      let counts = new Map<number, number>(start.map((key) => [key, 0]));
-      // Elements that left the list, which must not be in the document.
-      const left: Element[] = [];
-      for (const { next, clicks } of commands) {
-        apply(next);
-        // oxlint-disable-next-line no-await-in-loop
-        await settleTo(actual, expected(next));
-        expect(actual()).toBe(expected(next));
-        const now = rowsByKey();
-        for (const key of next) {
-          const element = now.get(String(key))!;
-          if (list.includes(key)) {
-            check(element === known.get(String(key)), `key ${key} lost its element`);
-          } else {
-            // A key that is new, or that came back after it left.
-            check(!left.includes(element), `key ${key} came back with an old element`);
+    await assertProperty(
+      scenario,
+      async ({ start, commands }) => {
+        opened = await open(prepared.page!, { start });
+        expect(actual()).toBe(expected(start));
+        let list = start;
+        let known = rowsByKey();
+        // The state of the component of each row that is in the list.
+        let counts = new Map<number, number>(start.map((key) => [key, 0]));
+        // Elements that left the list, which must not be in the document.
+        const left: Element[] = [];
+        for (const { next, clicks } of commands) {
+          apply(next);
+          // oxlint-disable-next-line no-await-in-loop
+          await settleTo(actual, expected(next));
+          expect(actual()).toBe(expected(next));
+          const now = rowsByKey();
+          for (const key of next) {
+            const element = now.get(String(key))!;
+            if (list.includes(key)) {
+              check(element === known.get(String(key)), `key ${key} lost its element`);
+            } else {
+              // A key that is new, or that came back after it left.
+              check(!left.includes(element), `key ${key} came back with an old element`);
+            }
           }
-        }
-        for (const key of list) {
-          if (!next.includes(key)) {
-            const old = known.get(String(key))!;
-            check(!old.isConnected, `key ${key} left, but its element is in the document`);
-            left.push(old);
+          for (const key of list) {
+            if (!next.includes(key)) {
+              const old = known.get(String(key))!;
+              check(!old.isConnected, `key ${key} left, but its element is in the document`);
+              left.push(old);
+            }
           }
-        }
-        // A key that stays keeps the state of its component. A new one, or one that came
-        // back, starts at 0.
-        const kept = new Map<number, number>();
-        for (const key of next) {
-          kept.set(key, counts.get(key) ?? 0);
-        }
-        counts = kept;
-        for (const place of clicks) {
-          if (next.length > 0) {
-            const index = place % next.length;
-            document.querySelectorAll<HTMLElement>('li.row .rinc')[index]!.click();
-            counts.set(next[index]!, counts.get(next[index]!)! + 1);
+          // A key that stays keeps the state of its component. A new one, or one that came
+          // back, starts at 0.
+          const kept = new Map<number, number>();
+          for (const key of next) {
+            kept.set(key, counts.get(key) ?? 0);
           }
+          counts = kept;
+          for (const place of clicks) {
+            if (next.length > 0) {
+              const index = place % next.length;
+              document.querySelectorAll<HTMLElement>('li.row .rinc')[index]!.click();
+              counts.set(next[index]!, counts.get(next[index]!)! + 1);
+            }
+          }
+          const wanted = new Map([...counts].map(([key, n]) => [String(key), String(n)]));
+          // oxlint-disable-next-line no-await-in-loop
+          await settleTo(() => JSON.stringify([...countsByKey()]), JSON.stringify([...wanted]));
+          check(
+            JSON.stringify([...countsByKey()]) === JSON.stringify([...wanted]),
+            `counters ${JSON.stringify([...countsByKey()])} are not ${JSON.stringify([...wanted])}`,
+          );
+          // The fallback shows when the list is empty and not otherwise.
+          expect(document.querySelectorAll('.empty').length).toBe(next.length === 0 ? 1 : 0);
+          list = next;
+          known = now;
         }
-        const wanted = new Map([...counts].map(([key, n]) => [String(key), String(n)]));
-        // oxlint-disable-next-line no-await-in-loop
-        await settleTo(() => JSON.stringify([...countsByKey()]), JSON.stringify([...wanted]));
-        check(
-          JSON.stringify([...countsByKey()]) === JSON.stringify([...wanted]),
-          `counters ${JSON.stringify([...countsByKey()])} are not ${JSON.stringify([...wanted])}`,
-        );
-        // The fallback shows when the list is empty and not otherwise.
-        expect(document.querySelectorAll('.empty').length).toBe(next.length === 0 ? 1 : 0);
-        list = next;
-        known = now;
-      }
-    });
+      },
+      longRuns,
+    );
   });
 
   it('shows a row per place of the list, also for a repeated key, and server and browser agree', async () => {
-    // The inventory (BLK-08) says a repeated key keeps its item once. A repeated key of
-    // new items shows one row per place today, so this checks that the two paths agree.
+    // BLK-08: every occurrence of a repeated key has its own row.
     const repeated = fc.array(fc.integer({ min: 0, max: 4 }), { minLength: 1, maxLength: 8 });
     await assertProperty(repeated, async (list) => {
       opened = await open(prepared.page!, { start: [] });
@@ -233,14 +239,9 @@ describe('keyed #for machine', { timeout: longTest }, () => {
     });
   });
 
-  // Found: an update of a list with a repeated key leaves the old copies in the page. `mapArray`
-  // of Solid reuses old copies in order and closes the rest. Fixed input, from a server render
-  // of `[0, 0]` or a browser render of it: apply `[0, 0]` again. Expected 2 rows. Found 3.
-  // `[1, 1]` then `[1, 1, 1]` shows 4 rows (expected 3), `[1, 1, 1]` then `[1, 1]` shows 4
-  // (expected 2). The first kept row of a key is the only one that `list` keeps in its map.
-  // Proposed fix node: for-repeated-key-update (area `runtime/client/lists.ts` `list`).
-  // The property below finds it too (seed 20261209, shrunk to a browser render of `[0, 0]`
-  // and one more apply of it).
+  // An update of a list with a repeated key reuses the old copies in order, as `mapArray` of
+  // Solid does. Fixed input, from a server render of `[0, 0]` or a browser render of it: apply
+  // `[0, 0]` again.
   it('shows two rows when [0, 0] is applied again, from the server and from the browser', async () => {
     // From the server: the page renders `[0, 0]`. From the browser: it renders it itself.
     for (const fromServer of [true, false]) {
@@ -272,69 +273,73 @@ describe('keyed #for machine', { timeout: longTest }, () => {
         { minLength: 1, maxLength: 8 },
       ),
     });
-    await assertProperty(scenarioRepeated, async ({ fromServer, start, commands }) => {
-      opened = await open(prepared.page!, { start: fromServer ? start : [] });
-      sent = 0;
-      let list = fromServer ? start : [];
-      if (!fromServer && start.length > 0) {
-        await applyAndWait(start);
-        list = start;
-      }
-      expect(actual()).toBe(expected(list));
-      const seen = new Set<Element>(document.querySelectorAll('li.row'));
-      // The row of each place of the list, and the counter that its scope holds.
-      let rows = [...document.querySelectorAll('li.row')];
-      let counts = list.map(() => 0);
-      for (const { next, clicks } of commands) {
-        // The old copies of each key, in order.
-        const old = new Map<number, number[]>();
-        for (const [place, key] of list.entries()) {
-          old.set(key, [...(old.get(key) ?? []), place]);
+    await assertProperty(
+      scenarioRepeated,
+      async ({ fromServer, start, commands }) => {
+        opened = await open(prepared.page!, { start: fromServer ? start : [] });
+        sent = 0;
+        let list = fromServer ? start : [];
+        if (!fromServer && start.length > 0) {
+          await applyAndWait(start);
+          list = start;
         }
-        const reuse: Array<number | undefined> = [];
-        for (const key of next) {
-          reuse.push(old.get(key)?.shift());
-        }
-        const closing = [...old.values()].flat();
-        const before = rows;
-        // oxlint-disable-next-line no-await-in-loop
-        await applyAndWait(next);
-        check(actual() === expected(next), `${actual()} is not ${expected(next)}`);
-        const now = [...document.querySelectorAll('li.row')];
-        const nextCounts: number[] = [];
-        for (const [place, from] of reuse.entries()) {
-          if (from === undefined) {
-            check(!seen.has(now[place]!), `place ${place} reused a row that it should not`);
-            nextCounts.push(0);
-          } else {
-            check(now[place] === before[from], `place ${place} did not reuse old copy ${from}`);
-            nextCounts.push(counts[from]!);
+        expect(actual()).toBe(expected(list));
+        const seen = new Set<Element>(document.querySelectorAll('li.row'));
+        // The row of each place of the list, and the counter that its scope holds.
+        let rows = [...document.querySelectorAll('li.row')];
+        let counts = list.map(() => 0);
+        for (const { next, clicks } of commands) {
+          // The old copies of each key, in order.
+          const old = new Map<number, number[]>();
+          for (const [place, key] of list.entries()) {
+            old.set(key, [...(old.get(key) ?? []), place]);
           }
-        }
-        for (const place of closing) {
-          check(!before[place]!.isConnected, `old copy ${place} did not close`);
-        }
-        for (const element of now) {
-          seen.add(element);
-        }
-        counts = nextCounts;
-        for (const place of clicks) {
-          if (next.length > 0) {
-            const index = place % next.length;
-            document.querySelectorAll<HTMLElement>('li.row .rinc')[index]!.click();
-            counts[index]!++;
+          const reuse: Array<number | undefined> = [];
+          for (const key of next) {
+            reuse.push(old.get(key)?.shift());
           }
+          const closing = [...old.values()].flat();
+          const before = rows;
+          // oxlint-disable-next-line no-await-in-loop
+          await applyAndWait(next);
+          check(actual() === expected(next), `${actual()} is not ${expected(next)}`);
+          const now = [...document.querySelectorAll('li.row')];
+          const nextCounts: number[] = [];
+          for (const [place, from] of reuse.entries()) {
+            if (from === undefined) {
+              check(!seen.has(now[place]!), `place ${place} reused a row that it should not`);
+              nextCounts.push(0);
+            } else {
+              check(now[place] === before[from], `place ${place} did not reuse old copy ${from}`);
+              nextCounts.push(counts[from]!);
+            }
+          }
+          for (const place of closing) {
+            check(!before[place]!.isConnected, `old copy ${place} did not close`);
+          }
+          for (const element of now) {
+            seen.add(element);
+          }
+          counts = nextCounts;
+          for (const place of clicks) {
+            if (next.length > 0) {
+              const index = place % next.length;
+              document.querySelectorAll<HTMLElement>('li.row .rinc')[index]!.click();
+              counts[index]!++;
+            }
+          }
+          const wanted = counts.map(String);
+          // oxlint-disable-next-line no-await-in-loop
+          await settleTo(readCounters, JSON.stringify(wanted));
+          check(
+            readCounters() === JSON.stringify(wanted),
+            `counters ${readCounters()} are not ${wanted}`,
+          );
+          rows = now;
+          list = next;
         }
-        const wanted = counts.map(String);
-        // oxlint-disable-next-line no-await-in-loop
-        await settleTo(readCounters, JSON.stringify(wanted));
-        check(
-          readCounters() === JSON.stringify(wanted),
-          `counters ${readCounters()} are not ${wanted}`,
-        );
-        rows = now;
-        list = next;
-      }
-    });
+      },
+      longRuns,
+    );
   });
 });

@@ -225,9 +225,7 @@ describe('request: cookies (codec)', () => {
 });
 
 describe('request: cookies named like members of Object.prototype (codec)', () => {
-  // Counterexample for the round trip above. Seed 20261209, shrunk input: the name `toString` with
-  // the value `x`. `serializeCookie` accepts the name, and `parseCookies` of its own output drops it,
-  // because it tests `name in result` on a plain object. Proposed fix node: cookies-prototype-names.
+  // The names that a plain object inherits, such as `toString`, are cookie names too.
   it('reads back a cookie whose name is a member of Object.prototype', async () => {
     const names = Object.getOwnPropertyNames(Object.prototype).filter(
       (name) => name !== '__proto__',

@@ -249,7 +249,7 @@ function arbitraryPiece(
 /**
  * Children of a table: rows in a section. Rows straight in the table get an implied `<tbody>`
  * from the parser of a page but not from happy-dom's `<template>`, so they cannot be compared
- * here, and a block of them splits its markers (see `arbitraryRowsInTable` and the pinned case).
+ * here. A block of rows straight in a table is a compile error.
  */
 function arbitraryTable(names: string[], depth: number, level: number): fc.Arbitrary<Piece[]> {
   const section = fc
@@ -259,28 +259,6 @@ function arbitraryTable(names: string[], depth: number, level: number): fc.Arbit
     })
     .map(({ tag, children }): Piece => ({ kind: 'element', tag, attribute: undefined, children }));
   return fc.array(section, { minLength: 1, maxLength: 2 });
-}
-
-/** A table whose rows are in a block that is straight in the `<table>`, with no section. */
-export function arbitraryRowsInTable(): fc.Arbitrary<Piece[]> {
-  const names = ['a', 'b'];
-  const rows = arbitraryPieces('rows', names, 1, 1);
-  const block = fc.oneof(
-    fc
-      .record({
-        read: fc.constantFrom('f', 'g'),
-        yes: rows.filter((pieces) => pieces.some((piece) => piece.kind === 'element')),
-      })
-      .map(({ read, yes }): Piece => ({ kind: 'if', read, yes, no: undefined })),
-    rows
-      .filter((pieces) => pieces.some((piece) => piece.kind === 'element'))
-      .map((body): Piece => ({ kind: 'for', list: listName, item: 'i0', body })),
-  );
-  return fc
-    .array(block, { minLength: 1, maxLength: 1 })
-    .map((children): Piece[] => [
-      { kind: 'element', tag: 'table', attribute: undefined, children },
-    ]);
 }
 
 export function arbitraryMarkup(): fc.Arbitrary<ComponentMarkup> {

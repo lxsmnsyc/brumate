@@ -78,15 +78,7 @@ class Model {
     this.rendered = start;
   }
 
-  /** The browser rendered the body, so the server did not. */
-  byBrowser = false;
-
   canRun(command: Command): boolean {
-    // A write while a body that the browser rendered is hidden shows its top-level text
-    // again. That is pinned by the `it.fails` below, so the machine does not take that step.
-    if (command.kind === 'bump') {
-      return this.on || !this.byBrowser;
-    }
     return command.kind !== 'type' || (this.on && this.rendered);
   }
 
@@ -102,7 +94,6 @@ class Model {
           this.live = false;
         } else if (!this.rendered) {
           this.rendered = true;
-          this.byBrowser = true;
         } else if (this.ran || this.changed) {
           this.log.push(`up ${this.count}`);
           this.live = true;
@@ -234,11 +225,8 @@ describe('#offscreen machine', { timeout: longTest }, () => {
     });
   });
 
-  // Found: the top-level text of a body that the browser rendered shows again when a write
-  // reaches it while it is hidden. BLK-06 says a hidden body keeps the text it had, so a
-  // hidden body shows no text. Fixed input: start hidden, toggle (render), toggle (hide),
-  // bump. Expected no text outside the section. Found `1` in `main`. A body that the server
-  // rendered does not do this. Proposed fix node: offscreen-hidden-text-update.
+  // BLK-06: a hidden body keeps the text it had, so it shows none, also after a write reaches a
+  // body that the browser rendered.
   it('shows no top-level text while a body that the browser rendered is hidden', async () => {
     opened = await open(prepared.page!, { start: false });
     click('.toggle');

@@ -15,7 +15,7 @@ import { assertProperty } from '../support/run.ts';
 import { arbitraryComponent, printComponent, propValues } from '../support/source.ts';
 import { arbitraryHostileString } from './values.ts';
 import type { ComponentSpec } from '../support/source.ts';
-import { click, open, pause, prepare, release, settleTo } from '../block-machines/harness.ts';
+import { click, open, prepare, release, settleTo } from '../block-machines/harness.ts';
 import type { Opened, Prepared } from '../block-machines/harness.ts';
 import { idle } from '../support/idle.ts';
 
@@ -309,7 +309,7 @@ describe('resume against render', () => {
           await settleTo(body, `v1:${incs}`);
           expect(body()).toBe(`v1:${incs}`);
           // The records of the body wrote no value and ran no effect.
-          await pause(20);
+          await idle();
           expect(runs()).toBe(incs);
           opened.stop();
           opened = undefined;

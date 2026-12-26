@@ -400,12 +400,10 @@ async function settleFirst(closeBefore: boolean): Promise<void> {
   expect(visible(), 'the body waits for the other memo').toEqual([]);
 }
 
-// Found: the `$client` callback of a component that waits at `await $memo(...)` runs when its own
-// memo settles, while the body is still held, and also for a body that the block dropped.
-// effects.md says the callback "runs after the markup of the component is in the page", and
-// async-data.md says the effects and callbacks of a new body run after the swap. Fixed input: a
-// block that opens with two awaiting components, the first memo settles. Expected: no entry.
-// Found: `up:1`. Proposed fix node: await-callbacks-after-swap.
+// The `$client` callback of a component that waits at `await $memo(...)` runs after the swap, as
+// async-data.md says of the effects and callbacks of a new body, and never for a body that the
+// block dropped. Fixed input: a block that opens with two awaiting components, the first memo
+// settles.
 describe('the callbacks of a body that waits', { timeout: longTest }, () => {
   it('do not run before the body is in the page', async () => {
     await settleFirst(false);

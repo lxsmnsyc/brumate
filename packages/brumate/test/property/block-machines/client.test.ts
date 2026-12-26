@@ -17,6 +17,7 @@ import * as fc from 'fast-check';
 import { assertProperty } from '../support/run.ts';
 import { check, click, gate, longTest, open, prepare, release, settleTo } from './harness.ts';
 import type { Opened, Prepared } from './harness.ts';
+import { idle } from '../support/idle.ts';
 
 const source = `<script>
   import { $memo, $signal } from 'brumate/signals';
@@ -117,6 +118,16 @@ describe('#client machine', { timeout: longTest }, () => {
           check(actual() === `Late ${count} data`, `after: ${actual()}`);
         }
         expect(document.querySelectorAll('.fallback')).toHaveLength(0);
+        // A block that shows its body does not render it again.
+        const shown = document.querySelector('.late');
+        for (const callback of observers) {
+          callback(
+            [{ isIntersecting: true } as IntersectionObserverEntry],
+            {} as IntersectionObserver,
+          );
+        }
+        await idle();
+        check(document.querySelector('.late') === shown, 'the body rendered again');
       },
     );
   });

@@ -172,17 +172,10 @@ class Model {
   /** The command can run now. */
   canRun(command: Command): boolean {
     if (command.kind === 'reset') {
-      // A reset while the memo loads renders a stale body with no fallback, as an open does.
-      return this.open && this.caught !== undefined && this.memo().kind !== 'pending';
+      return this.open && this.caught !== undefined;
     }
     if (command.kind === 'settle') {
       return this.pendingLoads().length > 0;
-    }
-    // A block that opens while the memo loads shows its body and no fallback, and one that
-    // opens while the memo holds an error does not open. Both are pinned by the `it.fails`
-    // below, so the machine does not take those steps.
-    if (command.kind === 'toggle' && !this.open) {
-      return this.memo().kind === 'ok';
     }
     return true;
   }
@@ -305,11 +298,8 @@ describe('#loading machine', { timeout: longTest }, () => {
     });
   });
 
-  // Found: a block that opens in the browser while its memo loads shows the stale body and
-  // no fallback, and a later load does not hide it. BLK-07 says the fallback shows while a
-  // named memo is pending. A reset while the memo loads does the same. Fixed input: toggle
-  // (close), next (a load starts), toggle (open). The reset case has its own test below.
-  // Expected `fallback`. Found `user:v1`. Proposed fix node: loading-reopen-pending.
+  // BLK-07: the fallback shows while a named memo is pending, also in a block that the browser
+  // opens. Fixed input: toggle (close), next (a load starts), toggle (open).
   it('shows the fallback when a block opens while its memo loads', async () => {
     opened = await open(prepared.page!, { start: 1 });
     click('.toggle');
@@ -320,12 +310,9 @@ describe('#loading machine', { timeout: longTest }, () => {
     expect(actual()).toBe('fallback');
   });
 
-  // Found: a block that opens in the browser while its memo holds an error does not open.
-  // effects.md ("Errors in the browser") says of a memo that holds an error: "Each read of it
-  // throws, so the error goes to the nearest `#try` around the code that read it". The new
-  // body reads it inside a `#try`, so the `#catch` body should show. The error goes to `onError` and the `#catch` body does not show. Fixed input: toggle
-  // (close), next (a load starts), settle it with a rejection, toggle (open). Expected
-  // `caught:Error: boom2`. Found nothing in the block. Proposed fix node: loading-reopen-error.
+  // effects.md ("Errors in the browser"): each read of a memo that holds an error throws, so the
+  // new body shows the `#catch` of its `#try`. Fixed input: toggle (close), next, reject the
+  // load, toggle (open).
   it('shows the catch body when a block opens while its memo holds an error', async () => {
     opened = await open(prepared.page!, { start: 1 });
     click('.toggle');
@@ -338,9 +325,8 @@ describe('#loading machine', { timeout: longTest }, () => {
     expect(actual()).toBe('caught:Error: boom2');
   });
 
-  // Same finding as `loading-reopen-pending`, by `reset`. Fixed input: next, reject it (the
-  // catch shows), next, resolve that one (the memo is ready), next (a load starts), reset.
-  // Expected `fallback`. Found `user:v3:0`.
+  // A `reset` renders the body while the memo loads, so the fallback shows. Fixed input: next,
+  // reject it (the catch shows), next, resolve that one, next (a load starts), reset.
   it('shows the fallback when reset renders the body while the memo loads', async () => {
     opened = await open(prepared.page!, { start: 1 });
     click('.next');

@@ -68,10 +68,8 @@ describe('a handler that reads a memo after its writes, driven without a page', 
     expect(findMismatch(true)).toBeUndefined();
   }, 120_000);
 
-  // Counterexample (fixed enumeration, so stable; first found): `m0 = s0`, `m1 = s0`,
-  // `m2 = m0 + m1`, states `[0]`, a write of `s0 = 1`, then a read of `m0`. The model has `m2`
-  // run once with `1,1`. The runtime runs it with `1,0` and then with `1,1`, because `get` calls
-  // `settle` again from inside the compute of `m0`. Proposed node `fix-settle-reentrancy`.
+  // A fixed enumeration, so it is stable. Its first graph with a diamond is `m0 = s0`, `m1 = s0`,
+  // `m2 = m0 + m1`, a write of `s0`, then a read of `m0`, where `m2` must run once.
   it('runs each memo once with settled inputs when memos read memos', () => {
     expect(findMismatch(false)).toBeUndefined();
   }, 120_000);

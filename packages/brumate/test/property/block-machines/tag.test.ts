@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+// oxlint-disable vitest/expect-expect -- The properties assert in `check`.
 /**
  * Machine of dynamic tags, `<{tag}>` with an element tag and with a component tag (BLK-03).
  *
@@ -17,12 +18,16 @@
  * component, also the first update after resume, keeps the element and the scope (the
  * state `n`). A changed tag or component renders again and the old nodes leave.
  * The start state is rendered by the server.
+ *
+ * A second page writes what the tag reads and leaves the tag equal, so the first update after
+ * resume runs the block and has to keep what the server rendered.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import * as fc from 'fast-check';
 import { assertProperty } from '../support/run.ts';
 import { check, click, longTest, open, prepare, release, settleTo } from './harness.ts';
 import type { Opened, Prepared } from './harness.ts';
+import { idle } from '../support/idle.ts';
 
 const source = `<script>
   import { $props, $signal } from 'brumate/signals';
@@ -56,6 +61,22 @@ const component = (name: string): string => `<script>
 <span class="comp">${name}</span><button class="inc" onClick=(() => n++)>{n}</button>
 `;
 
+const derived = `<script>
+  import { $signal } from 'brumate/signals';
+  import A from './A.brm';
+  import B from './B.brm';
+
+  let level = $signal(0);
+</script>
+
+<button class="step" onClick=(() => (level += 2))>Step</button>
+<button class="flip" onClick=(() => level++)>Flip</button>
+<main>
+  <{level % 2 ? 'h3' : 'h2'} class="t">text</>
+  <{level % 2 ? B : A} />
+</main>
+`;
+
 const tags = ['h2', 'h3', 'p'];
 
 type Command =
@@ -64,16 +85,18 @@ type Command =
   | { kind: 'bump' }
   | { kind: 'inc' };
 
-const prepared: { page?: Prepared } = {};
+const prepared: { page?: Prepared; derived?: Prepared } = {};
 let opened: Opened | undefined;
 
 beforeAll(() => {
-  prepared.page = prepare('tag', source, {
-    'A.brm': component('A'),
-    'B.brm': component('B'),
-  });
+  const components = { 'A.brm': component('A'), 'B.brm': component('B') };
+  prepared.page = prepare('tag', source, components);
+  prepared.derived = prepare('tag-derived', derived, components);
 });
-afterAll(() => prepared.page && release(prepared.page));
+afterAll(() => {
+  release(prepared.page!);
+  release(prepared.derived!);
+});
 afterEach(() => {
   opened?.stop();
   opened = undefined;
@@ -163,5 +186,38 @@ describe('dynamic tag machine', { timeout: longTest }, () => {
         check(newComp === !comp.isConnected, 'the old component is still in the page');
       }
     });
+  });
+
+  it('keeps the element and the component while what they read changes and they do not', async () => {
+    await assertProperty(
+      fc.array(fc.constantFrom('step', 'flip', 'inc'), { minLength: 1, maxLength: 8 }),
+      async (commands) => {
+        opened = await open(prepared.derived!, {});
+        let odd = false;
+        let n = 0;
+        for (const command of commands) {
+          const element = tagElement()!;
+          const comp = compElement()!;
+          if (command === 'flip') {
+            odd = !odd;
+            n = 0;
+          } else if (command === 'inc') {
+            n++;
+          }
+          click(`.${command}`);
+          const expected = `${odd ? 'h3' : 'h2'}:text|${odd ? 'B' : 'A'}:${n}`;
+          // oxlint-disable-next-line no-await-in-loop
+          await settleTo(actual, expected);
+          // oxlint-disable-next-line no-await-in-loop
+          await idle();
+          check(actual() === expected, `${actual()} is not ${expected} after ${command}`);
+          check(
+            (tagElement() !== element) === (command === 'flip'),
+            `tag element after ${command}`,
+          );
+          check((compElement() !== comp) === (command === 'flip'), `component after ${command}`);
+        }
+      },
+    );
   });
 });

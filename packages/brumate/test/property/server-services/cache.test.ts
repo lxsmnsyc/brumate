@@ -221,11 +221,8 @@ describe('cached properties', () => {
     });
   });
 
-  // Proposed fix node `cache-revalidate-running`. Remove `.fails` when it lands.
   it('does not give a call after revalidate the value of a run that began before it', async () => {
-    // Seed 20261209, shrunk input: {"arg":0,"extraTags":[]}. The call after `revalidate('t0')` joins the run that
-    // began before it, and gets the value from before the revalidation, since the key of the
-    // shared run ignores tag versions.
+    // A call after `revalidate` must not join a run that began before it.
     await assertProperty(
       fc.record({
         arg: fc.constantFrom(...ARGS),

@@ -6,7 +6,7 @@ import { vi } from 'vitest';
 import { compile } from '../../../src/index.ts';
 import { render } from '../../../src/runtime/server.ts';
 import { defaultRuns } from '../support/run.ts';
-import { waitForLastCore, watchCore } from '../support/idle.ts';
+import { idle, waitForLastCore, watchCore } from '../support/idle.ts';
 
 const root = resolve(import.meta.dirname, '../../.output/property-update-order');
 
@@ -188,8 +188,6 @@ export function arbitraryGraph(options: {
   writer: boolean;
   /** False draws a graph without memos. */
   memos?: boolean;
-  /** True draws memos that read only state, so no memo reads another. */
-  flat?: boolean;
 }): fc.Arbitrary<GraphSpec> {
   return fc
     .record({
@@ -207,7 +205,7 @@ export function arbitraryGraph(options: {
       const memos: fc.Arbitrary<string[]>[] = [];
       const before = [...stateNames];
       for (let index = 0; index < base.memoCount; index++) {
-        const readable = options.flat ? stateNames : [...before];
+        const readable = [...before];
         memos.push(
           fc.subarray(readable, { minLength: 1, maxLength: Math.min(3, readable.length) }),
         );
@@ -482,7 +480,8 @@ export async function applyWrites(
     { timeout: 5000 },
   );
   // Let a pass that the DOM does not show finish before the log is read.
-  await new Promise((done) => setTimeout(done, 15));
+  // A pass that the page does not show ends.
+  await idle();
   if (read >= 0 && spec.memos.length > 0) {
     const seen = (globalThis as { handlerSeen?: number }).handlerSeen;
     if (seen !== expected.get(`m${read}`)) {

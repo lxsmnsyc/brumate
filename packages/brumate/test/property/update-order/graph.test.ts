@@ -115,13 +115,10 @@ async function checkPage(
   }
 }
 
-/** `FC_WIDE=1` also draws memos that read memos for handler reads and writes in effects. */
-const wide = process.env.FC_WIDE === '1';
-
 /** A handler reads a memo after its writes. */
-function handlerReadProperty(flat: boolean, runs: number, seed?: number): Promise<void> {
+function handlerReadProperty(runs: number): Promise<void> {
   return assertProperty(
-    arbitraryGraph({ writer: false, flat }).chain((spec) =>
+    arbitraryGraph({ writer: false }).chain((spec) =>
       fc.record({
         spec: fc.constant(spec),
         steps: arbitrarySteps(spec, 2),
@@ -134,7 +131,7 @@ function handlerReadProperty(flat: boolean, runs: number, seed?: number): Promis
         steps,
         steps.map(() => read),
       ),
-    { runs, seed },
+    { runs },
   );
 }
 
@@ -152,33 +149,13 @@ describe('update order', () => {
   }, 300_000);
 
   // A handler reads a memo after its writes: the memo computes first, and each memo still runs
-  // once with settled reads. Memos read only state here: a memo of a memo breaks this, see the
-  // pinned case below.
+  // once with settled reads, also when memos read memos.
   it('runs each node once with settled reads when a handler reads a memo', async () => {
-    await handlerReadProperty(true, pageRuns());
+    await handlerReadProperty(pageRuns());
   }, 300_000);
 
-  // The wide form: memos read memos. It fails today (see `fix-settle-reentrancy`), so it runs
-  // only with `FC_WIDE=1`. The fix node removes `flat` above and this flag, and the pinned
-  // seed case below becomes a plain test.
-  it.skipIf(!wide)(
-    'runs each node once when a handler reads a memo of memos',
-    async () => {
-      await handlerReadProperty(false, pageRuns());
-    },
-    300_000,
-  );
-
-  // Pinned seed that fails today with memos of memos. The fix node makes it a plain `it`.
-  // Seed 1, 50 runs, fails. At the default seed the shrunk case is memos `m0 = s1`, `m1 = s1`,
-  // `m2 = m1`, `m3 = m1`, effect `[m2]`, writes of `s1` and `s0`, a handler read of `m0`.
-  it('runs each node once for a pinned seed with memos of memos', async () => {
-    await handlerReadProperty(false, 50, 1);
-  }, 300_000);
-
-  // Counterexample (found by hand from the property with memos of memos): the handler writes
-  // `s0` and reads `m2` of `m0 = s0`, `m1 = m0`, `m2 = m0 + m1`. `settle` runs again inside the
-  // compute of `m1` and computes `m2` with the old `m1`.
+  // The handler writes `s0` and reads `m2` of `m0 = s0`, `m1 = m0`, `m2 = m0 + m1`, so the read
+  // computes a diamond that is half settled.
   it('computes a diamond memo once when a handler reads it after a write', async () => {
     const spec: GraphSpec = {
       states: [0, 0],
@@ -270,46 +247,26 @@ async function playWriter(spec: GraphSpec, steps: Write[][]): Promise<void> {
   }
 }
 
-function writerProperty(flat: boolean, runs: number, seed?: number): Promise<void> {
+function writerProperty(runs: number): Promise<void> {
   return assertProperty(
-    arbitraryGraph({ writer: true, flat }).chain((spec) =>
+    arbitraryGraph({ writer: true }).chain((spec) =>
       fc.record({ spec: fc.constant(spec), steps: arbitrarySteps(spec, 2) }),
     ),
     ({ spec, steps }) => playWriter(spec, steps),
-    { runs, seed },
+    { runs },
   );
 }
 
 describe('update order with a write in an effect', () => {
   // An effect writes a state: no memo or effect reads a mix of the two states, a node runs
-  // at most twice, its last run sees the settled state, and cleanups come before reruns. Memos
-  // read state only here: a memo of a memo breaks this, see the pinned case below.
-  it('settles to the from-scratch values with no mixed reads, with memos of state', async () => {
-    await writerProperty(true, pageRuns());
+  // at most twice, its last run sees the settled state, and cleanups come before reruns.
+  it('settles to the from-scratch values with no mixed reads', async () => {
+    await writerProperty(pageRuns());
   }, 300_000);
 
-  // The wide form, with memos that read memos. It fails today, so it runs only with `FC_WIDE=1`.
-  // The fix node `fix-settle-reentrancy` removes `flat` and this flag.
-  it.skipIf(!wide)(
-    'settles with no mixed reads, with memos of memos',
-    async () => {
-      await writerProperty(false, pageRuns());
-    },
-    300_000,
-  );
-
-  // Pinned seed that fails today with memos of memos. The fix node makes it a plain `it`.
-  // Seed 1 fails at run 17. Shrunk: states `[2,1,20]`, memos `m0 = s0+s1+s2`, `m1 = s1+s2+m0`,
-  // `m2 = s2`, `m3 = m0+m1`, effects `[m3]`, `[s0,s1,m2]`, `[s0,m0]`, a write of `s0`. A memo reads
-  // the mix `[35,48]` of the new and the old value.
-  it('settles with no mixed reads for a pinned seed with memos of memos', async () => {
-    await writerProperty(false, 50, 1);
-  }, 300_000);
-
-  // Counterexample (found by hand): `m0 = s1`, `m1 = m0`, `m2 = s0 + m1`, `m3 = m0 + m1`, an
-  // effect `s1 = s0 * 10` and an effect that reads `m2`. A write of `s0` runs the write of the
-  // effect, and the read of `m2` in the other effect settles the memos from inside the compute
-  // of `m1`, which runs `m3` with the old `m1`.
+  // `m0 = s1`, `m1 = m0`, `m2 = s0 + m1`, `m3 = m0 + m1`, an effect `s1 = s0 * 10` and an effect
+  // that reads `m2`. A write of `s0` runs the write of the effect, and the read of `m2` in the
+  // other effect settles the memos while `m1` waits.
   it('does not run a memo with a half-updated diamond after a write of an effect', async () => {
     const spec: GraphSpec = {
       states: [0, 0],

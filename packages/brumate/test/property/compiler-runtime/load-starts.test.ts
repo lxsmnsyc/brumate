@@ -245,11 +245,7 @@ function actual(root: Element, loads: number): string {
   return parts.join('|');
 }
 
-/**
- * `shown` also compares the browser render with the model when the page has more than one load,
- * which fails today (see the pinned case at the end).
- */
-async function runCase(spec: Spec, shown = false): Promise<void> {
+async function runCase(spec: Spec): Promise<void> {
   const source = printSource(spec);
   const loads = run(spec).args.length;
   const want = view(spec);
@@ -270,8 +266,7 @@ async function runCase(spec: Spec, shown = false): Promise<void> {
     const cli = (): Element => document.querySelector('.cli')!;
     let done = 0;
     const deadline = Date.now() + 3000;
-    const compare = shown || loads <= 1;
-    while ((compare ? actual(cli(), loads) !== want : done < loads) && Date.now() < deadline) {
+    while (actual(cli(), loads) !== want && Date.now() < deadline) {
       const pending = gate().loads.slice(done);
       if (pending.length > 0) {
         const load = pending[0]!;
@@ -280,10 +275,8 @@ async function runCase(spec: Spec, shown = false): Promise<void> {
       }
       await new Promise((resolve) => setTimeout(resolve, 2));
     }
-    if (compare) {
-      const got = await settled(() => actual(cli(), loads), want);
-      expect(got, describeCase(source, ['browser'])).toBe(want);
-    }
+    const got = await settled(() => actual(cli(), loads), want);
+    expect(got, describeCase(source, ['browser'])).toBe(want);
     // Each load started once, with the argument of the model.
     const started = gate()
       .loads.map((load) => load.id)
@@ -302,34 +295,20 @@ describe('loads of awaited memos', { timeout: longTest }, () => {
     await assertProperty(arbitrarySpec(false), (spec) => runCase(spec), { runs: pageRuns() });
   });
 
-  // Found: seed 20261209, shrunk by fast-check. The browser render of a load that reads an earlier
-  // load, `$memo(await load(Number(u0.name.slice(1))))`, runs the code with the memo and not its
-  // value (`u0.name` is undefined), though async-data.md says a memo that reads a loading memo
-  // gets its value. The resumed page and the server render are right.
-  // Found: seed 20261209, shrunk by fast-check. With two awaited memos, the browser render shows
-  // the value of the first in both: `const u0 = await $memo(load(q0 + 1))` and `const u1 = await
-  // $memo(load(q0 + 0))` show `v1` twice, where the loads gave `v1` and `v0`. Both waits of the
-  // compiled script use slot 0 of the scope (`$$b.wait($$s1, […], 0, …)`), and `wait` probably takes the
-  // slot that an earlier wait set. The server render and the resumed page are right.
+  // Two awaited memos each have a slot of their own in the browser render.
   it('shows the value of each of two awaited memos in the browser render', async () => {
-    await runCase(
-      {
-        init: [0, 0],
-        early: [false, false],
-        statements: [
-          { kind: 'load', arg: { kind: 'sig', sig: 0, k: 1 } },
-          { kind: 'load', arg: { kind: 'sig', sig: 0, k: 0 } },
-        ],
-      },
-      true,
-    );
+    await runCase({
+      init: [0, 0],
+      early: [false, false],
+      statements: [
+        { kind: 'load', arg: { kind: 'sig', sig: 0, k: 1 } },
+        { kind: 'load', arg: { kind: 'sig', sig: 0, k: 0 } },
+      ],
+    });
   });
 
-  // Found: seed 20261209, shrunk by fast-check. A function that writes a signal declared after an
-  // `await $memo(…)` is written before it: `function set0(v) { q0 = v; }`, `const u0 = await
-  // $memo(load(q1))`, `let q0 = $signal(0)`, `set0(0)`. The browser render splits the script at
-  // the `await` and declares `q0` in the continuation, where `set0` does not see it. The render
-  // shows nothing (a ReferenceError), where the server and the resumed page show the page.
+  // The browser render splits the script at the `await`. A function written before it still
+  // sees a signal that the script declares after it.
   it('declares a signal after an await where a function written before it can write it', async () => {
     await runCase({
       hoist: true,
@@ -342,6 +321,7 @@ describe('loads of awaited memos', { timeout: longTest }, () => {
     });
   });
 
+  // A load that reads an awaited memo gets its value, not the memo.
   it('gives a load the value of an earlier load in the browser render', async () => {
     await runCase({
       inner: true,

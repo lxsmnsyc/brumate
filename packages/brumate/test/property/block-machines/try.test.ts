@@ -28,8 +28,7 @@ import { click, longTest, open, prepare, release, settleTo } from './harness.ts'
 import type { Opened, Prepared } from './harness.ts';
 
 /**
- * The body holds an effect, so the compiler ships the `#catch` body to the browser. Without
- * browser code in the body, a throw of a binding is not caught (see the `it.fails` below).
+ * The body holds an effect. The page without one (`plain`) has a test of its own below.
  */
 const source = `<script>
   import { $effect, $props, $signal } from 'brumate/signals';
@@ -237,11 +236,9 @@ describe('#try machine', { timeout: longTest }, () => {
     });
   });
 
-  // Found: a binding that throws on an update is not caught when the body holds no other
-  // browser code, so the `#catch` body is not shipped. The docs (effects.md, "Errors in the
-  // browser") say that the error of a binding that a write reaches goes to the nearest `#try`.
-  // Fixed input: start 1, then set -2. Expected `caught:Error: bad-2`. Found: `ok1` stays and
-  // `brumate:error` fires. Proposed fix node: try-binding-throw.
+  // effects.md ("Errors in the browser"): the error of a binding that a write reaches goes to the
+  // nearest `#try`, also when the body holds no other browser code. Fixed input: start 1, then
+  // set -2.
   it('catches the error of a binding that throws on an update, with no other browser code', async () => {
     opened = await open(prepared.plain!, { start: 1 });
     click('.m2');

@@ -274,12 +274,9 @@ function rowsIn(tag: string): ComponentMarkup {
 }
 
 describe('table parts that the parser wraps', () => {
-  // Counterexample, seed 20261209, shrunk by fast-check to a table whose `#if` holds a `<tr>` and
-  // nothing else: `<table>#if (f) {} #else {<tr></tr>}</table>`. With a row straight in a table,
-  // the server wrote `<table><!--b1:12:1--><tr></tr><!--/b--></table>`. The parser puts the
-  // `<tbody>` it implies around the row and the end marker, not around the start marker, so
-  // `rangeEnd` found no end marker in the parent of the start. The compiler now reports it as
-  // BRM219, and the author writes the `<tbody>`.
+  // With a row straight in a table, the parser would put the `<tbody>` it implies around the row
+  // and the end marker of a block, not around the start marker. So the compiler reports BRM219,
+  // and the author writes the `<tbody>`.
   it('TPL-02: a block of rows straight in a table is a compile error', () => {
     const source = printComponent(rowsIn('table'));
     expect(() => prepare('rows', hostSource, { 'Inner.brm': source })).toThrow(

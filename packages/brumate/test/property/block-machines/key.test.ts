@@ -10,10 +10,17 @@
  * | `set(v)` | `k = v`                                               | new if `v !== k`, else the same |
  * | `bump`   | `m = m + 1`                                           | the same, text updates |
  *
- * Transitions: the body renders again on every change of `k` (a new element, the old one
+ * The key is `k`, or `k % 2` on the second page. A signal drops an equal write itself, so only
+ * a derived key gives `#key` an equal value to compare.
+ *
+ * Transitions: the body renders again on every change of the key (a new element, the old one
  * out of the document, the body's own state `n` back at 0), and never on an equal value
  * or on a change of `m`. The container holds exactly one body.
  * The start state is rendered by the server or by the browser (a first command).
+ *
+ * A resumed page does not have the key that the server rendered, so its first write of the key's
+ * inputs renders the body again even when the key is equal. The `it.fails` below pins that. The
+ * property of the derived key starts with a change of the key, after which the page has it.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import * as fc from 'fast-check';
@@ -46,6 +53,9 @@ const source = `<script>
 
 type Command = { kind: 'set'; value: number } | { kind: 'bump' } | { kind: 'inc' };
 
+/** The same page with a key that two values of `k` share. */
+const derived = source.replace('#key (k)', '#key (k % 2)');
+
 const commands = fc.array(
   fc.oneof(
     fc.record({ kind: fc.constant('set' as const), value: fc.integer({ min: 0, max: 2 }) }),
@@ -55,13 +65,20 @@ const commands = fc.array(
   { minLength: 1, maxLength: 12 },
 );
 
-const prepared: { page?: Prepared } = {};
+const prepared: { page?: Prepared; derived?: Prepared } = {};
 let opened: Opened | undefined;
 
 beforeAll(() => {
   prepared.page = prepare('key', source);
+  prepared.derived = prepare('key-derived', derived);
 });
-afterAll(() => prepared.page && release(prepared.page));
+afterAll(() => {
+  for (const page of [prepared.page, prepared.derived]) {
+    if (page) {
+      release(page);
+    }
+  }
+});
 afterEach(() => {
   opened?.stop();
   opened = undefined;
@@ -80,20 +97,26 @@ function actual(): string {
 describe('#key machine', { timeout: longTest }, () => {
   it('renders the body again for a new value only, and keeps it for an equal one', async () => {
     await assertProperty(
-      fc.record({ start: fc.integer({ min: 0, max: 2 }), commands }),
+      fc.record({ parity: fc.boolean(), start: fc.integer({ min: 0, max: 2 }), commands }),
       async (scenario) => {
-        opened = await open(prepared.page!, { start: scenario.start });
+        const page = scenario.parity ? prepared.derived! : prepared.page!;
+        const keyOf = (value: number): number => (scenario.parity ? value % 2 : value);
+        opened = await open(page, { start: scenario.start });
         let k = scenario.start;
         let m = 0;
         let n = 0;
         expect(actual()).toBe(`${k}:${m}:${n}`);
-        for (const command of scenario.commands as Command[]) {
+        const steps = [...(scenario.commands as Command[])];
+        if (scenario.parity) {
+          steps.unshift({ kind: 'set', value: (scenario.start + 1) % 2 });
+        }
+        for (const command of steps) {
           const before = bodies()[0]!;
           let fresh = false;
           if (command.kind === 'set') {
-            fresh = command.value !== k;
+            fresh = keyOf(command.value) !== keyOf(k);
+            k = command.value;
             if (fresh) {
-              k = command.value;
               n = 0;
             }
             click(`.s${command.value}`);
@@ -114,5 +137,18 @@ describe('#key machine', { timeout: longTest }, () => {
         }
       },
     );
+  });
+
+  // Proposed fix node: key-resume-equal. `rekey` (`branches.ts`) has no key for a block that the
+  // server rendered. Expected `0:0:1` to stay as `2:0:1`. Found `2:0:0`, a new body.
+  it.fails('keeps the server body on a first write that leaves the key equal', async () => {
+    opened = await open(prepared.derived!, { start: 0 });
+    click('.inc');
+    await settleTo(actual, '0:0:1');
+    const before = bodies()[0]!;
+    click('.s2');
+    await settleTo(actual, '2:0:1');
+    expect(bodies()[0]).toBe(before);
+    expect(actual()).toBe('2:0:1');
   });
 });
