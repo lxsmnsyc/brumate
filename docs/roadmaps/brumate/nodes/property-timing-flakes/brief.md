@@ -1,7 +1,8 @@
 ---
 id: property-timing-flakes
 title: Property tests wait for a condition, not for a fixed time
-status: active
+status: done
+spent: 405671
 priority: must
 type: fix
 story: invariants

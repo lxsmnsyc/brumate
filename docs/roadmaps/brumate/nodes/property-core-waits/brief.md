@@ -1,7 +1,7 @@
 ---
 id: property-core-waits
 title: Property tests wait for the core to start and for late work
-status: todo
+status: active
 priority: must
 type: fix
 story: invariants
@@ -44,6 +44,7 @@ Every property test passes when the core or the code of a component loads late, 
 - The review did not classify them. Most look like a check that runs before the core starts. A runtime bug is not ruled out. Start with `try`: it shows "caught:Error: The page could not rend…" where it expects "caught:Error: bad-1".
 - Fixed waits most likely to flake: `template-markers/insert-html.test.ts:47` (50 ms for the core), `scope-lifetimes-gaps/promise-prop.test.ts:104` and `:115-117`, `block-machines/loading.test.ts:370` (30 ms), `resume-roundtrip/resume-dom.test.ts:120-145` (unchanged for 4 x 5 ms).
 - Not a problem, leave them: `browser-made`, `children-ready` and `context-repair` in `scope-lifetimes-gaps`. They fail only with a delay on the code load, because their fake loaders resolve in microtasks and the tests count turns.
+- Two nits of the last review of `idle()` belong here. In `support/idle.test.ts` the two tests with a 200 ms limit import the runtime modules inside the limit, so a cold import on a slow machine fails them: import `state.ts`, `code.ts`, `handlers.ts` and `updates.ts` before the call. The comment on `idle()` must also say that one event can run two handlers (an element inside another), and only the last one is waited for.
 - Use `idle()` in `test/property/support/idle.ts`. No longer sleeps. Classify each failure before you change its test. A runtime bug gets an `it.fails` test and a report, not a changed wait.
 
 ## Acceptance
