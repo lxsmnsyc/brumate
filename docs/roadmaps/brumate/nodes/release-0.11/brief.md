@@ -47,6 +47,9 @@ depends_on:
   - on: portal-moves-children
     kind: hard
     why: bugs that the tests of the invariants story found
+  - on: nested-windowed-for
+    kind: hard
+    why: a compile failure that the review of the invariants story found
   - on: browser-support
     kind: hard
     why: a must story of 0.11.0
