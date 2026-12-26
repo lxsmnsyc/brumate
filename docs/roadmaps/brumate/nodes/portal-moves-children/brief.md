@@ -21,6 +21,8 @@ fulfilled_by:
 gate: false
 added: 2026-12-26
 owns:
+  - packages/brumate/test/**
+  - .changeset/**
   - packages/brumate/src/runtime/client/page.ts
   - packages/brumate/src/runtime/client/children.ts
 shared:

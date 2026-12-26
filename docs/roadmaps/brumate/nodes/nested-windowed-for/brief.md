@@ -21,6 +21,8 @@ fulfilled_by:
 gate: false
 added: 2026-12-26
 owns:
+  - packages/brumate/test/**
+  - .changeset/**
   - packages/brumate/src/codegen/client.ts
   - packages/brumate/src/codegen/markup.ts
 shared: []

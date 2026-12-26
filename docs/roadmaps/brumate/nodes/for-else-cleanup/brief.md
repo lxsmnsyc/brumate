@@ -22,6 +22,8 @@ fulfilled_by:
 gate: false
 added: 2026-12-26
 owns:
+  - packages/brumate/test/**
+  - .changeset/**
   - packages/brumate/src/runtime/client/lists.ts
   - packages/brumate/test/property/scope-lifetimes/**
 shared: []
