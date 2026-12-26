@@ -7,6 +7,7 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 import * as fc from 'fast-check';
+import { idle } from '../support/idle.ts';
 import { assertProperty } from '../support/run.ts';
 import { dropLog, loadPages, pageRuns } from '../update-order/support.ts';
 
@@ -105,7 +106,7 @@ describe('spread props of a component', () => {
             // oxlint-disable-next-line no-await-in-loop -- Each click waits for the one before.
             await vi.waitFor(() => expect(shown()).toEqual(expected), { timeout: 5000 });
             // oxlint-disable-next-line no-await-in-loop -- A late write would change the props.
-            await new Promise((done) => setTimeout(done, 5));
+            await idle();
             expect(shown()).toEqual(expected);
           }
         } finally {
@@ -130,7 +131,7 @@ describe('spread props of a component', () => {
       for (const [index, spread] of steps.entries()) {
         document.querySelector<HTMLElement>(`.step-${index}`)!.click();
         // oxlint-disable-next-line no-await-in-loop -- Each click waits for the one before.
-        await new Promise((done) => setTimeout(done, 50));
+        await idle();
         expect(shown()).toEqual(expectedProps(spread));
       }
     } finally {

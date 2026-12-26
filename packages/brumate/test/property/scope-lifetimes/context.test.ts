@@ -23,6 +23,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import * as fc from 'fast-check';
 import { parseId } from '../../../src/runtime/shared.ts';
 import type { ScopeId } from '../../../src/runtime/shared.ts';
+import { idle } from '../support/idle.ts';
 import { assertProperty } from '../support/run.ts';
 import { check, click, errors, longTest, open, pause } from '../block-machines/harness.ts';
 import type { Opened, Prepared } from '../block-machines/harness.ts';
@@ -259,7 +260,7 @@ async function settle(state: State, model: Model): Promise<void> {
     // oxlint-disable-next-line no-await-in-loop
     await pause(1);
   }
-  await pause(4);
+  await idle();
 }
 
 /** The number of scopes in the page that provide a value of the context. */
@@ -403,12 +404,12 @@ async function openClose(): Promise<number> {
       startRows: [],
     });
     const state = await import('../../../src/runtime/client/state.ts');
-    await pause(30);
+    await idle();
     click('.outside');
-    await pause(30);
+    await idle();
     expect(names()).toEqual(['bare']);
     click('.outside');
-    await pause(30);
+    await idle();
     expect(names()).toEqual([]);
     return state.scopes.size;
   } finally {

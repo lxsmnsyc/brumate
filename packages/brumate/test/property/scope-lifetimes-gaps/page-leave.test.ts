@@ -16,6 +16,7 @@
  * keeps those of nodes that are in it.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { idle } from '../support/idle.ts';
 import { assertProperty, defaultRuns } from '../support/run.ts';
 import { arbitraryScenario, buttons, Model } from '../scope-lifetimes/model.ts';
 import type { Operation, Scenario } from '../scope-lifetimes/model.ts';
@@ -68,7 +69,7 @@ function leafTexts(): string[] {
   return texts;
 }
 
-/** Waits until the page shows what the model says and the log has the entries, then a moment more. */
+/** Waits until the page shows what the model says and the log has the entries, and no work is left. */
 async function settle(expected: string[], count: number): Promise<void> {
   const deadline = Date.now() + 3000;
   while (Date.now() < deadline) {
@@ -78,7 +79,7 @@ async function settle(expected: string[], count: number): Promise<void> {
     // oxlint-disable-next-line no-await-in-loop -- The steps run in order.
     await pause(1);
   }
-  await pause(4);
+  await idle();
 }
 
 /** Opens the page for a scenario and runs its steps. It returns the model of the page after them. */

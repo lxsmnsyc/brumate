@@ -20,6 +20,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import * as fc from 'fast-check';
 import { parseId } from '../../../src/runtime/shared.ts';
+import { idle } from '../support/idle.ts';
 import { assertProperty } from '../support/run.ts';
 import { check, click, errors, gate, longTest, open, pause } from '../block-machines/harness.ts';
 import type { Opened, Prepared } from '../block-machines/harness.ts';
@@ -243,7 +244,7 @@ function visible(): string[] {
   return tokens;
 }
 
-/** Waits until the page shows the tokens, then a moment more for what should not happen. */
+/** Waits until the page shows the tokens and has no work left, so nothing else can happen. */
 async function settle(expected: string[]): Promise<void> {
   const deadline = Date.now() + 3000;
   while (Date.now() < deadline && visible().join() !== expected.join()) {
@@ -251,7 +252,7 @@ async function settle(expected: string[]): Promise<void> {
     // oxlint-disable-next-line no-await-in-loop
     await pause(1);
   }
-  await pause(6);
+  await idle();
 }
 
 function perform(model: Model, operation: Operation): void {
@@ -395,7 +396,7 @@ async function settleFirst(closeBefore: boolean): Promise<void> {
     click('.toggle');
   }
   gate().loads[0]!.done({ name: 'v100' });
-  await pause(30);
+  await idle();
   expect(visible(), 'the body waits for the other memo').toEqual([]);
 }
 
