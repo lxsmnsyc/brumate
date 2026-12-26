@@ -89,6 +89,39 @@ const TABLE_CHILDREN: Record<string, ReadonlySet<string>> = {
   tr: new Set(['form', 'input', 'script', 'style', 'td', 'template', 'th']),
 };
 
+/** The ruby parts that close an open `<rb>`, `<rt>` or `<rp>`. */
+const RUBY_PARTS = new Set(['rb', 'rp', 'rt', 'rtc']);
+
+/**
+ * What the parser adds around a table part that sits where it does not belong, by parent and tag.
+ * The wrapper opens before the part, and the part ends in it. A block of such parts then has its
+ * start marker outside the wrapper and its end marker inside, so the markers get two parents.
+ */
+const IMPLIED: Record<string, Record<string, string>> = {
+  table: {
+    col: 'a <colgroup>',
+    td: 'a <tbody> and a <tr>',
+    th: 'a <tbody> and a <tr>',
+    tr: 'a <tbody>',
+  },
+  tbody: { td: 'a <tr>', th: 'a <tr>' },
+  thead: { td: 'a <tr>', th: 'a <tr>' },
+  tfoot: { td: 'a <tr>', th: 'a <tr>' },
+};
+
+/** What a cell, a column group and a caption hold. A table part there closes or leaves it. */
+const TABLE_PARTS = new Set([
+  'caption',
+  'col',
+  'colgroup',
+  'tbody',
+  'td',
+  'tfoot',
+  'th',
+  'thead',
+  'tr',
+]);
+
 /** True when a `<p>` is open in button scope in `open`, the tags above an element. */
 function paragraphOpen(open: readonly string[]): boolean {
   for (let index = open.length - 1; index >= 0; index--) {
@@ -104,9 +137,10 @@ function paragraphOpen(open: readonly string[]): boolean {
 
 /**
  * The tag in `open`, the tags above an element with the nearest last, that the HTML parser closes
- * or moves the element out of, or undefined. The rules come from the HTML spec and are the ones
- * that hold in every document. The parser keeps a document in standard mode, so the same
- * markup parses the same way everywhere.
+ * or moves the element out of, or undefined. The rules come from the HTML spec. The parser keeps a
+ * document in standard mode, so the same markup parses the same way everywhere. The rules for ruby
+ * parts and for `<optgroup>` in `<optgroup>` hold only inside a `<ruby>` or a `<select>`. They
+ * apply without one in the file, since a parent component can supply it.
  */
 export function nestingProblem(open: readonly string[], tag: string): string | undefined {
   // Inside `<svg>` and `<math>` the parser follows other rules.
@@ -131,6 +165,38 @@ export function nestingProblem(open: readonly string[], tag: string): string | u
     const allowed = TABLE_CHILDREN[parent];
     if (allowed && !allowed.has(tag)) {
       return parent;
+    }
+    // A cell, a caption or a column group closes at a table part, or the part leaves it.
+    if ((parent === 'td' || parent === 'th' || parent === 'caption') && TABLE_PARTS.has(tag)) {
+      return parent;
+    }
+    if (parent === 'colgroup' && tag !== 'col' && tag !== 'template') {
+      return parent;
+    }
+    // `<option>` and `<optgroup>` close an open `<option>`, and `<optgroup>` closes an `<optgroup>`.
+    if (parent === 'option' && (tag === 'option' || tag === 'optgroup')) {
+      return parent;
+    }
+    if (parent === 'optgroup' && tag === 'optgroup') {
+      return parent;
+    }
+    // Ruby parts close an open `<rb>`, `<rt>` or `<rp>`. An `<rtc>` keeps `<rt>` and `<rp>`.
+    if ((parent === 'rb' || parent === 'rt' || parent === 'rp') && RUBY_PARTS.has(tag)) {
+      return parent;
+    }
+    if (parent === 'rtc' && (tag === 'rb' || tag === 'rtc')) {
+      return parent;
+    }
+  }
+  // A `<select>` inside a `<select>` closes the first, except in a `<template>` between them.
+  if (tag === 'select') {
+    for (let index = open.length - 1; index >= 0; index--) {
+      if (open[index] === 'select') {
+        return 'select';
+      }
+      if (open[index] === 'template') {
+        break;
+      }
     }
   }
   // `<a>` inside `<a>` splits the link. `<form>` inside `<form>` is dropped. `<button>` inside
@@ -168,9 +234,45 @@ export function nestingProblem(open: readonly string[], tag: string): string | u
   return undefined;
 }
 
+/**
+ * The elements that the parser adds around `tag` inside `parent`, as text such as "a <tbody>", or
+ * undefined. Only a part that stays in the table is listed: `<tr>` in `<table>` is.
+ */
+export function impliedWrapper(open: readonly string[], tag: string): string | undefined {
+  if (open.includes('svg') || open.includes('math')) {
+    return undefined;
+  }
+  const parent = open[open.length - 1];
+  return parent === undefined ? undefined : IMPLIED[parent]?.[tag];
+}
+
+/** The message of BRM219. */
+export function impliedMessage(tag: string, implied: string): string {
+  return `<${tag}> needs ${implied} around it: the HTML parser adds one, and then the start and end markers of a block land in different parents. Write ${implied} yourself`;
+}
+
+/**
+ * The parents where a `<span>` in place of the element is no fix: it cannot stand there either, or
+ * the page needs the element itself, such as the next `<option>`.
+ */
+const NO_SPAN = new Set([
+  'caption',
+  'colgroup',
+  'optgroup',
+  'option',
+  'rb',
+  'rp',
+  'rt',
+  'rtc',
+  'select',
+  'td',
+  'th',
+]);
+
 /** The message of BRM185. */
 export function nestingMessage(tag: string, parent: string): string {
-  return `<${tag}> cannot be inside <${parent}>: the HTML parser closes or moves it before the page runs. Move it out of the <${parent}>, or use a <span> or as="span"`;
+  const alternative = NO_SPAN.has(parent) ? '' : ', or use a <span> or as="span"';
+  return `<${tag}> cannot be inside <${parent}>: the HTML parser closes or moves it before the page runs. Move it out of the <${parent}>${alternative}`;
 }
 
 /** Walks the markup of a file, with the tags that are open above each node. */
@@ -258,7 +360,10 @@ function walk(
   nodes(file.children, []);
 }
 
-/** Reports each element that the HTML parser closes or moves, as BRM185. */
+/**
+ * Reports each element that the HTML parser closes or moves, as BRM185, and each table part that
+ * it wraps, as BRM219.
+ */
 export function checkNesting(file: SFCFile, report: (message: string, at: Range) => void): void {
   walk(
     file,
@@ -266,6 +371,11 @@ export function checkNesting(file: SFCFile, report: (message: string, at: Range)
       const parent = nestingProblem(open, tag);
       if (parent !== undefined) {
         report(nestingMessage(tag, parent), node);
+        return;
+      }
+      const implied = impliedWrapper(open, tag);
+      if (implied !== undefined) {
+        report(impliedMessage(tag, implied), node);
       }
     },
     () => {},

@@ -16,6 +16,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import * as fc from 'fast-check';
+import { compile } from '../../../src/index.ts';
 import { parseId } from '../../../src/runtime/shared.ts';
 import { assertProperty } from '../support/run.ts';
 import { open, pause, prepare, release } from '../block-machines/harness.ts';
@@ -37,7 +38,7 @@ import {
   printComponent,
   startValues,
 } from './markup.ts';
-import type { ComponentMarkup } from './markup.ts';
+import type { ComponentMarkup, Piece } from './markup.ts';
 
 const long = 3_600_000;
 
@@ -247,38 +248,60 @@ describe('server HTML, resumed page and browser render', () => {
   );
 });
 
-describe('known gaps', () => {
+/** A component with a block of one `<tr>` inside `tag` of a table, or in the table when `tag` is `table`. */
+function rowsIn(tag: string): ComponentMarkup {
+  const row: Piece = { kind: 'element', tag: 'tr', attribute: undefined, children: [] };
+  const block: Piece = { kind: 'if', read: 'f', yes: [], no: [row] };
+  return {
+    a: '',
+    b: '',
+    f: false,
+    g: false,
+    items: [],
+    body: [
+      {
+        kind: 'element',
+        tag: 'table',
+        attribute: undefined,
+        children: [
+          tag === 'table'
+            ? block
+            : { kind: 'element', tag, attribute: undefined, children: [block] },
+        ],
+      },
+    ],
+  };
+}
+
+describe('table parts that the parser wraps', () => {
   // Counterexample, seed 20261209, shrunk by fast-check to a table whose `#if` holds a `<tr>` and
   // nothing else: `<table>#if (f) {} #else {<tr></tr>}</table>`. With a row straight in a table,
-  // the server writes `<table><!--b1:12:1--><tr></tr><!--/b--></table>`. The parser puts the
+  // the server wrote `<table><!--b1:12:1--><tr></tr><!--/b--></table>`. The parser puts the
   // `<tbody>` it implies around the row and the end marker, not around the start marker, so
-  // `rangeEnd` finds no end marker in the parent of the start. BRM185 does not report it.
-  it.fails(
-    'TPL-02: the markers of a block of rows straight in a table stay in one parent',
+  // `rangeEnd` found no end marker in the parent of the start. The compiler now reports it as
+  // BRM219, and the author writes the `<tbody>`.
+  it('TPL-02: a block of rows straight in a table is a compile error', () => {
+    const source = printComponent(rowsIn('table'));
+    expect(() => prepare('rows', hostSource, { 'Inner.brm': source })).toThrow(
+      /<tr> needs a <tbody> around it.*\[BRM219\]/s,
+    );
+  });
+
+  it.each([
+    ['<table>#for (n of items by n) {<td>{n}</td>}</table>', '<td> needs a <tbody> and a <tr>'],
+    ['<table>#if (f) {<col>}</table>', '<col> needs a <colgroup>'],
+    ['<table><tbody>#for (n of items by n) {<th>{n}</th>}</tbody></table>', '<th> needs a <tr>'],
+  ])('%s is a compile error', (markup, message) => {
+    const source = `<script>\n  let f = true;\n  let items = [1, 2];\n</script>\n${markup}`;
+    expect(() => compile(source, { filename: 'Rows.brm' })).toThrow(message);
+  });
+
+  it(
+    'the same rows inside a <tbody> keep their markers in one parent',
     async () => {
-      const spec: ComponentMarkup = {
-        a: '',
-        b: '',
-        f: false,
-        g: false,
-        items: [],
-        body: [
-          {
-            kind: 'element',
-            tag: 'table',
-            attribute: undefined,
-            children: [
-              {
-                kind: 'if',
-                read: 'f',
-                yes: [],
-                no: [{ kind: 'element', tag: 'tr', attribute: undefined, children: [] }],
-              },
-            ],
-          },
-        ],
-      };
-      prepared = prepare('rows', hostSource, { 'Inner.brm': printComponent(spec) });
+      prepared = prepare('rows', hostSource, {
+        'Inner.brm': printComponent(rowsIn('tbody')),
+      });
       (globalThis as { propertyClicks?: number }).propertyClicks = 0;
       opened = await open(prepared, {});
       expect(markerProblems(document.querySelector('.srv')!)).toEqual([]);
