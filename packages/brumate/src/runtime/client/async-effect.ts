@@ -30,6 +30,10 @@ export function asyncEffect(
   callback: () => unknown,
   client?: boolean,
 ): void {
+  // A scope that left before its callback ran, as in `effect`.
+  if (scope.gone) {
+    return;
+  }
   // In a hidden `#offscreen` body, it runs when the body shows.
   if (hiding?.paused(scope, name)) {
     return;

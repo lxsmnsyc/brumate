@@ -2,7 +2,7 @@
 
 import { HAS_ROOT_WAIT, HAS_WINDOWS } from '../features.ts';
 import { parseId } from '../shared.ts';
-import { blockStart, clear, parkedRows, rangeEnd } from './blocks.ts';
+import { MARKER, blockStart, clear, parkedRows, rangeEnd } from './blocks.ts';
 import type { Render } from './branches.ts';
 import { insertHTML, refresh } from './insert.ts';
 import { destroyNodes, disposeKinds, inPlace, removeBlock } from './scopes.ts';
@@ -62,15 +62,20 @@ export function list(
     // An item between `<!--i…-->` and `<!--/i-->`, or one element whose `b-b` names the scope.
     let data: string | undefined;
     let id: string | undefined;
+    let last: Node = node;
     if (node.nodeType === 8) {
       data = (node as Comment).data;
       id = ITEM_MARKER.exec(data)?.[1];
+      // A block here is in the fallback, since a row of more than one node is in an item. Its
+      // nodes are not rows, also when it is a list.
+      if (data[0] === 'b' && MARKER.test(data)) {
+        last = rangeEnd(node as Comment);
+      }
     } else if (node.nodeType === 1) {
       const bound = (node as Element).getAttribute('b-b');
       id = bound === null ? undefined : bound.slice(0, bound.indexOf(':'));
     }
     const item = id === undefined ? undefined : scopes.get(parseId(id));
-    let last: Node = node;
     // The elements of the fallback have scopes of its kinds.
     if (item && (data !== undefined || (item.p === scope && !fallbackKinds.includes(item.k)))) {
       if (data !== undefined) {
@@ -156,10 +161,16 @@ export function list(
     release(start);
   }
 
-  disposeKinds(scope, fallbackKinds);
-  if (others) {
-    for (const node of others) {
-      node.parentNode?.removeChild(node);
+  // With no item in the page, the block holds its fallback. It closes as a branch of `#if` does,
+  // which reaches its components: they have an owner and no parent.
+  if (fallback && previous.size === 0) {
+    removeBlock(scope, fallbackKinds, start, end);
+  } else {
+    disposeKinds(scope, fallbackKinds);
+    if (others) {
+      for (const node of others) {
+        node.parentNode?.removeChild(node);
+      }
     }
   }
   const parent = end.parentNode!;
