@@ -11,6 +11,55 @@ function turn(): Promise<void> {
   return new Promise((done) => setTimeout(done, 0));
 }
 
+/** Waits for the core of the page that `watchCore` saw last. */
+let lastCore: (() => Promise<void>) | undefined;
+
+/**
+ * Call it after `start` of a page, and `waitForLastCore` before the next page goes into the
+ * document. A loader that is stopped before its core started still starts it, and the next
+ * page of a test has a runtime of its own, so the old core takes the state records of that
+ * page.
+ */
+export async function watchCore(): Promise<void> {
+  // The module of the loader that just started, since each page resets them.
+  const { importCore } = await import('../../../src/runtime/boot.ts');
+  lastCore = async () => {
+    await importCore();
+    // The loader starts the core in the microtasks after the import. One turn covers that
+    // for a page without `b-offset`, `b-roots` or a `serial` entry.
+    await turn();
+  };
+}
+
+/** Waits until the core of the page that `watchCore` saw last has started. */
+export async function waitForLastCore(limit: number = defaultLimit): Promise<void> {
+  await runWithin(limit, async (progress) => {
+    progress.pending = 'the start of the core of the last page';
+    await lastCore?.();
+  });
+}
+
+/**
+ * Waits until the loader has started the core, which sets the options of the page. An event
+ * waits for that, and nothing else is pending before it.
+ */
+async function waitForCore(progress: Progress): Promise<void> {
+  const state = await import('../../../src/runtime/client/state.ts');
+  progress.pending = 'the start of the core';
+  while (state.options === undefined && !progress.expired) {
+    // oxlint-disable-next-line no-await-in-loop -- Waits for the loader.
+    await turn();
+  }
+}
+
+/** Waits for the core, then for the start of the handler of the last event. */
+async function drainStarts(progress: Progress): Promise<void> {
+  await waitForCore(progress);
+  const handlers = await import('../../../src/runtime/client/handlers.ts');
+  progress.pending = 'the start of the last handler';
+  await handlers.lastHandler;
+}
+
 /** Waits for each part of the work in turn, until a pass finds no new work. */
 async function drain(progress: Progress): Promise<void> {
   // The modules of the page that is open now, since each page resets them.
@@ -18,13 +67,7 @@ async function drain(progress: Progress): Promise<void> {
   const { codeReady } = await import('../../../src/runtime/client/code.ts');
   const handlers = await import('../../../src/runtime/client/handlers.ts');
   const { updated } = await import('../../../src/runtime/client/updates.ts');
-  // The loader imports the core and then starts it, which sets the options of the
-  // page. An event waits for that, and nothing else is pending before it.
-  progress.pending = 'the start of the core';
-  while (state.options === undefined && !progress.expired) {
-    // oxlint-disable-next-line no-await-in-loop -- Waits for the loader.
-    await turn();
-  }
+  await waitForCore(progress);
   while (!progress.expired) {
     const handler = handlers.lastHandler;
     const loads = state.loading.size;
@@ -58,19 +101,11 @@ async function drain(progress: Progress): Promise<void> {
   }
 }
 
-/**
- * Waits until the client runtime of the open page has no work left: the core has
- * started, the component code has loaded, the handlers of the events so far have
- * started, what the last one returned has settled, and the updates that wait for
- * code are done. Use it after a click and before a check that nothing else
- * happened.
- *
- * It does not wait for the promise of an async handler that another event
- * followed before this call, for a timer or an animation frame of the page, or
- * for a promise that no handler returns, such as a gated load of a memo. It
- * fails after `limit` ms, also when the last handler waits for a gate.
- */
-export async function idle(limit: number = defaultLimit): Promise<void> {
+/** Runs a wait and fails it after `limit` ms, with the part that is still pending. */
+async function runWithin(
+  limit: number,
+  work: (progress: Progress) => Promise<void>,
+): Promise<void> {
   const progress: Progress = { pending: 'the modules of the runtime', expired: false };
   let timer: ReturnType<typeof setTimeout> | undefined;
   const deadline = new Promise<never>((_, fail) => {
@@ -80,8 +115,35 @@ export async function idle(limit: number = defaultLimit): Promise<void> {
     }, limit);
   });
   try {
-    await Promise.race([drain(progress), deadline]);
+    await Promise.race([work(progress), deadline]);
   } finally {
     clearTimeout(timer);
   }
+}
+
+/**
+ * Waits until the client runtime of the open page has no work left: the core has
+ * started, the component code has loaded, the handlers of the events so far have
+ * started, what the last one returned has settled, and the updates that wait for
+ * code are done. Use it after a click and before a check that nothing else
+ * happened.
+ *
+ * It does not wait for the promise of an async handler that another event
+ * followed before this call. One event runs two handlers when an element is
+ * inside another, and only the last one is waited for. It does not wait for a
+ * timer or an animation frame of the page, or for a promise that no handler
+ * returns, such as a gated load of a memo. It fails after `limit` ms, also when
+ * the last handler waits for a gate.
+ */
+export async function idle(limit: number = defaultLimit): Promise<void> {
+  await runWithin(limit, drain);
+}
+
+/**
+ * Waits until the core has started and the handlers of the events so far have started. It
+ * does not wait for what a handler returns, so use it where a handler waits for a gate and
+ * the check is about the page before the gate opens.
+ */
+export async function waitForHandlers(limit: number = defaultLimit): Promise<void> {
+  await runWithin(limit, drainStarts);
 }

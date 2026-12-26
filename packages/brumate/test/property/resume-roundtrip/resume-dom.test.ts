@@ -17,6 +17,7 @@ import { arbitraryHostileString } from './values.ts';
 import type { ComponentSpec } from '../support/source.ts';
 import { click, open, pause, prepare, release, settleTo } from '../block-machines/harness.ts';
 import type { Opened, Prepared } from '../block-machines/harness.ts';
+import { idle } from '../support/idle.ts';
 
 /** The time that a property may take. */
 const long = 3_600_000;
@@ -117,32 +118,14 @@ async function slotsOf(rootId: string): Promise<string[]> {
   return result.toSorted();
 }
 
-/** Waits until the markup of the page stops changing for a few frames. */
-async function settle(): Promise<void> {
-  let last = '';
-  let still = 0;
-  for (let tick = 0; tick < 300 && still < 4; tick++) {
-    // oxlint-disable-next-line no-await-in-loop -- Waits for the page to stop changing.
-    await pause(5);
-    const now = document.body.innerHTML;
-    still = now === last ? still + 1 : 0;
-    last = now;
-  }
-}
-
-/** Clicks a button and waits for the page to answer: the markup changes, then stays. */
+/** Clicks a button and waits until the runtime has run its handler and the updates. */
 async function clickAndSettle(selector: string): Promise<void> {
-  const before = document.body.innerHTML;
   const button = document.querySelector<HTMLElement>(selector);
   if (button === null) {
     throw new Error(`No element for ${selector}`);
   }
   button.click();
-  for (let tick = 0; tick < 400 && document.body.innerHTML === before; tick++) {
-    // oxlint-disable-next-line no-await-in-loop -- Waits for the handler to load and run.
-    await pause(5);
-  }
-  await settle();
+  await idle();
 }
 
 /** The buttons of a spec that a step may click. */
@@ -206,13 +189,13 @@ function same(list: Seen[]): unknown[] {
 /** Opens the page rendered by the server and resumed. */
 async function startResumed(prepared: Prepared, props: Record<string, unknown>): Promise<void> {
   opened = await open(prepared, props);
-  await settle();
+  await idle();
 }
 
 /** Opens the page that renders the component in the browser, after a click on its toggle. */
 async function startBrowser(prepared: Prepared): Promise<void> {
   opened = await open(prepared, {});
-  await settle();
+  await idle();
   await clickAndSettle('.diff-open');
 }
 

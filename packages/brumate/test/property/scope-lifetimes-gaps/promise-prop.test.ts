@@ -12,6 +12,7 @@ import { join } from 'node:path';
 import { assertProperty } from '../support/run.ts';
 import { click, open, pause, prepare, release } from '../block-machines/harness.ts';
 import type { Opened, Prepared } from '../block-machines/harness.ts';
+import { waitForHandlers, idle } from '../support/idle.ts';
 
 const page = `<script module>
   let open: (value: string) => void = () => {};
@@ -76,6 +77,22 @@ function reads(): unknown[] {
   return ((globalThis as { reads?: unknown[] }).reads ??= []);
 }
 
+/** Clicks, settles the promise and streams its record. Returns what the handler read. */
+async function readAfterStream(restart: boolean): Promise<unknown[]> {
+  const server = await import(
+    /* @vite-ignore */ pathToFileURL(join(prepared.dir, 'Page.brm.ts')).href
+  );
+  server.reset();
+  opened = await open(prepared, {}, { lateChunks: true, restart });
+  click('.await');
+  await waitForHandlers();
+  server.release('Ada');
+  await opened.stream();
+  // The record of the chunk settles the promise at once, so one turn runs the handler.
+  await pause(0);
+  return reads();
+}
+
 describe('a promise prop on a resumed page (SCP-14)', { timeout: 120_000 }, () => {
   it('stays a promise in the child, whether it settles before or after the clicks', async () => {
     await assertProperty(
@@ -101,20 +118,15 @@ describe('a promise prop on a resumed page (SCP-14)', { timeout: 120_000 }, () =
         for (let count = 0; count < bumps; count++) {
           click('.bump');
         }
-        await pause(10);
+        // The handlers run, and each await handler waits for the promise.
+        await waitForHandlers();
         expect(reads(), 'nothing is read before it settles').toEqual([]);
         server.release('Ada');
         await opened.stream();
         for (let count = 0; count < late; count++) {
           click('.await');
         }
-        // The first click waits for the code of the handler, so wait for each read.
-        const deadline = Date.now() + 3000;
-        while (Date.now() < deadline && reads().length < early + late) {
-          // oxlint-disable-next-line no-await-in-loop -- The page changes as the loop waits.
-          await pause(2);
-        }
-        await pause(5);
+        await idle();
         // The slot of the prop is a plain promise in the child.
         const plain = [...state.scopes.values()].filter((scope) => scope.plain?.size);
         expect(plain.length, 'the child holds a promise prop').toBe(1);
@@ -127,6 +139,18 @@ describe('a promise prop on a resumed page (SCP-14)', { timeout: 120_000 }, () =
       },
       { runs: 15 },
     );
+  });
+
+  it('reads a promise that settles after one start', async () => {
+    expect(await readAfterStream(false)).toEqual(['Ada']);
+  });
+
+  // Found, for the fix node restart-before-core: `start()`, `stop()` and `start()` in one turn.
+  // The first `stop` disposes the core once it has started, which is after the second loader
+  // started it again. So the records that stream in later are never read. Expected `['Ada']`.
+  // Found `[]`, and the promise does not settle. Clicks still run.
+  it.fails('reads a promise that settles after a restart before the core started', async () => {
+    expect(await readAfterStream(true)).toEqual(['Ada']);
   });
 
   it('is a promise from the first render of the page', () => {

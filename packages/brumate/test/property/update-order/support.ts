@@ -6,6 +6,7 @@ import { vi } from 'vitest';
 import { compile } from '../../../src/index.ts';
 import { render } from '../../../src/runtime/server.ts';
 import { defaultRuns } from '../support/run.ts';
+import { waitForLastCore, watchCore } from '../support/idle.ts';
 
 const root = resolve(import.meta.dirname, '../../.output/property-update-order');
 
@@ -130,6 +131,7 @@ export async function loadPages(files: Record<string, string>): Promise<Pages> {
     throw error;
   }
 
+  await waitForLastCore();
   // Render on the server, then put the page in the document.
   clearLog();
   const server = await import(/* @vite-ignore */ pathToFileURL(join(dir, 'Page.brm.ts')).href);
@@ -153,6 +155,7 @@ export async function loadPages(files: Record<string, string>): Promise<Pages> {
       return import(/* @vite-ignore */ module);
     },
   });
+  await watchCore();
   return {
     html,
     serverLog,

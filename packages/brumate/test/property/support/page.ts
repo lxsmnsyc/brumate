@@ -5,6 +5,7 @@ import { vi } from 'vitest';
 import { compile } from '../../../src/index.ts';
 import { render } from '../../../src/runtime/server.ts';
 import type { CompileResult } from '../../../src/compile.ts';
+import { waitForLastCore, watchCore } from './idle.ts';
 
 const root = resolve(import.meta.dirname, '../../.output/property');
 
@@ -53,6 +54,8 @@ function toRender(code: string): string {
  * in happy-dom (`// @vitest-environment happy-dom`). Call `stop` when done.
  */
 export async function loadPage(source: string, props: Record<string, unknown> = {}): Promise<Page> {
+  // The core of the page before can still be on the way, such as when no event reached it.
+  await waitForLastCore();
   mkdirSync(root, { recursive: true });
   const dir = mkdtempSync(join(root, 'page-'));
   const filename = 'Generated.brm';
@@ -86,6 +89,7 @@ export async function loadPage(source: string, props: Record<string, unknown> = 
       return import(/* @vite-ignore */ file(`${filename}.client.ts`));
     },
   });
+  await watchCore();
   return {
     compiled,
     html,

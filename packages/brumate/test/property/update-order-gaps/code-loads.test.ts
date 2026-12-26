@@ -17,6 +17,7 @@ import { compile } from '../../../src/index.ts';
 import { render } from '../../../src/runtime/server.ts';
 import { assertProperty } from '../support/run.ts';
 import { clearLog, dropLog, pageRuns, readLog } from '../update-order/support.ts';
+import { waitForLastCore, watchCore } from '../support/idle.ts';
 
 const root = resolve(import.meta.dirname, '../../.output/property-update-order-gaps');
 
@@ -87,6 +88,7 @@ async function openPages(
     rmSync(dir, { recursive: true, force: true });
     throw error;
   }
+  await waitForLastCore();
   const server = await import(/* @vite-ignore */ pathToFileURL(join(dir, 'Page.brm.ts')).href);
   const { html, state } = await render(server.default, {});
   document.body.innerHTML = html + state;
@@ -108,6 +110,7 @@ async function openPages(
       return import(/* @vite-ignore */ module.url);
     },
   });
+  await watchCore();
   return {
     loads,
     stop() {

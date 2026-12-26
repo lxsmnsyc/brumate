@@ -39,6 +39,7 @@ import {
   resetGlobals,
 } from './async-pages.ts';
 import type * as ClientState from '../../../src/runtime/client/state.ts';
+import { waitForHandlers } from '../support/idle.ts';
 
 type State = typeof ClientState;
 
@@ -381,6 +382,9 @@ function visible(): string[] {
 
 /** Waits until the page shows the tokens and the log has the entries, then a moment more. */
 async function settle(expected: string[], count: number): Promise<void> {
+  // Without this, a step that expects no change passes before the event ran. A `wait` handler
+  // waits for a gate, so only its start is waited for.
+  await waitForHandlers();
   const deadline = Date.now() + 3000;
   while (Date.now() < deadline) {
     if (visible().join() === expected.join() && log().length >= count) {

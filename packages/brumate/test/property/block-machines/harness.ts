@@ -4,6 +4,7 @@ import { pathToFileURL } from 'node:url';
 import { vi } from 'vitest';
 import { analyzeProject, compile } from '../../../src/index.ts';
 import { render } from '../../../src/runtime/server.ts';
+import { idle, waitForLastCore, watchCore } from '../support/idle.ts';
 
 const root = resolve(import.meta.dirname, '../../.output/property-blocks');
 
@@ -126,10 +127,13 @@ export const errors: unknown[] = [];
 export async function open(
   prepared: Prepared,
   props: Record<string, unknown>,
-  options: { lateChunks?: boolean } = {},
+  // `restart` stops the loader and starts it again in the same turn.
+  options: { lateChunks?: boolean; restart?: boolean } = {},
 ): Promise<Opened> {
   // A page of an earlier case or step must not stay on.
   current?.stop();
+  // Its core can still be on the way, such as when no event reached it.
+  await waitForLastCore();
   function file(name: string): string {
     return pathToFileURL(join(prepared.dir, name)).href;
   }
@@ -155,7 +159,7 @@ export async function open(
   vi.resetModules();
   const { start } = await import('../../../src/runtime/loader.ts');
   errors.length = 0;
-  const stopLoader = start({
+  const loaderOptions: Parameters<typeof start>[0] = {
     onError: (error) => {
       errors.push(error);
     },
@@ -166,7 +170,13 @@ export async function open(
       }
       return import(/* @vite-ignore */ file(`${filename}.client.ts`));
     },
-  });
+  };
+  let stopLoader = start(loaderOptions);
+  if (options.restart === true) {
+    stopLoader();
+    stopLoader = start(loaderOptions);
+  }
+  await watchCore();
   const opened: Opened = {
     html,
     stream,
@@ -203,8 +213,13 @@ export function pause(ms: number): Promise<void> {
   return new Promise((done) => setTimeout(done, ms));
 }
 
-/** Waits until `read` gives `expected`, for at most 3 s, then a moment for late changes. */
+/**
+ * Waits for the runtime to run the events so far, then until `read` gives `expected`, for at
+ * most 3 s, then a moment for late changes. It does not wait for a load of the gate.
+ */
 export async function settleTo(read: () => string, expected: string): Promise<void> {
+  // Without this, a check that expects no change passes before the event ran.
+  await idle();
   const deadline = Date.now() + 3000;
   while (Date.now() < deadline && read() !== expected) {
     // The steps run in order, and each waits for the page.

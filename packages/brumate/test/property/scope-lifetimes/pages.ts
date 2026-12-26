@@ -5,6 +5,7 @@ import { vi } from 'vitest';
 import { analyzeProject, compile } from '../../../src/index.ts';
 import type { Component } from '../../../src/runtime/server.ts';
 import { render } from '../../../src/runtime/server.ts';
+import { waitForLastCore, watchCore } from '../support/idle.ts';
 
 const root = resolve(import.meta.dirname, '../../.output/property-scopes');
 
@@ -184,6 +185,8 @@ export function release(prepared: Prepared): void {
 
 /** Renders the host on the server, puts the page in the document and resumes it. */
 export async function open(prepared: Prepared, props: HostProps): Promise<Opened> {
+  // The core of the page before can still be on the way, such as when no event reached it.
+  await waitForLastCore();
   function file(name: string): string {
     return pathToFileURL(join(prepared.dir, name)).href;
   }
@@ -204,6 +207,7 @@ export async function open(prepared: Prepared, props: HostProps): Promise<Opened
       return import(/* @vite-ignore */ file(`${name}.client.ts`));
     },
   });
+  await watchCore();
   return {
     stop() {
       stopLoader();

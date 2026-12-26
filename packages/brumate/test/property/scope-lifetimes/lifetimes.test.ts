@@ -9,6 +9,7 @@ import { open, prepare, release, serverComponent } from './pages.ts';
 import type { ScopeId } from '../../../src/runtime/shared.ts';
 import type * as ClientState from '../../../src/runtime/client/state.ts';
 import type { HostProps, Opened, Prepared, Variant } from './pages.ts';
+import { idle } from '../support/idle.ts';
 
 type State = typeof ClientState;
 
@@ -71,6 +72,8 @@ function leafTexts(): string[] {
 
 /** Waits until the page shows what the model says, and the log has the entries, then a moment more. */
 async function settle(expected: string[], count: number): Promise<void> {
+  // Without this, a step that expects no change passes before the event ran.
+  await idle();
   const deadline = Date.now() + 3000;
   while (Date.now() < deadline) {
     const same = leafTexts().join() === expected.join();

@@ -31,8 +31,9 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import * as fc from 'fast-check';
 import { assertProperty } from '../support/run.ts';
-import { click, gate, pause, longTest, open, prepare, release, settleTo } from './harness.ts';
+import { click, gate, longTest, open, prepare, release, settleTo } from './harness.ts';
 import type { Opened, Prepared } from './harness.ts';
+import { idle } from '../support/idle.ts';
 
 const source = `<script>
   import { $memo, $props, $signal } from 'brumate/signals';
@@ -367,7 +368,8 @@ describe('#loading machine', { timeout: longTest }, () => {
         // oxlint-disable-next-line no-await-in-loop
         await settleTo(() => document.querySelector('.fallback')!.textContent!, 'loading');
       }
-      await pause(30);
+      // The core has started, so the body arrives at a page that runs.
+      await idle();
       await opened.stream();
       await settleTo(actual, `user:v1:${incs}`);
       expect(actual()).toBe(`user:v1:${incs}`);

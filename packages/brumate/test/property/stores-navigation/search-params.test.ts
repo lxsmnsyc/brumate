@@ -26,6 +26,7 @@ import { assertProperty } from '../support/run.ts';
 import { click, longTest, prepare, release } from '../block-machines/harness.ts';
 import type { Prepared } from '../block-machines/harness.ts';
 import { render } from '../../../src/runtime/server.ts';
+import { idle } from '../support/idle.ts';
 
 const page = `<script>
   import { $searchParam } from 'brumate/signals';
@@ -149,7 +150,7 @@ async function resume(url: string, rendered: string): Promise<void> {
     () => expect(Reflect.get(globalThis, Symbol.for('brumate.search'))).toBeDefined(),
     { timeout: 5000 },
   );
-  await new Promise((done) => setTimeout(done, 30));
+  await idle();
 }
 
 /** The first text of a name, as `URLSearchParams.get`. */
@@ -271,6 +272,8 @@ describe('$searchParam', { timeout: longTest }, () => {
               calls = query(model) === was ? 0 : 1;
             }
           }
+          // oxlint-disable-next-line no-await-in-loop
+          await idle();
           // oxlint-disable-next-line no-await-in-loop
           await vi.waitFor(shown, { timeout: 5000 });
           // A moment for a second, unwanted write.

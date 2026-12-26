@@ -9,6 +9,7 @@ import { assertProperty } from '../support/run.ts';
 import { open, pause, prepare, release } from '../block-machines/harness.ts';
 import type { Opened, Prepared } from '../block-machines/harness.ts';
 import { arbitraryItems, keysOf, printItems } from './forest.ts';
+import { idle } from '../support/idle.ts';
 
 const source = [
   '<script>',
@@ -41,7 +42,7 @@ describe('inserted HTML', () => {
     // The first event starts the core and its observer. The loader's modules are the ones that
     // this file imports after `vi.resetModules` in `open`.
     document.querySelector<HTMLElement>('.go')!.click();
-    await pause(50);
+    await idle();
     const { insertHTML } = await import('../../../src/runtime/client/insert.ts');
     const { findComment: find } = await import('../../../src/runtime/client/blocks.ts');
     let keys = 0;
