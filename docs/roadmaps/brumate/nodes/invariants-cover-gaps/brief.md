@@ -3,7 +3,7 @@ id: invariants-cover-gaps
 title: Close the gaps in the cover of the invariants
 status: active
 priority: must
-type: test
+type: chore
 story: invariants
 early: false
 outline: false
