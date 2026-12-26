@@ -48,6 +48,12 @@ export const rendered: Scope[] = [];
  */
 export const insertedScopes: WeakMap<Node, Scope[]> = new WeakMap();
 
+/**
+ * The rows of a windowed list that are out of view, in the order of the list, by the spacer on
+ * their side of it. They have no markup in the page, so a block that closes reads them there.
+ */
+export const parkedRows: WeakMap<Node, () => { scope: Scope; nodes: Node }[]> = new WeakMap();
+
 /** How many `#portal` markers the page has had, so a scope looks for its own only when any have. */
 export let portals = 0;
 
