@@ -1,7 +1,8 @@
 ---
 id: browser-111-gaps
 title: The examples and the website work in Chrome 111
-status: active
+status: done
+spent: 303043
 priority: must
 type: fix
 story: browser-support
@@ -55,6 +56,8 @@ The examples and the docs site run without errors in Chromium 111, and the docs 
 - `/ui/selection-indicator` has low contrast in dark mode in 111, from the system colors `Highlight` and `HighlightText`. Use colors of the site instead.
 - The two sites that fail in Firefox 114 belong to browser-docs, not here.
 - The old browser is in `~/.cache/brumate-browsers/chromium/mac_arm-1097594`.
+
+- Correction, 2026-12-26: the containment point above is wrong for users. It holds only for the pre-release snapshot 111.0.5563.0. The 111 release branch dropped the rule in 111.0.5563.22, and the first stable was .64. The `contain` changes were taken out in review, and running `transitions` in an old build moved to browser-old-engines.
 
 ## Acceptance
 
