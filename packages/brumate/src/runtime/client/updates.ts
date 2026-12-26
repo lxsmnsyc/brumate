@@ -1105,6 +1105,11 @@ export function effect(
   callback: () => unknown,
   client?: boolean,
 ): void {
+  // A scope that left before its callback ran, such as the fallback of a `#client` block that
+  // its body replaced at once. A cleanup that the callback returned would never run.
+  if (scope.gone) {
+    return;
+  }
   // In a hidden `#offscreen` body, it runs when the body shows.
   if (hiding?.paused(scope, name)) {
     return;
