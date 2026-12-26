@@ -35,6 +35,9 @@ depends_on:
   - on: browser-floor-vite
     kind: hard
     why: the page states what this node found or built
+  - on: browser-check-built
+    kind: hard
+    why: CI runs the check that this node corrects
   - on: browser-old-engines
     kind: hard
     why: the page states what this node found or built

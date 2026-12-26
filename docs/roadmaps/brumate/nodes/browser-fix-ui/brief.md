@@ -1,7 +1,8 @@
 ---
 id: browser-fix-ui
 title: Clear the @brumate/ui violations of the browser floor
-status: active
+status: done
+spent: 272615
 priority: must
 type: fix
 story: browser-support
