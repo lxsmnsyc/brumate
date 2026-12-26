@@ -1,7 +1,8 @@
 ---
 id: ui-keep-style-loop
 title: Overlays do not freeze the page in Chrome 111
-status: active
+status: done
+spent: 255882
 priority: must
 type: fix
 story: browser-support
