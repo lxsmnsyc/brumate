@@ -71,6 +71,9 @@ depends_on:
   - on: children-end-block
     kind: hard
     why: children show old values on a common page, found while the release was in work
+  - on: child-error-shown
+    kind: hard
+    why: a syntax error in a child hides behind an internal error
   - on: portal-leftovers
     kind: hard
     why: content stays on the page after its owner has gone
