@@ -1,7 +1,7 @@
 ---
 id: simplify
 title: Simplify: trim as much code as the tests allow
-status: todo
+status: active
 priority: must
 type: story
 outline: false
