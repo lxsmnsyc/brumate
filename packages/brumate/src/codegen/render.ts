@@ -379,6 +379,7 @@ export function generateRender(
       functions: true,
       fills: fill ? fills : undefined,
       hoist,
+      childrenExport: local,
       waits: true,
     });
     emitter.line(signature);
@@ -404,7 +405,8 @@ export function generateRender(
     templates.length = 0;
     constants.clear();
     emitted = emit(false);
-  } else if (imported.size > 0) {
+  }
+  if (imported.size > 0) {
     const base = file.filename.split(/[\\/]/).pop()!;
     const aliases: string[] = [];
     for (const name of imported) {

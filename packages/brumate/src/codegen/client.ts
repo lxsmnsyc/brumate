@@ -2097,7 +2097,7 @@ class ClientGenerator {
    * them again, so they get new scopes, as the body of a block does.
    */
   private emitChildrenRenders(): void {
-    for (const [node, { symbol, scope }] of this.plan.childrenRenders) {
+    for (const [node, { symbol, scope, again }] of this.plan.childrenRenders) {
       const range = { start: node.children[0]!.start, end: node.children.at(-1)!.end };
       function within(item: { start: number; end: number } | undefined): boolean {
         return item !== undefined && range.start <= item.start && item.end <= range.end;
@@ -2189,7 +2189,9 @@ class ClientGenerator {
       const cloned = cloneLines(emitter, (code) => this.hoist(code), 0, node);
       emitter.line(emitter.returnLine(0, cloned));
       emitter.close();
-      this.emit(emitter.lines.join('\n'));
+      // The renders of the module pass the export to `$$b.children` by this name.
+      const alias = again ? `\nconst $$${symbol} = ${symbol};` : '';
+      this.emit(emitter.lines.join('\n') + alias);
     }
   }
 
@@ -2357,6 +2359,8 @@ class ClientGenerator {
       mode: 'client',
       outer: { inside: templates, base, baseVar: '$$p' },
       hoist: (code) => this.shareConstant(code),
+      // This code can land in another part than the update part, which has the exports of children.
+      childrenExport: () => undefined,
     });
     for (const line of this.prologue(templates, base)) {
       emitter.line(line);

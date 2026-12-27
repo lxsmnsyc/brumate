@@ -176,11 +176,7 @@ export function closingOrder(nodes: Node[], state: PageState, moving: string[][]
   return names;
 }
 
-/**
- * Nodes up to `depth` blocks deep. What moves to another target holds nothing else that moves. A
- * modal that moves also holds no portal, as the content of a portal in its children stays at its
- * target.
- */
+/** Nodes up to `depth` blocks deep. What moves to another target holds nothing else that moves. */
 function arbitraryNodes(
   depth: number,
   moves: boolean,
@@ -233,7 +229,7 @@ function arbitraryNodes(
       },
       {
         weight: 2,
-        arbitrary: inner(false, rows, false).map((children): Node => ({ kind: 'modal', children })),
+        arbitrary: inner(false, rows, true).map((children): Node => ({ kind: 'modal', children })),
       },
     );
   }

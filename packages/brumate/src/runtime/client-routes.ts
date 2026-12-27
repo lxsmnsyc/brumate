@@ -143,6 +143,21 @@ export function shiftState(ids: Core['scopeIds'], state: PageState, by: number):
   return result;
 }
 
+/** Removes the content of the portals at the end of the body whose start comments are listed. */
+function removePortals(starts: Set<string>): void {
+  let inside = false;
+  let following: ChildNode | null;
+  for (let node = document.body.firstChild; node; node = following) {
+    following = node.nextSibling;
+    const data = node.nodeType === 8 ? (node as Comment).data : '';
+    inside ||= starts.has(data);
+    if (inside) {
+      node.remove();
+    }
+    inside &&= data !== '/P';
+  }
+}
+
 /** Removes scopes and the scopes inside them, and runs their cleanups. */
 function dropScopes(core: Core, roots: Set<ScopeId>): void {
   function inside(scope: Scope): boolean {
@@ -153,12 +168,16 @@ function dropScopes(core: Core, roots: Set<ScopeId>): void {
     }
     return false;
   }
+  // The content of their portals is outside the routes, so it goes too.
+  const portals = new Set<string>();
   // Deleting from a map while iterating it is safe.
   for (const scope of core.scopes.values()) {
     if (inside(scope)) {
+      portals.add(`P${scope.id}`);
       core.removeScope(scope);
     }
   }
+  removePortals(portals);
 }
 
 /**
@@ -204,13 +223,18 @@ function routeRecord(core: Core, script: Element, state: PageState): PageState {
     return id === undefined ? undefined : (alias.get(id) ?? id);
   }
   const result: PageState = {};
+  // The `#portal`s that the kept layouts wrote again, by the data of their start comments.
+  const copies = new Set<string>();
   for (const [key, record] of Object.entries(value)) {
     // The new page renders the kept layouts again. Their scopes are not added.
     const id = readId(key);
     if (kept(id)) {
       result[id] = { ...record, p: resolve(record.p), o: resolve(record.o) };
+    } else {
+      copies.add(`P${key}`);
     }
   }
+  removePortals(copies);
   return result;
 }
 

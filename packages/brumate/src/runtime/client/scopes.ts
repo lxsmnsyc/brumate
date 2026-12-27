@@ -215,15 +215,29 @@ export function destroyNodes(
           const writer = scopes.get(parseId(id!));
           note(writer);
           // Of a scope that stays, such as the one of a block with no scope of its own, only
-          // the portals that the block removes, not those of children that it got.
+          // the portals that the block removes: its own, and those in children that a scope
+          // which leaves inserted.
           for (const child of writer?.children ?? []) {
-            if (child.k === Number(kind) && (leaving.has(child) || !above.has(writer!))) {
+            if (
+              child.k === Number(kind) &&
+              (leaving.has(child) || !above.has(writer!) || isLeaving(child.t))
+            ) {
               scanPortal(child);
             }
           }
         }
       }
     }
+  }
+
+  /** True if the scope leaves, or a scope that holds it does. */
+  function isLeaving(found: Scope | undefined): boolean {
+    for (let up = found; up && !above.has(up); up = holderOf(up)) {
+      if (leaving.has(up)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /** Reads the markup of the body of a `#portal`, which is elsewhere in the page, once. */
