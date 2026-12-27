@@ -65,6 +65,9 @@ depends_on:
   - on: open-close-one-task
     kind: hard
     why: an overlay stays on the page after two quick presses
+  - on: portal-leftovers
+    kind: hard
+    why: content stays on the page after its owner has gone
   - on: browser-support
     kind: hard
     why: a must story of 0.11.0
