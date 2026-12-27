@@ -6,7 +6,7 @@
   import Popover from '../../src/Popover.brm';
 
   // Two overlays that are open on load, so the second waits for the first.
-  const { kind } = $props<{ kind: 'modal' | 'popover' }>();
+  const { kind, transition = false } = $props<{ kind: 'modal' | 'popover'; transition?: boolean }>();
   let first = $signal(true);
   let second = $signal(true);
   let present = $signal(true);
@@ -18,7 +18,7 @@
   <button class="toggle" type="button" onClick=(() => (visible = !visible))>Toggle</button>
   <button class="open" type="button" onClick=(() => (first = true))>Open</button>
   #offscreen (visible) {
-    <ModalOverlay class="first" isOpen=$bind(first)>
+    <ModalOverlay class="first" isOpen=$bind(first) {transition}>
       <Modal>
         <Dialog class="first-dialog" aria-label="First">First</Dialog>
       </Modal>

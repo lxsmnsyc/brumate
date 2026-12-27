@@ -3,15 +3,74 @@ import { keepStyle } from './position.ts';
 // The page around an open overlay: what is inert behind it, where focus goes in it, and when a
 // press outside closes it. They hide the page with `inert` in place of aria-hidden.
 
-let loading: Promise<void> = Promise.resolve();
+/**
+ * Opens an overlay. It calls `taken` once the page around it is inert, which lets the next one
+ * open. When another waits for it, `taken` first runs `focusEarly`, so that one gives the focus
+ * back to it when it closes, and returns true. An overlay that cannot take focus yet, such as one
+ * that is hidden until it enters, returns false from `focusEarly`, and keeps its turn until its
+ * open has ended.
+ */
+type Open = (taken: (focusEarly: () => boolean) => boolean) => Promise<void> | undefined;
+
+/** The end of the queue: it resolves once the last open has taken the page. */
+let turns: Promise<unknown> = Promise.resolve();
+
+/** How many opens have not taken the page yet. */
+let opening = 0;
+
+/** Runs an open now. The result resolves once its turn has ended. */
+function takeTurn(open: Open): Promise<void> {
+  return new Promise((resolve) => {
+    let ended = false;
+    function end(): void {
+      if (!ended) {
+        ended = true;
+        opening -= 1;
+        resolve();
+      }
+    }
+    function taken(focusEarly: () => boolean): boolean {
+      // The count holds this one too.
+      const waiting = opening > 1;
+      if (waiting && !focusEarly()) {
+        return false;
+      }
+      end();
+      return waiting;
+    }
+    // One that stops before it takes the page, or opens nothing, ends its turn too.
+    const done = open(taken);
+    if (done) {
+      done.then(end, end);
+    } else {
+      end();
+    }
+  });
+}
 
 /**
- * Runs the open of an overlay that starts open, after the ones before it. Two modals that start
- * open then stack as two opened by presses do: the later one is on top, the earlier one is inert
- * under it, and neither marks the other inert while it is still opening.
+ * Runs the open of an overlay after the ones before it have taken the page, such as one that
+ * starts open on load. Two modals then stack as two opened by presses do: the later one is on top,
+ * the earlier one is inert under it, and neither marks the other inert while it is still opening.
+ * A turn ends before the transition of the overlay, so a slow one holds no other back, unless the
+ * overlay cannot take focus until it has entered.
  */
-export function queueLoad(open: () => Promise<void> | undefined): void {
-  loading = loading.then(open).catch(() => undefined);
+export function queueLoad(open: Open): void {
+  opening += 1;
+  turns = turns.then(() => takeTurn(open)).catch(() => undefined);
+}
+
+/**
+ * Runs the open of an overlay at once, such as after a press. While another has not taken the
+ * page yet, such as one that the same handler opened, it is queued behind that one.
+ */
+export function queueOpen(open: Open): void {
+  if (opening > 0) {
+    queueLoad(open);
+    return;
+  }
+  opening += 1;
+  turns = takeTurn(open);
 }
 
 /** Whether the element takes text, such as an input a reader is typing in. */

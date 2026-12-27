@@ -1,0 +1,58 @@
+<script>
+  import { $bind, $props, $signal } from 'brumate/signals';
+  import Dialog from '../../src/Dialog.brm';
+  import Modal from '../../src/Modal.brm';
+  import ModalOverlay from '../../src/ModalOverlay.brm';
+  import Popover from '../../src/Popover.brm';
+
+  // Two closed overlays at one depth, which one handler opens. `nested` has one in the other,
+  // which a button of its own opens.
+  const { kind, transition = false } = $props<{
+    kind: 'modal' | 'popover' | 'nested';
+    transition?: boolean;
+  }>();
+  let first = $signal(false);
+  let second = $signal(false);
+</script>
+
+<main class="page">
+  <button class="both" type="button" onClick=(() => {
+    first = true;
+    second = true;
+  })>Both</button>
+  <button class="close-first" type="button" onClick=(() => (first = false))>Close first</button>
+  <button class="open-first" type="button" onClick=(() => (first = true))>Open first</button>
+  <button class="open-second" type="button" onClick=(() => (second = true))>Open second</button>
+  #if (kind === 'modal') {
+    <ModalOverlay class="first" isOpen=$bind(first) {transition}>
+      <Modal>
+        <Dialog class="first-dialog" aria-label="First">First</Dialog>
+      </Modal>
+    </ModalOverlay>
+    <ModalOverlay class="second" isOpen=$bind(second)>
+      <Modal>
+        <Dialog class="second-dialog" aria-label="Second">Second</Dialog>
+      </Modal>
+    </ModalOverlay>
+  } #else if (kind === 'popover') {
+    <ModalOverlay class="first" isOpen=$bind(first) {transition}>
+      <Modal>
+        <Dialog class="first-dialog" aria-label="First">First</Dialog>
+      </Modal>
+    </ModalOverlay>
+    <Popover class="second" isOpen=$bind(second)>
+      <Dialog class="second-dialog" aria-label="Second">Second</Dialog>
+    </Popover>
+  } #else {
+    <ModalOverlay class="first" isOpen=$bind(first) {transition}>
+      <Modal>
+        <Dialog class="first-dialog" aria-label="First">
+          <button class="inner" type="button" onClick=(() => (second = true))>Inner</button>
+          <Popover class="second" isOpen=$bind(second)>
+            <Dialog class="second-dialog" aria-label="Second">Second</Dialog>
+          </Popover>
+        </Dialog>
+      </Modal>
+    </ModalOverlay>
+  }
+</main>

@@ -63,6 +63,7 @@
     lockScroll,
     pressOutside,
     queueLoad,
+    queueOpen,
     release,
     stopEscapeOutside,
     takesText,
@@ -169,7 +170,7 @@
     }
   }
 
-  async function show(token: number, loaded = false) {
+  async function show(token: number, taken: (focusEarly: () => boolean) => boolean, loaded = false) {
     shown = true;
     const returnTo = document.activeElement;
     // Escape closes it from now on: its element comes later, and focus moves in later still. A
@@ -242,22 +243,31 @@
         ),
       );
     }
-    if (transition && !(await enterSteps(element, stepClasses(), { current: () => token === run }))) {
-      return;
-    }
-    rested = true;
     // Focus moves in once it has entered, so it lands on a popover that has settled. A preview
     // leaves focus where it is, and Tab moves into it, and so does a submenu opened by hover.
     // A popover that starts open on load leaves focus in a field that a reader is typing in,
     // unless it is modal, where the page behind it is inert.
-    const typing = loaded && !modal && takesText(document.activeElement);
-    if (!trigger?.isPreview && trigger?.autoFocus !== false && !typing) {
-      focusInto(
-        element.querySelector<HTMLElement>(
-          '[role=dialog], [role=alertdialog], [role=menu], [role=listbox]',
-        ) ??
-          element,
-      );
+    // Returns false when focus did not land in the panel, such as while it is hidden.
+    function moveFocus(panel: HTMLElement): boolean {
+      const typing = loaded && !modal && takesText(document.activeElement);
+      if (!trigger?.isPreview && trigger?.autoFocus !== false && !typing) {
+        focusInto(
+          panel.querySelector<HTMLElement>(
+            '[role=dialog], [role=alertdialog], [role=menu], [role=listbox]',
+          ) ?? panel,
+        );
+        return panel.contains(document.activeElement);
+      }
+      return true;
+    }
+    // One that waits for this one opens above it now, so focus moves in before it has entered.
+    const early = taken(() => moveFocus(element));
+    if (transition && !(await enterSteps(element, stepClasses(), { current: () => token === run }))) {
+      return;
+    }
+    rested = true;
+    if (!early) {
+      moveFocus(element);
     }
     // Focus is in a modal popover now, so its own handler closes it.
     if (!isNonModal) {
@@ -313,6 +323,8 @@
     // callback again, and the callback opens the overlay after the ones before it, if it is still
     // wanted. An effect that opened it would not wait for them.
     queued = true;
+    // An open that waits for its turn is off too.
+    run += 1;
     shown = false;
     mounted = false;
     rested = false;
@@ -328,10 +340,15 @@
   // An effect never runs when the page loads, so a start value of `true` opens it here, after the
   // overlays before it. Its cleanup runs even when the value never changes.
   $client(() => {
+    // A closed one, such as one inside another overlay, has no turn to take. One that waits for a
+    // turn counts for the overlay before it, which then moves focus in early.
+    if (!queued && (!wanted || shown)) {
+      return () => leavePage();
+    }
     // The overlay can leave before its turn comes, and a show then would add listeners that nothing
     // stops.
     let gone = false;
-    queueLoad(() => {
+    queueLoad((taken) => {
       if (gone) {
         return;
       }
@@ -339,7 +356,7 @@
       if (wanted && !shown) {
         run += 1;
         leaving = false;
-        return show(run, true);
+        return show(run, taken, true);
       }
     });
     return () => {
@@ -355,9 +372,14 @@
     run += 1;
     if (next) {
       leaving = false;
-      void show(run);
+      shown = true;
+      const token = run;
+      // One that closes or leaves before its turn does not open.
+      queueOpen((taken) => (token === run ? show(token, taken) : undefined));
     } else if (mounted) {
       void hide(run);
+    } else {
+      shown = false;
     }
   }
 

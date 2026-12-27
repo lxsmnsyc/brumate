@@ -35,6 +35,7 @@
     keepFocus,
     lockScroll,
     queueLoad,
+    queueOpen,
     release,
     stopEscapeOutside,
   } from './overlay.ts';
@@ -123,7 +124,7 @@
     );
   }
 
-  async function show(token: number) {
+  async function show(token: number, taken: (focusEarly: () => boolean) => boolean) {
     shown = true;
     const returnTo = document.activeElement;
     // Escape closes it from now on: its element comes later, and focus moves in later still. One
@@ -169,6 +170,11 @@
       element.removeEventListener('pointerdown', down);
       element.removeEventListener('pointerup', up);
     });
+    // One that waits for this one opens above it now, so focus moves in before it has entered.
+    const early = taken(() => {
+      focusInto(focusTarget(element));
+      return element.contains(document.activeElement);
+    });
     if (
       transition &&
       !(await enterSteps(element, stepClasses(), { current: () => token === run, subtree: true }))
@@ -177,7 +183,9 @@
     }
     rested = true;
     // Focus moves in once it has entered, so it lands on a modal that has settled.
-    focusInto(focusTarget(element));
+    if (!early) {
+      focusInto(focusTarget(element));
+    }
     // Focus is in it now, so its own handler closes it.
     stopEscapeOutside(layerId);
   }
@@ -232,6 +240,8 @@
     // callback again, and the callback opens the overlay after the ones before it, if it is still
     // wanted. An effect that opened it would not wait for them.
     queued = true;
+    // An open that waits for its turn is off too.
+    run += 1;
     shown = false;
     mounted = false;
     rested = false;
@@ -247,10 +257,15 @@
   // An effect never runs when the page loads, so a start value of `true` opens it here, after the
   // modals before it. Its cleanup runs even when the value never changes.
   $client(() => {
+    // A closed one, such as one inside another overlay, has no turn to take. One that waits for a
+    // turn counts for the overlay before it, which then moves focus in early.
+    if (!queued && (!wanted || shown)) {
+      return () => leavePage();
+    }
     // The overlay can leave before its turn comes, and a show then would add listeners that nothing
     // stops.
     let gone = false;
-    queueLoad(() => {
+    queueLoad((taken) => {
       if (gone) {
         return;
       }
@@ -258,7 +273,7 @@
       if (wanted && !shown) {
         run += 1;
         leaving = false;
-        return show(run);
+        return show(run, taken);
       }
     });
     return () => {
@@ -274,9 +289,14 @@
     run += 1;
     if (next) {
       leaving = false;
-      void show(run);
+      shown = true;
+      const token = run;
+      // One that closes or leaves before its turn does not open.
+      queueOpen((taken) => (token === run ? show(token, taken) : undefined));
     } else if (mounted) {
       void hide(run);
+    } else {
+      shown = false;
     }
   }
 
