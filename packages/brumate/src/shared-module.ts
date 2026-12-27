@@ -118,7 +118,9 @@ function analyze(module: ReactiveModule): Analysis {
           }
         }
       } else if (
-        (statement.type === 'FunctionDeclaration' || statement.type === 'ClassDeclaration') &&
+        (statement.type === 'FunctionDeclaration' ||
+          statement.type === 'ClassDeclaration' ||
+          statement.type === 'TSEnumDeclaration') &&
         statement.id
       ) {
         locals.add(statement.id.name);
@@ -337,7 +339,11 @@ export function generateShared(module: ReactiveModule): { code: string; map: Sou
   const header: string[] = ["import * as $$b from 'brumate/client';"];
   const bySpecifier = new Map<string, string[]>();
   for (const local of usedImports) {
-    const { specifier, imported } = info.imports.get(local)!;
+    const { specifier, imported, typeOnly } = info.imports.get(local)!;
+    // Types are gone from the output, and a type has no export to import.
+    if (typeOnly) {
+      continue;
+    }
     if (imported === '*') {
       header.push(`import * as ${local} from ${JSON.stringify(specifier)};`);
     } else if (imported === 'default') {
@@ -352,7 +358,7 @@ export function generateShared(module: ReactiveModule): { code: string; map: Sou
   // Exported declarations of the module itself. The component already needs them exported.
   const own: string[] = [];
   for (const local of usedDeclarations) {
-    if (info.declarations.get(local)) {
+    if (info.declarations.get(local) && !info.types.has(local)) {
       own.push(local);
     }
   }

@@ -171,15 +171,50 @@ class Builder {
   }
 }
 
+/** An import that a module has, or that the copied code needs. */
+interface ModuleImport {
+  specifier: string;
+  /** The exported name, `default` or `*`. */
+  imported: string;
+  /** True for a name that exists as a type only, so its import says `type`. */
+  typeOnly: boolean;
+}
+
 export interface ModuleInfo {
   module: ReactiveModule;
   program: oxc.Program;
-  /** Imports by local name. `imported` is the exported name, `default` or `*`. */
-  imports: Map<string, { specifier: string; imported: string }>;
+  /** Imports by local name. */
+  imports: Map<string, ModuleImport>;
   /** Names declared at the top level, with the name each is exported as, if it is. */
   declarations: Map<string, string | undefined>;
+  /** The names of `declarations` that are types only: interfaces and type aliases. */
+  types: Set<string>;
   /** Exported functions of reactive logic, by exported name. */
   functions: Map<string, oxc.Function | oxc.ArrowFunctionExpression>;
+}
+
+/** True if a namespace exists in the output: it holds more than types and namespaces of types. */
+function hasValues(node: oxc.Node): boolean {
+  if (node.type === 'TSInterfaceDeclaration' || node.type === 'TSTypeAliasDeclaration') {
+    return false;
+  }
+  if (node.type === 'ExportNamedDeclaration') {
+    return !node.declaration || hasValues(node.declaration);
+  }
+  if (node.type !== 'TSModuleDeclaration') {
+    return true;
+  }
+  // `namespace A.B {}` holds its inner namespace as its body in some parser versions.
+  const body = node.body as oxc.Node | null | undefined;
+  if (body?.type !== 'TSModuleBlock') {
+    return body ? hasValues(body) : false;
+  }
+  for (const statement of body.body) {
+    if (hasValues(statement)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 export function parseModule(module: ReactiveModule): ModuleInfo {
@@ -189,8 +224,10 @@ export function parseModule(module: ReactiveModule): ModuleInfo {
     throw new ModuleError(`${error.message} (${module.path})`, 0);
   }
   const program = result.program;
-  const imports = new Map<string, { specifier: string; imported: string }>();
+  const imports = new Map<string, ModuleImport>();
   const declarations = new Map<string, string | undefined>();
+  const types = new Set<string>();
+  const values = new Set<string>();
   const functions = new Map<string, oxc.Function | oxc.ArrowFunctionExpression>();
   function declare(node: oxc.Node, exported: boolean): void {
     switch (node.type) {
@@ -198,6 +235,7 @@ export function parseModule(module: ReactiveModule): ModuleInfo {
         for (const declarator of node.declarations) {
           for (const id of getPatternNames(declarator.id)) {
             declarations.set(id.name, exported ? id.name : undefined);
+            values.add(id.name);
           }
           const init = declarator.init;
           if (
@@ -212,6 +250,7 @@ export function parseModule(module: ReactiveModule): ModuleInfo {
       case 'FunctionDeclaration':
         if (node.id) {
           declarations.set(node.id.name, exported ? node.id.name : undefined);
+          values.add(node.id.name);
           if (exported) {
             functions.set(node.id.name, node);
           }
@@ -221,8 +260,19 @@ export function parseModule(module: ReactiveModule): ModuleInfo {
       case 'TSInterfaceDeclaration':
       case 'TSTypeAliasDeclaration':
       case 'TSEnumDeclaration':
-        if (node.id) {
+      case 'TSModuleDeclaration':
+        // An ambient namespace and a namespace of types have no value to import, and code reads
+        // them in types only.
+        if (node.type === 'TSModuleDeclaration' && (node.declare || !hasValues(node))) {
+          break;
+        }
+        if (node.id?.type === 'Identifier') {
           declarations.set(node.id.name, exported ? node.id.name : undefined);
+          if (node.type === 'TSInterfaceDeclaration' || node.type === 'TSTypeAliasDeclaration') {
+            types.add(node.id.name);
+          } else {
+            values.add(node.id.name);
+          }
         }
         break;
       default:
@@ -243,13 +293,24 @@ export function parseModule(module: ReactiveModule): ModuleInfo {
               ? specifier.imported.name
               : specifier.imported.value;
         }
-        imports.set(specifier.local.name, { specifier: statement.source.value, imported });
+        const typeOnly =
+          statement.importKind === 'type' ||
+          (specifier.type === 'ImportSpecifier' && specifier.importKind === 'type');
+        imports.set(specifier.local.name, {
+          specifier: statement.source.value,
+          imported,
+          typeOnly,
+        });
       }
     } else if (statement.type === 'ExportNamedDeclaration' && statement.declaration) {
       declare(statement.declaration, true);
     } else {
       declare(statement, false);
     }
+  }
+  // A value and an interface can share a name, and code can read the value.
+  for (const name of values) {
+    types.delete(name);
   }
   // `export { name }` exports a declaration after the fact.
   for (const statement of program.body) {
@@ -270,7 +331,7 @@ export function parseModule(module: ReactiveModule): ModuleInfo {
       }
     }
   }
-  return { module, program, imports, declarations, functions };
+  return { module, program, imports, declarations, types, functions };
 }
 
 /**
@@ -581,6 +642,24 @@ export function forEachReference(
         }
         walk(current.value, scope);
         return;
+      case 'TSEnumDeclaration': {
+        walk(current.id, scope);
+        // An initializer reads a member by its bare name, which hides a name from outside.
+        const inner = new Set(scope);
+        for (const member of current.body.members) {
+          if (member.id.type === 'Identifier') {
+            inner.add(member.id.name);
+          } else if (member.id.type === 'Literal') {
+            inner.add(String(member.id.value));
+          }
+        }
+        for (const member of current.body.members) {
+          if (member.initializer) {
+            walk(member.initializer, inner);
+          }
+        }
+        return;
+      }
       case 'MethodDefinition':
       case 'PropertyDefinition':
         if (current.computed) {
@@ -717,35 +796,43 @@ export function expandModules(
   const imported = new Map<string, { specifier: string; name: string }>();
   // The local names of compile-time functions in the component.
   const macroNames = new Map<string, string>();
+  // Every name that the component takes. `<script module>` shares the scope of the copied code,
+  // so its names count as much as those of the instance script, types included.
   const topNames = new Set<string>();
-  for (const statement of program.body) {
-    if (statement.type === 'ImportDeclaration') {
-      for (const specifier of statement.specifiers) {
-        topNames.add(specifier.local.name);
-        if (specifier.type !== 'ImportSpecifier') {
-          continue;
+  for (const script of [file.moduleScript?.program, program]) {
+    for (let statement of script?.body ?? []) {
+      if (statement.type === 'ImportDeclaration') {
+        for (const specifier of statement.specifiers) {
+          topNames.add(specifier.local.name);
+          if (specifier.type !== 'ImportSpecifier') {
+            continue;
+          }
+          const name =
+            specifier.imported.type === 'Identifier'
+              ? specifier.imported.name
+              : specifier.imported.value;
+          // A call of a module function counts in the instance script only.
+          if (script === program && reactive(statement.source.value)) {
+            imported.set(specifier.local.name, { specifier: statement.source.value, name });
+          } else if (statement.source.value === SIGNALS_MODULE && MACROS.has(name)) {
+            macroNames.set(name, specifier.local.name);
+          }
         }
-        const name =
-          specifier.imported.type === 'Identifier'
-            ? specifier.imported.name
-            : specifier.imported.value;
-        if (reactive(statement.source.value)) {
-          imported.set(specifier.local.name, { specifier: statement.source.value, name });
-        } else if (statement.source.value === SIGNALS_MODULE && MACROS.has(name)) {
-          macroNames.set(name, specifier.local.name);
-        }
+        continue;
       }
-    } else if (statement.type === 'VariableDeclaration') {
-      for (const declarator of statement.declarations) {
-        for (const id of getPatternNames(declarator.id)) {
-          topNames.add(id.name);
-        }
+      if (statement.type === 'ExportNamedDeclaration' && statement.declaration) {
+        statement = statement.declaration;
       }
-    } else if (
-      (statement.type === 'FunctionDeclaration' || statement.type === 'ClassDeclaration') &&
-      statement.id
-    ) {
-      topNames.add(statement.id.name);
+      if (statement.type === 'VariableDeclaration') {
+        for (const declarator of statement.declarations) {
+          for (const id of getPatternNames(declarator.id)) {
+            topNames.add(id.name);
+          }
+        }
+      } else if ('id' in statement && statement.id?.type === 'Identifier') {
+        // A function, a class, a type, an interface, an enum or a namespace.
+        topNames.add(statement.id.name);
+      }
     }
   }
   if (imported.size === 0) {
@@ -819,7 +906,7 @@ export function expandModules(
     return candidate;
   }
   // Imports that the copied code needs, by local name in the component.
-  const imports = new Map<string, { specifier: string; imported: string }>();
+  const imports = new Map<string, ModuleImport>();
   const macrosToImport = new Set<string>();
 
   // The imports that the copied code needs go right after `<script>`. They are known once every call is copied.
@@ -941,7 +1028,11 @@ export function expandModules(
           }
         }
       } else if (
-        (statement.type === 'FunctionDeclaration' || statement.type === 'ClassDeclaration') &&
+        (statement.type === 'FunctionDeclaration' ||
+          statement.type === 'ClassDeclaration' ||
+          statement.type === 'TSTypeAliasDeclaration' ||
+          statement.type === 'TSInterfaceDeclaration' ||
+          statement.type === 'TSEnumDeclaration') &&
         statement.id
       ) {
         declared.add(statement.id.name);
@@ -1043,11 +1134,12 @@ export function expandModules(
         used.add(from.imported);
         return from.imported;
       }
-      let target: { specifier: string; imported: string } | undefined;
+      let target: ModuleImport | undefined;
       if (from) {
         target = {
           specifier: relocate(from.specifier, module!.path, path),
           imported: from.imported,
+          typeOnly: from.typeOnly,
         };
       } else if (info!.declarations.has(local)) {
         const exported = info!.declarations.get(local);
@@ -1060,6 +1152,7 @@ export function expandModules(
         target = {
           specifier: relocate(`./${module!.path.split('/').pop()}`, module!.path, path),
           imported: exported,
+          typeOnly: info!.types.has(local),
         };
       }
       if (!target) {
@@ -1067,6 +1160,8 @@ export function expandModules(
       }
       for (const [existing, value] of imports) {
         if (value.specifier === target.specifier && value.imported === target.imported) {
+          // One function can read the type and another the value, so one import serves both.
+          value.typeOnly &&= target.typeOnly;
           return existing;
         }
       }
@@ -1132,10 +1227,8 @@ export function expandModules(
         for (const declarator of node.declarations) {
           renamePattern(declarator.id);
         }
-      } else if (
-        (node.type === 'FunctionDeclaration' || node.type === 'ClassDeclaration') &&
-        node.id
-      ) {
+      } else if (node.type === 'FunctionDeclaration' && node.id) {
+        // `forEachReference` visits the other declarations' names, but not this one.
         renameBinding(node.id, false);
       }
       forEachReference(node, (identifier, shorthand) => {
@@ -1195,14 +1288,15 @@ export function expandModules(
   if (macrosToImport.size > 0) {
     lines.push(`\nimport { ${[...macrosToImport].join(', ')} } from '${SIGNALS_MODULE}';`);
   }
-  for (const [alias, { specifier, imported: name }] of imports) {
+  for (const [alias, { specifier, imported: name, typeOnly }] of imports) {
+    const keyword = typeOnly ? 'import type' : 'import';
     if (name === '*') {
-      lines.push(`\nimport * as ${alias} from '${specifier}';`);
+      lines.push(`\n${keyword} * as ${alias} from '${specifier}';`);
     } else if (name === 'default') {
-      lines.push(`\nimport ${alias} from '${specifier}';`);
+      lines.push(`\n${keyword} ${alias} from '${specifier}';`);
     } else {
       const binding = name === alias ? name : `${name} as ${alias}`;
-      lines.push(`\nimport { ${binding} } from '${specifier}';`);
+      lines.push(`\n${keyword} { ${binding} } from '${specifier}';`);
     }
   }
   builder.add(lines.join(''), { offset: importsOffset }, false);
