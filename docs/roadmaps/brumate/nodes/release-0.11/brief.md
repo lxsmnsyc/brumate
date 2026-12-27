@@ -68,6 +68,9 @@ depends_on:
   - on: portal-leftovers
     kind: hard
     why: content stays on the page after its owner has gone
+  - on: streamed-load-trigger
+    kind: hard
+    why: client code in streamed content does not run
   - on: browser-support
     kind: hard
     why: a must story of 0.11.0
