@@ -1955,6 +1955,82 @@ export function ready(node: Memo): unknown {
 }
 
 /**
+ * True when a slot holds the object, also inside a plain object or an array, so the state writes
+ * it once and the browser reads the same object from the slot and from the key.
+ */
+function isInState(values: unknown[], key: object): boolean {
+  // A set visits the values that are added while it is read, and each of them once.
+  const seen = new Set(values);
+  for (const value of seen) {
+    if (value === key) {
+      return true;
+    }
+    if (
+      Array.isArray(value) ||
+      (typeof value === 'object' &&
+        value !== null &&
+        Object.getPrototypeOf(value) === Object.prototype)
+    ) {
+      for (const item of Object.values(value)) {
+        seen.add(item);
+      }
+    }
+  }
+  return false;
+}
+
+/**
+ * Attaches an empty handler to each promise that a key is or holds, also inside arrays and plain
+ * objects. The values are read from their descriptors, so no getter runs.
+ */
+function handleRejections(key: unknown): void {
+  const seen = new Set([key]);
+  for (const value of seen) {
+    if (isThenable(value)) {
+      value.then(undefined, () => {});
+    } else if (
+      Array.isArray(value) ||
+      (typeof value === 'object' &&
+        value !== null &&
+        Object.getPrototypeOf(value) === Object.prototype)
+    ) {
+      for (const property of Object.values(Object.getOwnPropertyDescriptors(value))) {
+        seen.add(property.value);
+      }
+    }
+  }
+}
+
+/**
+ * Adds the keys of the `#key` blocks of a scope after its slots. A key is left out when it cannot
+ * compare equal in the browser or cannot be sent: an object that no slot of the scope holds, a function, a
+ * symbol, a promise, or a read that throws. An array or undefined is wrapped, so it differs from
+ * a key that was left out.
+ */
+export function appendKeys(values: unknown[], ...reads: (() => unknown)[]): unknown[] {
+  const slots = values.length;
+  for (const readKey of reads) {
+    let sent: unknown;
+    try {
+      const key = readKey();
+      // The server never waits for the key, so nothing else handles a rejection.
+      handleRejections(key);
+      if (
+        key === null ||
+        !/^(object|function|symbol)$/.test(typeof key) ||
+        (typeof key === 'object' && !isThenable(key) && isInState(values.slice(0, slots), key))
+      ) {
+        sent = key === undefined || Array.isArray(key) ? [key] : key;
+      }
+    } catch {
+      // The browser renders the body again on its first write.
+    }
+    values.push(sent);
+  }
+  return values;
+}
+
+/**
  * The value of a memo for the page state: its value when it is ready, or
  * a promise of it while it loads. A memo that fails gives a `MemoError`
  * either way, so the page renders, the stream goes on, and a read in the

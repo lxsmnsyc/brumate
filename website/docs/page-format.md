@@ -247,6 +247,7 @@ g: [[2, 0, 33, 1, 0, 0, 1, 1, 1]]
 - The core turns the groups back into one record per scope, and sets the items of flag 32 groups, before it moves IDs or adds scopes.
 
 - The slot order is the order of the scope's slots in the compiled plan. Client modules read slots by index.
+- After the slots, `s` holds the key of each `#key` block of the scope that can change, in the order of the blocks. The first update compares the new key with it, so an equal key keeps the body. A key that is an array or undefined is written in an array. The server writes undefined for a key that the browser cannot compare: a function, a symbol, a promise, an object that no slot of that scope holds, or a read that throws. The first update then renders the body again. The block around a dynamic tag has no key in the state. The server runs the key expression once for each render of the scope and puts a primitive key in the HTML, so a key must not read a value that only the server may see.
 - Errors keep their name and message only.
 - Regular expressions are not written or read.
 - Shared and cyclic references are kept. A `#for` item's slot points to the same object as the list in its parent's slot.
