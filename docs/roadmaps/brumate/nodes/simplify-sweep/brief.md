@@ -75,5 +75,7 @@ M: small edits in many files after the area nodes have landed.
 
 ## Notes for the worker
 
+- "Identical" in the candidate list is a claim to check. A review found copies that differ in one condition. Read all copies, condition by condition, before you merge them, and keep a copy that differs.
+- One commit for each area, because the proofs differ: the todos gzip size for the client runtime, the bench for `html.ts`, the e2e dev suites for `vite.ts`, the mapped output for `check.ts`. Look also for unreachable paths in `vite.ts`, `analyze.ts`, `navigate.ts`, `store.ts` and `forms.ts`, which the scan did not check.
 - Delete code that no behavior reaches. Do not change a public export, an error code, the page format or the output of the compiler.
 - No changeset: no user-visible change.

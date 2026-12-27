@@ -20,7 +20,8 @@ gate: false
 added: 2026-12-09
 owns:
   - packages/ui/src/**
-shared: []
+shared:
+  - packages/ui/package.json
 reserves: []
 provides: []
 depends_on:
@@ -64,6 +65,8 @@ M: about 40 files, low risk.
 
 ## Notes for the worker
 
+- `packages/ui/package.json` exports every `./*.ts`, `./*.brm.ts` and `./*.brm` of `src`, so a new helper file there is new public API. Put each new shared helper in `packages/ui/src/internal/` and add `"./internal/*": null` as the first entry of `exports` (the ui area nodes add the same line). Check that an import of `@brumate/ui/internal/<file>` fails and that `pnpm e2e --only ui` still builds. Do not add an export to an existing public `.ts` file.
+- "Identical" in the candidate list is a claim to check. A review found copies that differ in one condition. Read all copies, condition by condition, before you merge them, and keep a copy that differs.
 - Rendered markup and part props stay as they are.
 - Delete code that no behavior reaches. Do not change a public export, an error code, the page format or the output of the compiler. If a deletion needs one of those, leave the code and note it in `outcome.md`.
 - A deletion that a test cannot show safe needs a new test first (the `invariants` story has the harness), or stays.

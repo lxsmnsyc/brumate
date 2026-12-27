@@ -69,6 +69,7 @@ M: many small files, low risk since dev only.
 
 ## Notes for the worker
 
+- "Identical" in the candidate list is a claim to check. A review found copies that differ in one condition. Read all copies, condition by condition, before you merge them, and keep a copy that differs.
 - `testing.ts` is also edited by partial-client-apply and partial-server-render: start this node when neither is open, or rebase on them.
 - Open the dock in Chrome (`pnpm e2e --only devtools` if present, else a manual check) because happy-dom misses layout.
 - Delete code that no behavior reaches. Do not change a public export, an error code, the page format or the output of the compiler. If a deletion needs one of those, leave the code and note it in `outcome.md`.

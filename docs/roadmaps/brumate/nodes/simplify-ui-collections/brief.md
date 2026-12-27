@@ -19,6 +19,7 @@ fulfilled_by:
 gate: false
 added: 2026-12-09
 owns:
+  - packages/ui/src/internal/**
   - packages/ui/src/GridList*.brm
   - packages/ui/src/Table*.brm
   - packages/ui/src/Tree*.brm
@@ -42,7 +43,8 @@ owns:
   - packages/ui/src/data.ts
   - packages/ui/src/navigation-tree.ts
   - packages/ui/src/NavigationTree*.brm
-shared: []
+shared:
+  - packages/ui/package.json
 reserves: []
 provides: []
 depends_on:
@@ -81,6 +83,8 @@ M: about 40 files, one theme.
 
 ## Notes for the worker
 
+- `packages/ui/package.json` exports every `./*.ts`, `./*.brm.ts` and `./*.brm` of `src`, so a new helper file there is new public API. Put each new shared helper in `packages/ui/src/internal/` and add `"./internal/*": null` as the first entry of `exports` (the ui area nodes add the same line). Check that an import of `@brumate/ui/internal/<file>` fails and that `pnpm e2e --only ui` still builds. Do not add an export to an existing public `.ts` file.
+- "Identical" in the candidate list is a claim to check. A review found copies that differ in one condition. Read all copies, condition by condition, before you merge them, and keep a copy that differs.
 - Part props, slots and rendered markup stay as they are; `pnpm e2e --only ui` and the website /ui pages check them in a real browser.
 - Delete code that no behavior reaches. Do not change a public export, an error code, the page format or the output of the compiler. If a deletion needs one of those, leave the code and note it in `outcome.md`.
 - A deletion that a test cannot show safe needs a new test first (the `invariants` story has the harness), or stays.

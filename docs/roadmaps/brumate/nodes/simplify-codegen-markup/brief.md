@@ -63,6 +63,7 @@ L: 4.2k lines with three output targets; snapshot-bound, high blast radius.
 
 ## Notes for the worker
 
+- "Identical" in the candidate list is a claim to check. A review found copies that differ in one condition. Read all copies, condition by condition, before you merge them, and keep a copy that differs.
 - The compiler-stage invariants and the snapshots of `test/fixtures/*.brm` and `test/render/*.brm` must not change at all. Any snapshot diff is a failure unless the brief of the node explains it.
 - Delete code that no behavior reaches. Do not change a public export, an error code, the page format or the output of the compiler. If a deletion needs one of those, leave the code and note it in `outcome.md`.
 - A deletion that a test cannot show safe needs a new test first (the `invariants` story has the harness), or stays.
