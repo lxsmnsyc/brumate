@@ -59,6 +59,9 @@ depends_on:
   - on: ui-offscreen-overlays
     kind: hard
     why: a page with this bug has to be reloaded
+  - on: ui-overlays-open-together
+    kind: hard
+    why: the same fault on another path
   - on: browser-support
     kind: hard
     why: a must story of 0.11.0
