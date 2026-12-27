@@ -22,7 +22,7 @@
   const shown = $memo(
     items
       .filter((item) => item.name.toLowerCase().includes(query.toLowerCase()) && (!inStock || item.stock))
-      .toSorted((a, b) => (order === 'price' ? a.price - b.price : a.name.localeCompare(b.name))),
+      .sort((a, b) => (order === 'price' ? a.price - b.price : a.name.localeCompare(b.name))),
   );
 </script>
 

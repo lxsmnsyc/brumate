@@ -49,7 +49,11 @@
   const days = $memo(calendar ? weekDays(calendar.locale, calendar.firstDayOfWeek) : []);
   const label = $memo(
     calendar
-      ? [calendar.ariaLabel, rangeLabel(toDate(start), endOfMonth(toDate(start)), calendar.locale)]
+      ? [
+          // With `||`, the browser check does not read this as `Element.ariaLabel`.
+          calendar.ariaLabel || '',
+          rangeLabel(toDate(start), endOfMonth(toDate(start)), calendar.locale),
+        ]
           .filter(Boolean)
           .join(', ')
       : undefined,

@@ -34,13 +34,13 @@
   }
 
   .selection-indicator-item[data-selected] {
-    color: HighlightText;
+    color: var(--on-accent, HighlightText);
   }
 
   .selection-indicator-item[data-focus-visible] {
     outline: 2px solid Canvas;
     outline-offset: 0;
-    box-shadow: 0 0 0 4px Highlight;
+    box-shadow: 0 0 0 4px var(--accent-fill, Highlight);
     border-radius: 999px;
   }
 
@@ -48,12 +48,28 @@
     position: absolute;
     inset: 0;
     border-radius: 999px;
-    background: Highlight;
+    background: var(--accent-fill, Highlight);
     transition-duration: 0.25s;
     transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
   }
 
   .selection-indicator-text {
     position: relative;
+  }
+
+  /* Forced colors keep the system pair, which the colors above would replace. */
+  @media (forced-colors: active) {
+    .selection-indicator-item[data-selected] {
+      color: HighlightText;
+    }
+
+    .selection-indicator-pill {
+      background: Highlight;
+    }
+
+    /* The box shadow is not painted here, and a `Canvas` outline does not show on the page. */
+    .selection-indicator-item[data-focus-visible] {
+      outline-color: CanvasText;
+    }
   }
 </style>

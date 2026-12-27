@@ -2,6 +2,7 @@ import type * as Routes from './client-routes.ts';
 import { boot, importCore } from './boot.ts';
 import { NAVIGATION_KEY, ROUTE_KEY } from './context.ts';
 import { HAS_SEARCH_PARAMS } from './features.ts';
+import { readForm } from './read-form.ts';
 import type { Core, LoaderOptions, Navigation } from './boot.ts';
 import { TRACE } from './trace-flag.ts';
 import { isTracing, traceNavigation } from './trace-browser.ts';
@@ -209,7 +210,7 @@ function navigation({
       return;
     }
     event.preventDefault();
-    void go(action, { method: 'POST', body: new FormData(form, submitter) });
+    void go(action, { method: 'POST', body: readForm(form, submitter) });
   });
   // A server function that redirects, from `rpc.ts`. Another site loads in full.
   listen(document, 'brumate:redirect', (event) => {

@@ -78,6 +78,7 @@
       hsl(360, 100%, 50%)
     );
     clip-path: ${ring};
+    /* browsers-ignore: progressive, it only matters in forced-colors mode */
     forced-color-adjust: none;
   }
 </style>

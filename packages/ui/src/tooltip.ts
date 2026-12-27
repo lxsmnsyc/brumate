@@ -178,3 +178,30 @@ export function runStops(element: Element): void {
   }
   started.delete(element);
 }
+
+/** The functions that stop listening for Escape, by the ID of a Tooltip. */
+const escapes = new Map<string, () => void>();
+
+/**
+ * Calls `close` on Escape until `stopEscape` runs for the same ID. It takes an ID, so it can
+ * start before the tooltip has an element. The listener runs during the capture of the event and
+ * stops it, so a Dialog or a Popover around the trigger stays open.
+ */
+export function listenForEscape(id: string, close: () => void): void {
+  function escape(event: KeyboardEvent): void {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      close();
+    }
+  }
+  // A show during a leave replaces the listener of the show before it.
+  stopEscape(id);
+  document.addEventListener('keydown', escape, true);
+  escapes.set(id, () => document.removeEventListener('keydown', escape, true));
+}
+
+export function stopEscape(id: string): void {
+  escapes.get(id)?.();
+  escapes.delete(id);
+}

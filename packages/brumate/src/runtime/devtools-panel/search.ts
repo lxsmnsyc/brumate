@@ -52,7 +52,7 @@ export function collectItems(ctx: DockContext): SearchItem[] {
       },
     });
   }
-  for (const entry of state.errors.toReversed()) {
+  for (const entry of [...state.errors].reverse()) {
     items.push({
       group: 'Issues',
       label: entry.message.split('\n')[0]!,

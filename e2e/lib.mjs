@@ -267,14 +267,37 @@ export async function serveNitro(root) {
 const IGNORED = [/\/favicon\.ico$/];
 
 /**
+ * Whether the browser is Chrome 113 or older. The animations of its view transitions do not
+ * name their pseudo-elements, which the suites handle.
+ */
+export function isOldChrome(browser) {
+  return Number.parseInt(browser.version(), 10) <= 113;
+}
+
+/**
+ * Whether the browser skips a view transition when a named element has no `contain: paint` or
+ * `contain: layout`. Chrome removed that rule in 111.0.5563.22, before the first stable 111,
+ * so only the snapshot of `--chrome 111` has it.
+ */
+export function needsContain(browser) {
+  const [major, , , patch] = browser.version().split('.').map(Number);
+  return major === 111 && patch < 22;
+}
+
+/**
  * Collects the uncaught errors and console errors of a page.
- * A 404 of the favicon is the only error that is left out.
+ * A 404 of the favicon is left out, and the message of the containment rule where
+ * `needsContain` holds.
  */
 export function watch(page, { scripts = true } = {}) {
   const errors = [];
   page.on('pageerror', (error) => errors.push(`page error: ${error.stack ?? error.message}`));
+  const uncontained = needsContain(page.context().browser());
   page.on('console', (message) => {
     if (message.type() !== 'error') {
+      return;
+    }
+    if (uncontained && message.text().startsWith('Aborting transition. Element must contain')) {
       return;
     }
     const where = message.location().url ?? '';
@@ -330,6 +353,24 @@ function summarize(errors) {
   return [...lines.slice(0, 5), ...more].join('\n');
 }
 
+// A step that takes longer than this fails. Calls such as `keyboard.press` and `evaluate` have
+// no timeout of their own, so a page in an endless loop would hang the run.
+const STEP_LIMIT = 600_000;
+
+/** Waits for `promise`, and fails when it takes more than `ms`. */
+async function limit(promise, ms) {
+  let timer;
+  const late = new Promise((resolve, reject) => {
+    const error = new Error(`The page did not answer in ${ms / 1000} s.`);
+    timer = setTimeout(reject, ms, Object.assign(error, { stuck: true }));
+  });
+  try {
+    return await Promise.race([promise, late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 const slug = (text) =>
   text
     .replaceAll(/[^\w-]+/g, '-')
@@ -340,6 +381,8 @@ const slug = (text) =>
 export class Runner {
   results = [];
   #output;
+  // Pages where a step ran into the time limit. Each later step would wait for its own limit.
+  #stuck = new WeakSet();
 
   constructor(output) {
     this.#output = output;
@@ -351,11 +394,15 @@ export class Runner {
    * Returns false when it fails, so a flow can stop.
    */
   async step(suite, name, { page, errors } = {}, check) {
+    if (this.#stuck.has(page)) {
+      this.#skip(suite, name);
+      return false;
+    }
     const start = Date.now();
     const before = errors?.length ?? 0;
     let failure;
     try {
-      await check();
+      await limit(check(), STEP_LIMIT);
       if (page && errors) {
         // Errors of the last action can arrive a moment after it.
         await page.waitForTimeout(150);
@@ -365,6 +412,9 @@ export class Runner {
       }
     } catch (error) {
       failure = error;
+      if (page && error?.stuck) {
+        this.#stuck.add(page);
+      }
     }
     const result = { suite, name, ok: !failure, ms: Date.now() - start };
     if (failure) {
@@ -387,13 +437,17 @@ export class Runner {
     let failed = false;
     return async (name, check) => {
       if (failed) {
-        this.results.push({ suite, name, ok: false, skipped: true, ms: 0 });
-        console.log(`  skip ${name}`);
+        this.#skip(suite, name);
         return false;
       }
       failed = !(await this.step(suite, name, options, check));
       return !failed;
     };
+  }
+
+  #skip(suite, name) {
+    this.results.push({ suite, name, ok: false, skipped: true, ms: 0 });
+    console.log(`  skip ${name}`);
   }
 
   async #save(name, page) {
@@ -408,7 +462,8 @@ export class Runner {
       // A page that does not answer has no screenshot.
     }
     try {
-      writeFileSync(html, await page.content());
+      // `content` takes no timeout of its own.
+      writeFileSync(html, await limit(page.content(), 10_000));
       files.push(html);
     } catch {
       // Nor HTML.

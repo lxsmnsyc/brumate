@@ -31,7 +31,18 @@ export async function steps({ page, url, step }) {
       await page.waitForFunction(() => document.querySelectorAll('.context-menu').length === 0);
       await page.waitForFunction(() => document.activeElement?.classList.contains('context-area'));
       // The key opens it under the focused area, at the first item, and Enter acts.
+      // Chrome on macOS does not handle the menu key before 147, so a person gets no menu from
+      // the key there either. In such a Chrome, the step sends the `contextmenu` event itself.
+      // Elsewhere the key alone has to open the menu.
+      const version = Number.parseInt(page.context().browser().version(), 10);
       await page.keyboard.press('ContextMenu');
+      if (process.platform === 'darwin' && version < 147) {
+        await page.evaluate(() =>
+          document.activeElement.dispatchEvent(
+            new MouseEvent('contextmenu', { bubbles: true, cancelable: true }),
+          ),
+        );
+      }
       await page.waitForFunction(() => document.activeElement?.textContent === 'Open');
       await page.keyboard.press('ArrowDown');
       await page.keyboard.press('Enter');

@@ -8,6 +8,8 @@
 
 The compiler generates a server module that renders HTML with the state, and client modules that resume it. A Vite plugin compiles `.brm` files in an app. `vite dev` serves its pages, and production runs on [Nitro](https://nitro.build) or on a server of your own.
 
+brumate supports the browsers of Vite's default `build.target`. See [Supported browsers](./website/docs/browsers.md).
+
 This repository holds the compiler and its runtime, the type checker and editor support, the website, examples, benchmarks and smoke tests. brumate is at 0.x: the page format can change between versions, so the server and the client must come from the same version.
 
 ## Goals

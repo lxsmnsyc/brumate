@@ -60,3 +60,4 @@ The compiler decides what each event needs when it compiles the component:
 - [Getting started](./getting-started.md) sets up a project.
 - [Your first app](./tutorial.md) builds a todo app step by step.
 - [Components](./components.md) describes the parts of a `.brm` file.
+- [Supported browsers](./browsers.md) lists the browsers that a brumate app runs in.

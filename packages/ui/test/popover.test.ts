@@ -1,11 +1,13 @@
 // The tests of Popover, Dialog and DialogTrigger.
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { mount } from 'virtual:brumate/testing';
 import Popovers from './fixtures/popovers.brm?brumate-server';
-import { pointer, press, pressWith } from './interact.ts';
+import { holdFrames, pointer, press, pressWith, watchEscapes } from './interact.ts';
 
 let unmount: (() => void) | undefined;
 afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   unmount?.();
   // A portal renders outside the mounted container, which unmount removes.
   for (const layer of document.querySelectorAll('[data-layer]')) {
@@ -397,4 +399,173 @@ it('moves Shift+Tab from the start of a non-modal popover to its trigger', async
   // Focus on the trigger is not outside, so the popover closes once focus leaves it.
   page.get('.elsewhere').focus();
   await page.waitFor(() => expect(find('.loose-popover')).toBeNull());
+});
+
+// Opens the popover that has a transition, moves its trigger to `next` while its leave waits, and
+// opens it again on the same element. `during` runs while it leaves.
+async function reopenWhileLeaving(
+  page: Awaited<ReturnType<typeof popovers>>,
+  next: number,
+  during?: (fade: HTMLElement) => Promise<void>,
+) {
+  const button = page.get('.fade-trigger');
+  // happy-dom has no layout, so the trigger reports a rectangle that the test moves.
+  let top = 300;
+  button.getBoundingClientRect = () =>
+    ({ top, bottom: top + 30, left: 200, right: 280, width: 80, height: 30 }) as DOMRect;
+  // The press checks that the pointer is on the button.
+  function pressButton() {
+    pressWith(button, { clientX: 210, clientY: top + 10 });
+  }
+  pressButton();
+  await page.waitFor(() => expect(document.activeElement).toBe(find('.fade-dialog')));
+  const fade = find('.fade')!;
+  const first = fade.style.getPropertyValue('--available-height');
+  // Once it leaves, an animation that never finishes keeps the leave running.
+  const leave = { finished: new Promise(() => {}), effect: null } as unknown as Animation;
+  fade.getAnimations = () => (fade.hasAttribute('data-leave') ? [leave] : []);
+  press('Escape', find('.fade-dialog')!);
+  await page.waitFor(() => expect(fade.hasAttribute('data-leave')).toBe(true));
+  await during?.(fade);
+  top = next;
+  fade.getAnimations = () => [];
+  pressButton();
+  await page.waitFor(() => expect(fade.hasAttribute('data-leave')).toBe(false));
+  await page.waitFor(() =>
+    expect(fade.style.getPropertyValue('--available-height')).not.toBe(first),
+  );
+  expect(find('.fade')).toBe(fade);
+  return fade;
+}
+
+it('sets max-height to the new room when it opens again while it leaves', async () => {
+  const page = await popovers();
+  const fade = await reopenWhileLeaving(page, 500);
+  expect(fade.style.maxHeight).toBe(fade.style.getPropertyValue('--available-height'));
+  expect(fade.style.overflowY).toBe('auto');
+});
+
+it('keeps the max-height of the author when it opens again while it leaves', async () => {
+  const sheet = document.createElement('style');
+  sheet.textContent = '.fade { max-height: 40px }';
+  document.head.append(sheet);
+  try {
+    const page = await popovers();
+    const fade = await reopenWhileLeaving(page, 500);
+    expect(fade.style.maxHeight).toBe('');
+  } finally {
+    sheet.remove();
+  }
+});
+
+// Sets the `style` prop of the popover with a transition to `max-height: 50px`, and changes it with
+// the button while the popover leaves.
+async function reopenWithStyle(button: '.recap' | '.uncap', style: (fade: HTMLElement) => string) {
+  const page = await popovers();
+  find('.cap')!.click();
+  const fade = await reopenWhileLeaving(page, 500, async (leaving) => {
+    expect(leaving.style.maxHeight).toBe('50px');
+    find(button)!.click();
+    await page.waitFor(() => expect(style(leaving)).not.toBe(''));
+  });
+  return fade;
+}
+
+it('sets max-height when the author takes theirs off before it opens again', async () => {
+  const fade = await reopenWithStyle('.uncap', (element) => element.style.color);
+  expect(fade.style.maxHeight).toBe(fade.style.getPropertyValue('--available-height'));
+  expect(fade.style.overflowY).toBe('auto');
+});
+
+it('keeps the max-height that the author changes before it opens again', async () => {
+  const fade = await reopenWithStyle('.recap', (element) =>
+    element.style.maxHeight === '80px' ? '80px' : '',
+  );
+  expect(fade.style.maxHeight).toBe('80px');
+  expect(fade.style.overflowY).toBe('');
+});
+
+/** Opens a popover with every frame held back, so it is in the page and has not taken focus. */
+async function openUnframed(page: Awaited<ReturnType<typeof popovers>>, name: string) {
+  const trigger =
+    name === 'inner' ? find('.inner-trigger')! : page.get(name ? `.${name}-trigger` : '.trigger');
+  const release = holdFrames();
+  trigger.focus();
+  pressWith(trigger);
+  const panel = name ? `.${name}-popover` : '.popover';
+  await page.waitFor(() => expect(find(panel)).not.toBeNull());
+  return { trigger, panel, release };
+}
+
+for (const [kind, name] of [
+  ['a modal popover', ''],
+  ['a non-modal popover', 'loose'],
+] as const) {
+  it(`closes ${kind} on Escape before it takes focus`, async () => {
+    const page = await popovers();
+    const escapes = watchEscapes();
+    const { trigger, panel, release } = await openUnframed(page, name);
+    press('Escape', trigger);
+    await release();
+    await page.waitFor(() => expect(find(panel)).toBeNull());
+    expect(escapes.size).toBe(0);
+  });
+}
+
+it('closes only the popover inside on Escape before it takes focus', async () => {
+  const page = await popovers();
+  await open(page);
+  const { trigger, panel, release } = await openUnframed(page, 'inner');
+  press('Escape', trigger);
+  await release();
+  await page.waitFor(() => expect(find(panel)).toBeNull());
+  expect(find('.popover')).not.toBeNull();
+});
+
+it('keeps the Escape listener of a non-modal popover only while it is open', async () => {
+  const page = await popovers();
+  const escapes = watchEscapes();
+  const { trigger, panel, release } = await openUnframed(page, 'loose');
+  await release();
+  await page.waitFor(() => expect(find(panel)!.contains(document.activeElement)).toBe(true));
+  expect(escapes.size).toBe(1);
+  trigger.focus();
+  press('Escape', trigger);
+  await page.waitFor(() => expect(find(panel)).toBeNull());
+  expect(escapes.size).toBe(0);
+});
+
+it('listens once for Escape when a popover opens again while it leaves', async () => {
+  const page = await popovers();
+  const escapes = watchEscapes();
+  const trigger = page.get('.fade-trigger');
+  pressWith(trigger);
+  await page.waitFor(() => expect(find('.fade-dialog')).toBe(document.activeElement));
+  const runFrames = holdFrames();
+  trigger.focus();
+  press('Escape', trigger);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  // It waits for a frame to leave, and opens again before that.
+  expect(find('.fade')).not.toBeNull();
+  pressWith(trigger);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(escapes.size).toBe(1);
+  await runFrames();
+  trigger.focus();
+  press('Escape', trigger);
+  await page.waitFor(() => expect(find('.fade')).toBeNull());
+  expect(escapes.size).toBe(0);
+});
+
+it('keeps no Escape listener once a popover that is opening leaves the page', async () => {
+  const page = await popovers();
+  const escapes = watchEscapes();
+  const release = holdFrames();
+  pressWith(page.get('.removable-trigger'));
+  await page.waitFor(() => expect(find('.removable')).not.toBeNull());
+  expect(escapes.size).toBe(1);
+  page.get('.remove').click();
+  await page.waitFor(() => expect(find('.removable')).toBeNull());
+  await release();
+  expect(escapes.size).toBe(0);
 });

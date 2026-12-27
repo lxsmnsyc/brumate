@@ -169,6 +169,10 @@ export function computePosition(
   return { top, left, side, arrow, maxHeight };
 }
 
+// The `max-height` that a follower last set on an overlay, as the style read it back, and whether it
+// set `overflow-y` with it. Only our own writes are kept: what the author's CSS sets can change.
+const written = new WeakMap<HTMLElement, { height: string; scrolls: boolean }>();
+
 /**
  * Keeps the overlay next to its trigger, or at a point: now, as the page scrolls or resizes, and as either of
  * them changes size. Returns the function that stops it.
@@ -183,11 +187,22 @@ export function followTrigger(
   const { put, stop } = keepStyle(overlay);
   // What the author's CSS sets, read once before the first write: a stylesheet rule wins over ours.
   // A rule of the browser or of a library counts as the author's.
+  let asked = '';
+  // Our `max-height` as the style reads it back, which may differ from the text that was written.
   let fitted = '';
   let capped: boolean | undefined;
   let scrolls = false;
   function fit(element: HTMLElement, room: number): void {
     if (capped === undefined) {
+      // An overlay that opens again while it leaves still has what the last follower set. It comes
+      // off before the read, so it does not count as the author's.
+      const last = written.get(element);
+      if (last?.height && element.style.maxHeight === last.height) {
+        element.style.removeProperty('max-height');
+        if (last.scrolls) {
+          element.style.removeProperty('overflow-y');
+        }
+      }
       const computed = getComputedStyle(element);
       const height = element.style.maxHeight;
       capped = (height !== '' || computed.maxHeight !== 'none') && computed.maxHeight !== '';
@@ -198,16 +213,18 @@ export function followTrigger(
     // An inline value that is not ours is the author's too.
     if (
       capped ||
-      value === fitted ||
+      value === asked ||
       (element.style.maxHeight && element.style.maxHeight !== fitted)
     ) {
       return;
     }
     put('max-height', value);
+    asked = value;
+    fitted = element.style.maxHeight;
     if (scrolls) {
       put('overflow-y', 'auto');
     }
-    fitted = value;
+    written.set(element, { height: fitted, scrolls });
   }
   function update(): void {
     cancelAnimationFrame(frame);
@@ -258,20 +275,23 @@ export function keepStyle(element: HTMLElement): {
   put: (name: string, value: string) => void;
   stop: () => void;
 } {
-  const kept = new Map<string, string>();
+  // Each value as written, and as the style read it back. An engine may rewrite a value, such as
+  // the decimals of a length, or refuse it, so the observer compares a read with a read.
+  const kept = new Map<string, [value: string, read: string]>();
+  function put(name: string, value: string): void {
+    element.style.setProperty(name, value);
+    kept.set(name, [value, element.style.getPropertyValue(name)]);
+  }
   const observer = new MutationObserver(() => {
-    for (const [name, value] of kept) {
-      if (element.style.getPropertyValue(name) !== value) {
-        element.style.setProperty(name, value);
+    for (const [name, [value, read]] of kept) {
+      if (element.style.getPropertyValue(name) !== read) {
+        put(name, value);
       }
     }
   });
   observer.observe(element, { attributes: true, attributeFilter: ['style'] });
   return {
-    put(name, value) {
-      kept.set(name, value);
-      element.style.setProperty(name, value);
-    },
+    put,
     stop() {
       observer.disconnect();
     },

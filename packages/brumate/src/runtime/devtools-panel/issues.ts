@@ -159,7 +159,7 @@ export async function drawErrors(ctx: DockContext, into: HTMLElement): Promise<v
   } catch {
     catalog = undefined;
   }
-  const entries = state.errors.toReversed();
+  const entries = [...state.errors].reverse();
   for (const entry of entries) {
     const { label, color } = describe(entry.source);
     const code = readCode(entry, found);

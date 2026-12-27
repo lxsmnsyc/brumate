@@ -1,0 +1,6 @@
+# The browsers of Vite's default `build.target`. scripts/browsers.test.ts fails when they differ.
+chrome >= 111
+edge >= 111
+firefox >= 114
+safari >= 16.4
+ios_saf >= 16.4

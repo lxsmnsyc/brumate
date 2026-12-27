@@ -13,6 +13,7 @@
   let open = $signal(false);
   let present = $signal(true);
   let shortcut = $signal(false);
+  let fadeStyle = $signal('color: black');
 </script>
 
 <main class="page">
@@ -72,7 +73,7 @@
   </DialogTrigger>
   <DialogTrigger>
     <Button class="fade-trigger">Fade</Button>
-    <Popover transition class="fade" isNonModal>
+    <Popover transition class="fade" isNonModal style=(fadeStyle)>
       <Dialog class="fade-dialog" aria-label="Faded">Faded</Dialog>
     </Popover>
   </DialogTrigger>
@@ -90,5 +91,8 @@
   <Popover class="shortcut-popover" isOpen=$bind(shortcut)>
     <Dialog class="shortcut-dialog" aria-label="From a shortcut">From a shortcut</Dialog>
   </Popover>
+  <button class="cap" type="button" onClick=(() => (fadeStyle = 'max-height: 50px'))>Cap</button>
+  <button class="recap" type="button" onClick=(() => (fadeStyle = 'max-height: 80px'))>Recap</button>
+  <button class="uncap" type="button" onClick=(() => (fadeStyle = 'color: black'))>Uncap</button>
   <p class="state">{String(open)}</p>
 </main>

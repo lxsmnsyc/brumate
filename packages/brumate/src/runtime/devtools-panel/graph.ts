@@ -155,7 +155,7 @@ export function arrangeGraph(
   // Sweep back and forth, ordering each column by the average place of its neighbours.
   for (let sweep = 0; sweep < 8; sweep++) {
     const forward = sweep % 2 === 0;
-    const sequence = forward ? filled.slice(1) : filled.slice(0, -1).toReversed();
+    const sequence = forward ? filled.slice(1) : filled.slice(0, -1).reverse();
     for (const column of sequence) {
       const weight = new Map<number, number>();
       for (const item of column) {

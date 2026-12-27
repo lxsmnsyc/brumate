@@ -88,7 +88,7 @@ function readSlots(state: DevtoolsState): { slots: Slot[]; scopes: number } {
       found.set(id, entry);
     }
   }
-  return { slots: [...found.values()].toSorted((a, b) => b.bytes - a.bytes), scopes };
+  return { slots: [...found.values()].sort((a, b) => b.bytes - a.bytes), scopes };
 }
 
 /** How long the page took to get ready, from the navigation timing, when the browser has it. */
@@ -151,7 +151,7 @@ function drawState(state: DevtoolsState): {
   for (const slot of slots) {
     byComponent.set(slot.component, (byComponent.get(slot.component) ?? 0) + slot.bytes);
   }
-  const parts = [...byComponent].toSorted((a, b) => b[1] - a[1]);
+  const parts = [...byComponent].sort((a, b) => b[1] - a[1]);
   const stack = element('div', { class: 'sizes' });
   const legend = element('div', { class: 'legend' });
   for (const [index, [component, bytes]] of parts.entries()) {

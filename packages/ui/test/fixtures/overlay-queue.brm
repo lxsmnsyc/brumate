@@ -1,0 +1,39 @@
+<script>
+  import { $bind, $props, $signal } from 'brumate/signals';
+  import Dialog from '../../src/Dialog.brm';
+  import Modal from '../../src/Modal.brm';
+  import ModalOverlay from '../../src/ModalOverlay.brm';
+  import Popover from '../../src/Popover.brm';
+
+  // Two overlays that are open on load, so the second waits for the first.
+  const { kind } = $props<{ kind: 'modal' | 'popover' }>();
+  let first = $signal(true);
+  let second = $signal(true);
+  let present = $signal(true);
+  let visible = $signal(true);
+</script>
+
+<main class="page">
+  <button class="remove" type="button" onClick=(() => (present = false))>Remove</button>
+  <button class="toggle" type="button" onClick=(() => (visible = !visible))>Toggle</button>
+  #offscreen (visible) {
+    <ModalOverlay class="first" isOpen=$bind(first)>
+      <Modal>
+        <Dialog class="first-dialog" aria-label="First">First</Dialog>
+      </Modal>
+    </ModalOverlay>
+    #if (present) {
+      #if (kind === 'modal') {
+        <ModalOverlay class="second" isOpen=$bind(second)>
+          <Modal>
+            <Dialog class="second-dialog" aria-label="Second">Second</Dialog>
+          </Modal>
+        </ModalOverlay>
+      } #else {
+        <Popover class="second" isOpen=$bind(second)>
+          <Dialog class="second-dialog" aria-label="Second">Second</Dialog>
+        </Popover>
+      }
+    }
+  }
+</main>

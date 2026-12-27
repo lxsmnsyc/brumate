@@ -299,30 +299,30 @@ export function blurOutside(
   return () => document.removeEventListener('focusin', listener, true);
 }
 
-/** The layers of the open overlays that close on Escape from outside, the topmost last. */
-const escapable: Element[] = [];
+/** The IDs of the layers of the overlays that close on Escape from outside, the topmost last. */
+const escapable: string[] = [];
+
+/** The functions that stop listening for Escape from outside, by the ID of the layer. */
+const escapes = new Map<string, () => void>();
 
 /**
- * Calls `close` on Escape while focus is outside the layer, for an overlay that is not modal:
- * when focus is on its trigger, or on nothing. Focus in a field or in another layer keeps the
- * key, and so does a key that a part used. Only the topmost such overlay closes. Returns a
- * function that stops.
+ * Calls `close` on Escape while focus is outside the layer, for an overlay that is not modal, or
+ * has not taken focus yet: when focus is on its trigger, or on nothing. Focus in a field or in
+ * another layer keeps the key, and so does a key that a part used. Only the topmost such overlay
+ * closes. It takes the ID of the layer, so it can start before the layer is in the page, and it
+ * listens until `stopEscapeOutside` runs for the same ID.
  */
-export function escapeOutside(
-  layer: Element,
-  trigger: Element | null,
-  close: () => void,
-): () => void {
-  escapable.push(layer);
-  function listener(event: KeyboardEvent): void {
-    if (event.key !== 'Escape' || event.defaultPrevented || escapable.at(-1) !== layer) {
+export function escapeOutside(layerId: string, trigger: Element | null, close: () => void): void {
+  function escape(event: KeyboardEvent): void {
+    if (event.key !== 'Escape' || event.defaultPrevented || escapable.at(-1) !== layerId) {
       return;
     }
     // A layer that comes later in the page, such as a dialog or a menu, is above this one.
-    for (const other of document.querySelectorAll('[data-layer]')) {
+    const layer = document.getElementById(layerId);
+    for (const other of layer ? document.querySelectorAll('[data-layer]') : []) {
       if (
         other !== layer &&
-        layer.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING
+        layer!.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING
       ) {
         return;
       }
@@ -339,14 +339,19 @@ export function escapeOutside(
       close();
     }
   }
-  document.addEventListener('keydown', listener, true);
-  return () => {
-    document.removeEventListener('keydown', listener, true);
-    const at = escapable.indexOf(layer);
-    if (at >= 0) {
-      escapable.splice(at, 1);
-    }
-  };
+  // A show during a leave replaces the listener of the show before it.
+  stopEscapeOutside(layerId);
+  escapable.push(layerId);
+  document.addEventListener('keydown', escape, true);
+  escapes.set(layerId, () => {
+    document.removeEventListener('keydown', escape, true);
+    escapable.splice(escapable.indexOf(layerId), 1);
+  });
+}
+
+export function stopEscapeOutside(layerId: string): void {
+  escapes.get(layerId)?.();
+  escapes.delete(layerId);
 }
 
 /** What an open overlay holds on the page, which closing gives back, by its element. */

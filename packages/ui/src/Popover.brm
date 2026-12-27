@@ -64,6 +64,7 @@
     pressOutside,
     queueLoad,
     release,
+    stopEscapeOutside,
     takesText,
   } from './overlay.ts';
   import { followTrigger, keepArrows, pointAnchor, readLength } from './position.ts';
@@ -167,8 +168,16 @@
 
   async function show(token: number, loaded = false) {
     shown = true;
-    mounted = true;
     const returnTo = document.activeElement;
+    // Escape closes it from now on: its element comes later, and focus moves in later still. A
+    // preview handles Escape itself, and a submenu leaves the key to its parent menu.
+    if (isNonModal || (!trigger?.isPreview && !trigger?.isNonModal)) {
+      const opener = trigger ? document.getElementById(trigger.triggerId) : null;
+      // A modal one is inert around its opener soon, so the element that opened it counts too.
+      const from = isNonModal || returnTo === document.body ? opener : returnTo;
+      escapeOutside(layerId, from, close);
+    }
+    mounted = true;
     await nextFrame();
     const element = ref as HTMLElement | undefined;
     const holder = layer;
@@ -229,9 +238,6 @@
           groupId ? (target) => inPopoverGroup(groupId, target) : undefined,
         ),
       );
-      if (isNonModal) {
-        stops.push(escapeOutside(holder, anchor, close));
-      }
     }
     if (transition && !(await enterSteps(element, stepClasses(), { current: () => token === run }))) {
       return;
@@ -250,11 +256,19 @@
           element,
       );
     }
+    // Focus is in a modal popover now, so its own handler closes it.
+    if (!isNonModal) {
+      stopEscapeOutside(layerId);
+    }
   }
 
   async function hide(token: number) {
     shown = false;
     rested = false;
+    // A modal one that closes before focus moved in leaves the next Escape to the overlay around it.
+    if (!isNonModal) {
+      stopEscapeOutside(layerId);
+    }
     const element = ref as HTMLElement | undefined;
     if (transition && element) {
       const done = await leaveSteps(element, stepClasses(), { current: () => token === run }, () => {
@@ -267,6 +281,7 @@
     if (element) {
       release(element, layer);
     }
+    stopEscapeOutside(layerId);
     leaving = false;
     mounted = false;
   }
@@ -277,6 +292,7 @@
     const element = ref as HTMLElement | undefined;
     if (element && !element.isConnected) {
       release(element, layer);
+      stopEscapeOutside(layerId);
     }
   }
 
@@ -287,6 +303,7 @@
     if (element) {
       release(element, layer);
     }
+    stopEscapeOutside(layerId);
     // A route that leaves keeps the markup of a portal, so the layer goes here.
     layer?.remove();
     // An #offscreen body that hides runs this too, and runs the client callback again when it shows,
@@ -306,14 +323,20 @@
   // An effect never runs when the page loads, so a start value of `true` opens it here, after the
   // overlays before it. Its cleanup runs even when the value never changes.
   $client(() => {
+    // The overlay can leave before its turn comes, and a show then would add listeners that nothing
+    // stops.
+    let gone = false;
     queueLoad(() => {
-      if (wanted && !shown) {
+      if (!gone && wanted && !shown) {
         run += 1;
         leaving = false;
         return show(run, true);
       }
     });
-    return leavePage;
+    return () => {
+      gone = true;
+      leavePage();
+    };
   }, 'load');
 
   function change(next: boolean) {

@@ -1,5 +1,6 @@
 // Keyboard and focus for the tests of the parts. happy-dom does not move focus with Tab, so
 // `tab` finds the next element that Tab reaches, as a browser does.
+import { vi } from 'vitest';
 
 const FOCUSABLE =
   'a[href], area[href], button, input, select, textarea, iframe, summary, [contenteditable], [tabindex]';
@@ -85,4 +86,38 @@ export function pressWith(target: Element, init: PointerEventInit = {}): void {
   pointer('pointerdown', target, init);
   pointer('pointerup', target, init);
   target.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+}
+
+/** Holds back every frame until the returned function runs, so a test acts between a change of the page and the next frame. */
+export function holdFrames() {
+  const frames: FrameRequestCallback[] = [];
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => frames.push(callback));
+  return async () => {
+    vi.unstubAllGlobals();
+    for (const frame of frames.splice(0)) {
+      frame(performance.now());
+    }
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  };
+}
+
+/**
+ * Follows the `escape` listeners that tooltips and popovers put on the document, and returns those that are
+ * still there. The runtime adds `keydown` listeners of its own, which stay.
+ */
+export function watchEscapes() {
+  const live = new Set<unknown>();
+  const add = document.addEventListener.bind(document);
+  const remove = document.removeEventListener.bind(document);
+  vi.spyOn(document, 'addEventListener').mockImplementation((type, listener, options) => {
+    if (type === 'keydown' && (listener as Function).name === 'escape') {
+      live.add(listener);
+    }
+    add(type, listener, options);
+  });
+  vi.spyOn(document, 'removeEventListener').mockImplementation((type, listener, options) => {
+    live.delete(listener);
+    remove(type, listener, options);
+  });
+  return live;
 }
