@@ -7,9 +7,8 @@ import type { ScopeId } from '../shared.ts';
 import { drawCopyTool, writeComponent } from './copy.ts';
 import { element, icon } from './dom.ts';
 import { readType } from './format.ts';
-import { known, loadComponents, roots, source } from './info.ts';
+import { countScopes, known, loadComponents, roots, source } from './info.ts';
 import type { ComponentInfo } from './info.ts';
-import { drawTabOf } from './workspace.ts';
 import type { DockContext, Workspace } from './workspace.ts';
 
 /** What Inspect remembers, in `shell.work.inspect`. */
@@ -221,17 +220,6 @@ export function findCurrent(ctx: Pick<DockContext, 'state' | 'shell'>, list: Sco
   return current;
 }
 
-/** The scopes of a component instance, itself included, without the components inside it. */
-function countOwn(scope: Scope): number {
-  let count = 1;
-  for (const child of scope.children ?? []) {
-    if (child.m === undefined) {
-      count += countOwn(child);
-    }
-  }
-  return count;
-}
-
 function hasOwnChildren(group: Scope[]): boolean {
   for (const scope of group) {
     for (const child of scope.children ?? []) {
@@ -361,7 +349,7 @@ async function drawInspect(ctx: DockContext, into: HTMLElement): Promise<void> {
     let meta: string;
     if (isComponent) {
       label = info?.name ?? first.m!;
-      meta = `${countOwn(first)} ${countOwn(first) === 1 ? 'scope' : 'scopes'}`;
+      meta = `${countScopes(first)} ${countScopes(first) === 1 ? 'scope' : 'scopes'}`;
     } else {
       label = readBlock(layout?.label);
       meta =
@@ -491,10 +479,6 @@ async function drawInspect(ctx: DockContext, into: HTMLElement): Promise<void> {
     button.addEventListener('click', () => {
       work.mode = mode;
       work.focus = `mode-${mode}`;
-      // The old tab bar draws the Graph tab in the graph view; leave it for the one that holds both.
-      if (shell.tab === 'graph' || shell.tab === 'elements') {
-        shell.tab = 'scopes';
-      }
       ctx.draw();
     });
     views.append(button);
@@ -507,7 +491,7 @@ async function drawInspect(ctx: DockContext, into: HTMLElement): Promise<void> {
     element(
       'span',
       { class: 'tag' },
-      `${countOwn(component)} ${countOwn(component) === 1 ? 'scope' : 'scopes'}`,
+      `${countScopes(component)} ${countScopes(component) === 1 ? 'scope' : 'scopes'}`,
     ),
     current.h ? element('span', { class: 'tag y' }, 'hidden') : '',
   );
@@ -583,19 +567,14 @@ async function drawInspect(ctx: DockContext, into: HTMLElement): Promise<void> {
   into.querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest' });
 }
 
+/** Makes the next draw of Inspect show the graph of the component. */
+export function showGraph(ctx: Pick<DockContext, 'shell'>): void {
+  findWork(ctx).mode = 'graph';
+}
+
 export const inspect: Workspace = {
   id: 'inspect',
   label: 'Inspect',
   icon: 'scopes',
-  // The old tab bar has one key per tab until dock-shell lands. They all show the one workspace; the
-  // Graph tab opens it in the graph view.
-  tabs: {
-    scopes: drawInspect,
-    elements: drawInspect,
-    graph: (ctx, into) => {
-      findWork(ctx).mode = 'graph';
-      return drawInspect(ctx, into);
-    },
-  },
-  draw: (ctx, into) => drawTabOf(inspect.tabs, ctx, into),
+  draw: drawInspect,
 };

@@ -40,10 +40,7 @@ const components = new Map<string, Promise<ComponentInfo | undefined>>();
 export const known: Map<string, ComponentInfo> = new Map();
 
 /** Asks the dev server about a component, once. */
-export function componentInfo(
-  state: DevtoolsState,
-  id: string,
-): Promise<ComponentInfo | undefined> {
+function componentInfo(state: DevtoolsState, id: string): Promise<ComponentInfo | undefined> {
   let info = components.get(id);
   if (!info) {
     info = fetch(`${state.endpoint}/${encodeURIComponent(id)}`)

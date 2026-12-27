@@ -367,7 +367,7 @@ function drawFilters(ctx: DockContext, work: ActivityWork): HTMLElement {
   );
   pause.addEventListener('click', () => {
     shell.paused = !shell.paused;
-    // devtools-panel.ts skips redraws while paused on the log tab, so pausedAt matters on the others.
+    // The dock skips the redraws of changes while paused here, so pausedAt is for its other redraws.
     work.pausedAt = shell.paused ? performance.now() : undefined;
     ctx.draw();
   });
@@ -602,13 +602,5 @@ export const activity: Workspace = {
   id: 'activity',
   label: 'Activity',
   icon: 'log',
-  // The old tab bar has one key per tab until dock-shell lands, and they all show the one log.
-  tabs: {
-    log: drawActivity,
-    timeline: drawActivity,
-    effects: drawActivity,
-    navigation: drawActivity,
-    server: drawActivity,
-  },
   draw: drawActivity,
 };

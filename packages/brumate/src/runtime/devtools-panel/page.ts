@@ -307,9 +307,9 @@ function drawBlocks(ctx: DockContext): HTMLElement[] {
 function drawEnvironment(ctx: DockContext): HTMLElement[] {
   const { state } = ctx;
   const issues = element('button', { class: 'btn' }, plural(state.errors.length, 'issue'));
-  issues.addEventListener('click', () => ctx.select('issues', 'errors'));
+  issues.addEventListener('click', () => ctx.select('issues'));
   const activity = element('button', { class: 'btn' }, 'Activity');
-  activity.addEventListener('click', () => ctx.select('activity', 'log'));
+  activity.addEventListener('click', () => ctx.select('activity'));
   return [
     element('div', { class: 'sec' }, 'Environment'),
     element(
@@ -332,8 +332,8 @@ function plural(count: number, word: string): string {
   return `${count} ${word}${count === 1 ? '' : 's'}`;
 }
 
-/** Draws the whole workspace. The old tabs of the tab bar draw the same page. */
-export function drawPage(ctx: DockContext, into: HTMLElement): void | Promise<void> {
+/** Draws the whole workspace. */
+function drawPage(ctx: DockContext, into: HTMLElement): void | Promise<void> {
   const { state } = ctx;
   // The styles go in the shadow root once, so they are not part of the text of the body.
   if (!ctx.root.querySelector('style[data-page]')) {
@@ -377,6 +377,5 @@ export const page: Workspace = {
   id: 'page',
   label: 'Page',
   icon: 'overview',
-  tabs: { overview: drawPage, state: drawPage, blocks: drawPage },
   draw: drawPage,
 };

@@ -5,42 +5,18 @@
 import type { Scope } from '../client.ts';
 import type { DevtoolsEntry, DevtoolsState, ErrorEntry } from '../devtools.ts';
 import type { ScopeId } from '../shared.ts';
-import { element } from './dom.ts';
 import type { IconName } from './dom.ts';
-import { collectModules, known, roots } from './info.ts';
 import type { ComponentInfo } from './info.ts';
 
 /** The ID of a workspace. */
 export type WorkspaceId = 'inspect' | 'activity' | 'issues' | 'page';
 
-/** The tabs of the tab bar that the workspaces replace. Dock-shell removes them. */
-export type Tab =
-  | 'overview'
-  | 'errors'
-  | 'scopes'
-  | 'elements'
-  | 'graph'
-  | 'log'
-  | 'timeline'
-  | 'state'
-  | 'effects'
-  | 'navigation'
-  | 'server'
-  | 'blocks';
-
-/** Draws one tab into an element. A tab that waits for the dev server returns a promise. */
-export type TabDraw = (ctx: DockContext, into: HTMLElement) => void | Promise<void>;
-
 export interface Workspace {
   id: WorkspaceId;
   label: string;
   icon: IconName;
-  /** A count for the navigation, or nothing. */
-  badge?(ctx: DockContext): number | undefined;
   /** Draws the workspace into the element. It returns a promise when it waits for the dev server. */
-  draw: TabDraw;
-  /** The old tabs that the workspace holds. The tab bar draws the one in `shell.tab`. */
-  tabs: Partial<Record<Tab, TabDraw>>;
+  draw(ctx: DockContext, into: HTMLElement): void | Promise<void>;
 }
 
 /** The two columns that `split` returns, in a box. */
@@ -66,8 +42,8 @@ export interface DockContext {
   shell: Shell;
   /** Draws the open workspace again. */
   draw(): void;
-  /** Opens a workspace. The target names a tab of the old tab bar, until the shell replaces it. */
-  select(workspace: WorkspaceId, target?: Tab): void;
+  /** Opens a workspace. */
+  select(workspace: WorkspaceId): void;
   /** Two columns in a box. */
   split(options: SplitOptions): Columns;
   /** Outlines the elements of a scope on the page, or none without a scope. */
@@ -83,15 +59,15 @@ export interface DockContext {
 /** What the dock remembers: one object that the context carries. */
 export interface Shell {
   panel: HTMLElement | undefined;
-  /** Switches the tab of the open panel. */
-  showTab: ((tab: Tab) => void) | undefined;
+  /** Switches the open panel to the workspace of a tab name. */
+  showTab: ((tab: string) => void) | undefined;
   /** Stops picking, with its outline and card, when the panel closes. */
   endPick: (() => void) | undefined;
-  tab: Tab;
-  /** The error and the place of its stack that the Errors tab shows. */
+  workspace: WorkspaceId;
+  /** The error and the place of its stack that Issues shows. */
   selectedError: ErrorEntry | undefined;
   selectedFrame: number;
-  /** The ID of the component that Graph shows. */
+  /** The ID of the component that Inspect shows. */
   selected: string | undefined;
   selectedScope: ScopeId | undefined;
   editing: { scope: ScopeId; slot: number } | undefined;
@@ -101,7 +77,7 @@ export interface Shell {
   shown: Set<DevtoolsEntry['kind']>;
   /** The log as it was when Pause was pressed. */
   frozen: DevtoolsEntry[] | undefined;
-  /** The element that Pick found, for the Elements tab. */
+  /** The element that Pick found. */
   picked: Element | undefined;
   /** The node of the graph that was clicked, and the pan and zoom of the graph. */
   graphNode: number | undefined;
@@ -116,12 +92,12 @@ export interface Shell {
 export const KINDS: DevtoolsEntry['kind'][] = ['handler', 'write', 'call'];
 
 /** A shell in its first state. */
-export function createShell(tab: Tab): Shell {
+export function createShell(workspace: WorkspaceId): Shell {
   return {
     panel: undefined,
     showTab: undefined,
     endPick: undefined,
-    tab,
+    workspace,
     selectedError: undefined,
     selectedFrame: -1,
     selected: undefined,
@@ -138,31 +114,4 @@ export function createShell(tab: Tab): Shell {
     cooling: undefined,
     work: {},
   };
-}
-
-/** Draws the tab of the shell, when the workspace holds it. */
-export function drawTabOf(
-  tabs: Workspace['tabs'],
-  ctx: DockContext,
-  into: HTMLElement,
-): void | Promise<void> {
-  return tabs[ctx.shell.tab]?.(ctx, into);
-}
-
-/** A select of the components on the page, for Graph. */
-export function chooser(ctx: DockContext, current: string | undefined): HTMLElement {
-  const { state, shell } = ctx;
-  const select = element('select', { 'aria-label': 'Component' });
-  for (const id of collectModules(roots(state))) {
-    const info = known.get(id);
-    const option = element('option', { value: id }, info ? `${info.name} · ${info.file}` : id);
-    option.selected = id === current;
-    select.append(option);
-  }
-  select.addEventListener('change', () => {
-    shell.selected = select.value;
-    shell.graphNode = undefined;
-    ctx.draw();
-  });
-  return select;
 }

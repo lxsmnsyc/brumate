@@ -14,7 +14,6 @@ import {
   mapFrames,
   parseFrames,
 } from './stack.ts';
-import { drawTabOf } from './workspace.ts';
 import type { DockContext, Workspace } from './workspace.ts';
 
 const ISSUES_STYLE = `
@@ -118,7 +117,7 @@ function focusAgain(into: HTMLElement, key: string | undefined): void {
   }
 }
 
-export async function drawErrors(ctx: DockContext, into: HTMLElement): Promise<void> {
+async function drawErrors(ctx: DockContext, into: HTMLElement): Promise<void> {
   const { state, shell } = ctx;
   // The styles go in the shadow root once, so they are not part of the text of the body.
   if (!ctx.root.querySelector('style[data-issues]')) {
@@ -295,7 +294,7 @@ export async function drawErrors(ctx: DockContext, into: HTMLElement): Promise<v
   actions.append(copy);
   if (error.source === 'browser') {
     const show = element('button', { class: 'btn' }, 'Show in Activity');
-    show.addEventListener('click', () => ctx.select('activity', 'log'));
+    show.addEventListener('click', () => ctx.select('activity'));
     actions.append(show);
   }
   detail.append(actions);
@@ -310,6 +309,5 @@ export const issues: Workspace = {
   id: 'issues',
   label: 'Issues',
   icon: 'errors',
-  tabs: { errors: drawErrors },
-  draw: (ctx, into) => drawTabOf(issues.tabs, ctx, into),
+  draw: drawErrors,
 };

@@ -73,11 +73,10 @@ kbd { font: 10.5px/18px var(--mono); min-width: 18px; text-align: center; paddin
 .pal .end span { display: inline-flex; gap: 6px; align-items: center; }
 .pal .end .grow { flex: 1; }
 @media (prefers-reduced-motion: reduce) { .panel, .ws .ind, .scrim, .pal { transition: none; animation: none; } }
-.spacer { flex: 1; }
-button, select, input { font: inherit; color: inherit; }
+button, input { font: inherit; color: inherit; }
 button { background: none; border: 1px solid transparent; border-radius: 6px; padding: 2px 8px; cursor: pointer; }
 button:hover { background: var(--hover); }
-button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .pal input:focus-visible { outline: none; }
 button.tool { display: inline-flex; align-items: center; gap: 6px; border-color: var(--line); background: var(--surface); }
 button.tool .icon { color: var(--dim); flex: none; }
@@ -86,7 +85,7 @@ button.tool.only { padding: 3px 5px; }
 .link { display: inline-flex; align-items: center; gap: 4px; }
 .link .icon { opacity: 0.7; }
 button.tool[aria-pressed="true"] { border-color: var(--accent); background: #ee7a3e22; color: #ffb48a; }
-select, input[type="search"] { background: var(--raised); border: 1px solid var(--line); border-radius: 6px; padding: 2px 8px; }
+input[type="search"] { background: var(--raised); border: 1px solid var(--line); border-radius: 6px; padding: 2px 8px; }
 .icon { flex: none; }
 .code { margin: 6px 0 10px; border: 1px solid var(--line); border-radius: 8px; background: #0d1117; overflow: auto; }
 .code .twinkleplop { margin: 0; padding: 8px 0; font: 12px/1.6 var(--mono); background: none; white-space: normal; }
@@ -113,7 +112,6 @@ h3 { margin: 14px 0 6px; font-size: 11px; font-weight: 600; color: var(--dim); t
 .sub { color: var(--dim); font-weight: 400; }
 .mono { font-family: var(--mono); }
 .empty { color: var(--faint); padding: 16px 0; }
-.toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
 .card { padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
 .card .label { color: var(--dim); font-size: 11px; }
 .card .value { font-size: 18px; font-weight: 650; letter-spacing: -0.02em; }

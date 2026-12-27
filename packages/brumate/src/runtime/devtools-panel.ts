@@ -18,7 +18,7 @@ import { drawCallDetail } from './devtools-panel/call-detail.ts';
 import { element, pill } from './devtools-panel/dom.ts';
 import { drawGraph } from './devtools-panel/graph.ts';
 import { drawReads, findAnchor, findScope } from './devtools-panel/info.ts';
-import { inspect } from './devtools-panel/inspect.ts';
+import { inspect, showGraph } from './devtools-panel/inspect.ts';
 import { issues } from './devtools-panel/issues.ts';
 import { page } from './devtools-panel/page.ts';
 import { createSearch } from './devtools-panel/search.ts';
@@ -36,15 +36,31 @@ import type { Side } from './devtools-panel/shell.ts';
 import { STYLE } from './devtools-panel/style.ts';
 import { createSplit } from './devtools-panel/split.ts';
 import { createShell } from './devtools-panel/workspace.ts';
-import type { DockContext, Shell, Tab, Workspace } from './devtools-panel/workspace.ts';
+import type { DockContext, Shell, Workspace, WorkspaceId } from './devtools-panel/workspace.ts';
 
 export { layoutGraph } from './devtools-panel/graph.ts';
 
 /** The workspaces, in the order of the nav. */
 const WORKSPACES: Workspace[] = [inspect, activity, issues, page];
 
+/** The names that `openPanel` accepts, and the workspace of each. */
+const TAB_NAMES = new Map<string, WorkspaceId>([
+  ['scopes', 'inspect'],
+  ['elements', 'inspect'],
+  ['graph', 'inspect'],
+  ['log', 'activity'],
+  ['timeline', 'activity'],
+  ['effects', 'activity'],
+  ['navigation', 'activity'],
+  ['server', 'activity'],
+  ['errors', 'issues'],
+  ['overview', 'page'],
+  ['state', 'page'],
+  ['blocks', 'page'],
+]);
+
 /** The workspace with an ID. */
-function findWorkspaceById(id: string | undefined): Workspace | undefined {
+function findWorkspace(id: string | undefined): Workspace | undefined {
   for (const workspace of WORKSPACES) {
     if (workspace.id === id) {
       return workspace;
@@ -53,14 +69,12 @@ function findWorkspaceById(id: string | undefined): Workspace | undefined {
   return undefined;
 }
 
-/** The workspace that holds a tab. */
-function findWorkspace(tab: Tab): Workspace {
-  for (const workspace of WORKSPACES) {
-    if (tab in workspace.tabs) {
-      return workspace;
-    }
+/** Sets the shell to the workspace of a tab name. `graph` also asks Inspect for its graph. */
+function applyTab(shell: Shell, tab: string): void {
+  shell.workspace = TAB_NAMES.get(tab) ?? shell.workspace;
+  if (tab === 'graph') {
+    showGraph({ shell });
   }
-  return WORKSPACES[0]!;
 }
 
 /** The state of the open panel, or nothing when it is closed. */
@@ -77,16 +91,11 @@ export function openPanel(root: ShadowRoot, state: DevtoolsState, tab?: string):
       leave?.reopen();
     }
     if (tab) {
-      docked.showTab?.(tab as Tab);
+      docked.showTab?.(tab);
     }
   } else {
-    togglePanel(root, state, tab as Tab | undefined);
+    togglePanel(root, state, tab);
   }
-}
-
-/** The first tab of a workspace, which the nav opens it on. */
-function defaultTab(workspace: Workspace): Tab {
-  return Object.keys(workspace.tabs)[0] as Tab;
 }
 
 /** True on macOS, where Ctrl+K is not the key of the search. */
@@ -100,7 +109,7 @@ function clamp(size: number, min: number, max: number): number {
 }
 
 /** Opens the dock, or closes it when it is open. */
-export function togglePanel(root: ShadowRoot, state: DevtoolsState, initial?: Tab): void {
+export function togglePanel(root: ShadowRoot, state: DevtoolsState, initial?: string): void {
   const opener = root.querySelector<HTMLElement>('button.open');
   if (docked?.panel) {
     // The dock slides out, and a second toggle while it does slides it back in.
@@ -111,8 +120,11 @@ export function togglePanel(root: ShadowRoot, state: DevtoolsState, initial?: Ta
     }
     return;
   }
-  const remembered = findWorkspaceById(readPref('workspace')) ?? WORKSPACES[0]!;
-  const shell = createShell(initial ?? defaultTab(remembered));
+  const remembered = findWorkspace(readPref('workspace')) ?? WORKSPACES[0]!;
+  const shell = createShell(remembered.id);
+  if (initial !== undefined) {
+    applyTab(shell, initial);
+  }
   const chrome = createChrome(state, WORKSPACES);
   const { panel, body, pick } = chrome;
   shell.panel = panel;
@@ -259,7 +271,7 @@ export function togglePanel(root: ShadowRoot, state: DevtoolsState, initial?: Ta
   });
   for (const [id, button] of chrome.tabs) {
     button.addEventListener('click', () => {
-      if (findWorkspace(shell.tab).id !== id) {
+      if (shell.workspace !== id) {
         select(id);
       }
     });
@@ -273,7 +285,7 @@ export function togglePanel(root: ShadowRoot, state: DevtoolsState, initial?: Ta
     event.preventDefault();
     let at = 0;
     for (const [index, item] of WORKSPACES.entries()) {
-      if (item === findWorkspace(shell.tab)) {
+      if (item.id === shell.workspace) {
         at = index;
       }
     }
@@ -283,7 +295,7 @@ export function togglePanel(root: ShadowRoot, state: DevtoolsState, initial?: Ta
   });
   window.addEventListener('resize', placeNav);
   function placeNav(): void {
-    placeIndicator(chrome, findWorkspace(shell.tab).id);
+    placeIndicator(chrome, shell.workspace);
   }
 
   // Search (Cmd+K) lists the components, the issues and what the dock can do.
@@ -406,7 +418,7 @@ export function togglePanel(root: ShadowRoot, state: DevtoolsState, initial?: Ta
         const lost = root.activeElement === opener;
         opener.hidden = true;
         if (lost) {
-          chrome.tabs.get(findWorkspace(shell.tab).id)?.focus();
+          chrome.tabs.get(shell.workspace)?.focus();
         }
       }
     },
@@ -452,7 +464,7 @@ export function togglePanel(root: ShadowRoot, state: DevtoolsState, initial?: Ta
       const scope = state.scopes?.get(shell.selectedScope);
       shell.selected = scope ? findRootScope(scope).m : shell.selected;
     }
-    shell.tab = 'elements';
+    shell.workspace = 'inspect';
     ctx.draw();
   }
   // While picking, the element under the pointer is outlined, with a card of what brumate knows
@@ -576,16 +588,15 @@ export function togglePanel(root: ShadowRoot, state: DevtoolsState, initial?: Ta
     window.addEventListener('keydown', onEscape, true);
   });
 
-  /** Opens a workspace. The target is a tab of the workspace, for the one that has several. */
-  function select(id: Workspace['id'], target?: Tab): void {
-    const workspace = WORKSPACES.find((item) => item.id === id)!;
-    shell.tab = target ?? defaultTab(workspace);
+  /** Opens a workspace. */
+  function select(id: WorkspaceId): void {
+    shell.workspace = id;
     draw();
   }
   let shown: Workspace['id'] | undefined;
   /** The header and the counts of the nav. */
   function drawHeader(): void {
-    const current = findWorkspace(shell.tab).id;
+    const current = shell.workspace;
     drawChrome(chrome, state, current, shell.paused);
     // The next open starts on the workspace that was last open.
     if (current !== shown) {
@@ -597,11 +608,11 @@ export function togglePanel(root: ShadowRoot, state: DevtoolsState, initial?: Ta
   let queued = false;
   function draw(): void {
     drawHeader();
-    const drawing = shell.tab;
-    const drawn = findWorkspace(drawing).draw(ctx, body);
+    const drawing = shell.workspace;
+    const drawn = findWorkspace(drawing)!.draw(ctx, body);
     // Marks of writes show once, on the next draw of Inspect.
     function settle(): void {
-      if (findWorkspace(shell.tab).id === 'inspect') {
+      if (shell.workspace === 'inspect') {
         state.written.clear();
       }
     }
@@ -611,9 +622,9 @@ export function togglePanel(root: ShadowRoot, state: DevtoolsState, initial?: Ta
       return;
     }
     void drawn.then(() => {
-      // A tab that waited for the dev server, and that the user left meanwhile, drew over the
-      // tab that is open now, so that one draws again.
-      if (shell.tab !== drawing) {
+      // A workspace that waited for the dev server, and that the user left meanwhile, drew over
+      // the one that is open now, so that one draws again.
+      if (shell.workspace !== drawing) {
         draw();
         return;
       }
@@ -625,7 +636,7 @@ export function togglePanel(root: ShadowRoot, state: DevtoolsState, initial?: Ta
   // or a search is typed.
   state.changed = () => {
     const typing = root.activeElement?.matches?.('input[type="search"]');
-    if (!queued && !shell.editing && !typing && !(shell.paused && shell.tab === 'log')) {
+    if (!queued && !shell.editing && !typing && !(shell.paused && shell.workspace === 'activity')) {
       queued = true;
       requestAnimationFrame(() => {
         queued = false;
@@ -636,7 +647,7 @@ export function togglePanel(root: ShadowRoot, state: DevtoolsState, initial?: Ta
     }
   };
   shell.showTab = (next) => {
-    shell.tab = next;
+    applyTab(shell, next);
     draw();
   };
   draw();

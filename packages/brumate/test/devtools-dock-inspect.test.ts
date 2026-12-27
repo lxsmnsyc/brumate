@@ -105,7 +105,7 @@ function setup(): { ctx: Pick<DockContext, 'state' | 'shell'>; list: Scope[] } {
     scopes.set(scope.id as number, scope);
   }
   const state = { scopes } as unknown as DockContext['state'];
-  return { ctx: { state, shell: createShell('scopes') }, list };
+  return { ctx: { state, shell: createShell('inspect') }, list };
 }
 
 describe('which scope Inspect shows', () => {
