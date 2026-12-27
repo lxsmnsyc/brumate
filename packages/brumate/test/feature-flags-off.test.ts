@@ -32,6 +32,7 @@ const FLAGS = {
   clientHTML: '__BRUMATE_HAS_CLIENT_HTML__',
   loading: '__BRUMATE_HAS_LOADING__',
   lateMarkup: '__BRUMATE_HAS_LATE_MARKUP__',
+  streams: '__BRUMATE_HAS_STREAMS__',
   children: '__BRUMATE_HAS_CHILDREN__',
   templates: '__BRUMATE_HAS_TEMPLATES__',
   bindings: '__BRUMATE_HAS_BINDINGS__',

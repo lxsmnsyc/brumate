@@ -980,6 +980,7 @@ export default function brumate(options: BrumateOptions = {}): Plugin {
           break;
         }
       }
+      features.streams ||= loading;
       features.lateMarkup ||= options.navigate !== false || loading;
       // The page state holds a bridged store, which is a store.
       features.bridges ||= bridgeFiles.size > 0;

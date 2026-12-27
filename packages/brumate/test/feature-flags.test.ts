@@ -321,7 +321,7 @@ async function drain(stream: ReadableStream<string>): Promise<string> {
 }
 
 describe('what the server writes against the flags of the build', () => {
-  const found = { fields: 0, tries: 0, lateMarkup: 0 };
+  const found = { fields: 0, tries: 0, lateMarkup: 0, streams: 0 };
   const names = readdirSync(fixtures).filter((name) => name.endsWith('.brm'));
   const sources = new Map(
     names.map((name) => [name, readFileSync(new URL(name, fixtures), 'utf8')]),
@@ -375,8 +375,10 @@ describe('what the server writes against the flags of the build', () => {
       fields: /=\$bind#|=\$set:/.test(html),
       tries: /\bb-catch=/.test(html),
       lateMarkup: /\bb-fail=/.test(html),
+      // A body that a script swaps in, or a `#defer` block that waits for its own.
+      streams: /<template b-l=|<template[^>]* b-defer=/.test(html),
     };
-    for (const flag of ['fields', 'tries', 'lateMarkup'] as const) {
+    for (const flag of ['fields', 'tries', 'lateMarkup', 'streams'] as const) {
       found[flag] += writes[flag] ? 1 : 0;
       // A page that writes the marker needs the flag, and a page without it may have it.
       expect(!writes[flag] || joined[flag], `${name} writes the marker of ${flag}`).toBe(true);
@@ -387,6 +389,7 @@ describe('what the server writes against the flags of the build', () => {
     expect(found.fields).toBeGreaterThan(0);
     expect(found.tries).toBeGreaterThan(0);
     expect(found.lateMarkup).toBeGreaterThan(0);
+    expect(found.streams).toBeGreaterThan(0);
   });
 });
 

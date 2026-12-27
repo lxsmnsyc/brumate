@@ -275,7 +275,9 @@ export function boot(
     }
     const trace = TRACE ? traceEvent(event, ref, !coreReady) : undefined;
     const started = loadCore().then((client) =>
-      client.handle(element, ref, event, undefined, trace),
+      // A newer loader starts the triggers of the page again, so those of a stopped one do not
+      // run. An event is only with the loader that took it.
+      stopped && !event ? undefined : client.handle(element, ref, event, undefined, trace),
     );
     if (TRACE && trace) {
       started.catch((error: unknown) => {

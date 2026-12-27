@@ -1,7 +1,7 @@
 // Handlers of events: the handler of an element, the handlers that one event merges from spreads
 // and props, and the calls of server functions from forms and `rpc`.
 
-import { HAS_BINDINGS, HAS_CHILDREN, HAS_STORES, HAS_TEMPLATES } from '../features.ts';
+import { HAS_BINDINGS, HAS_CHILDREN, HAS_STORES, HAS_STREAMS, HAS_TEMPLATES } from '../features.ts';
 import { TRACE } from '../trace-flag.ts';
 import { traceContext, traceRequest } from '../trace-browser.ts';
 import type { EventTrace, RequestTrace, TraceContext } from '../trace-browser.ts';
@@ -177,6 +177,19 @@ function fieldValue(element: Element, typed?: { value: unknown }): unknown {
   return isBox(field) ? field.checked : field.value;
 }
 
+/** The handlers that wait for the state record of their scope, in the order of their events. */
+export const waiting: (() => void)[] = [];
+
+/**
+ * Runs the waiting handlers again. One whose scope is still missing waits again while records can
+ * come.
+ */
+export function wakeWaiting(): void {
+  for (const run of waiting.splice(0)) {
+    run();
+  }
+}
+
 /**
  * Runs the handler `ref` for an element. The scope comes from the element's
  * `b-b` anchor, or from the nearest element around it that has one, which
@@ -200,6 +213,25 @@ export function handle(
   // page that held it was removed.
   if (anchor && !scope && !element.isConnected) {
     return Promise.resolve();
+  }
+  // The loader finds the markup of a body that streams in before the state record of the body
+  // runs, so the handler waits while records can still come: the document is parsing, a swap
+  // waits for a stylesheet (`$bN`), or a navigation reads its stream (`$bL`).
+  if (HAS_STREAMS && anchor && !scope) {
+    const page = globalThis as { $bN?: number; $bL?: number };
+    if (document.readyState === 'loading' || page.$bN || page.$bL) {
+      // The end of parsing and the end of a navigation wake it too. A listener is added once.
+      addEventListener('DOMContentLoaded', wakeWaiting);
+      addEventListener('brumate:wake', wakeWaiting);
+      return new Promise((done) => {
+        waiting.push(() => {
+          // An element that left the page while it waited runs nothing.
+          if (element.isConnected) {
+            done(handle(element, entry, event, typed, trace));
+          }
+        });
+      });
+    }
   }
   // A `<window>` or `<document>` listener in a hidden `#offscreen` body does not run.
   if (scope && hiding?.hidden(scope) && element.hasAttribute('b-listen')) {
@@ -233,6 +265,8 @@ export function handle(
   }
   // Modules load in parallel, but handlers start in the order of their events,
   // so an input handler runs before the submit handler of a later event.
+  // A handler that waits for its scope is the exception: a later event on an element that is
+  // ready runs before it. The waiting handlers keep their order among themselves.
   // The code of the children that the handler can insert loads with it.
   // So does the code of the page, which the handler can call.
   const children = childrenReady(scope);
