@@ -140,6 +140,11 @@ export const importCore = (): Promise<Core> =>
     },
   ));
 
+// Loaders share one core, so each one takes a number when it starts: `loaders` is the number of
+// the last loader, and `inited` of the newest one that called `init`.
+let loaders = 0;
+let inited = 0;
+
 /** Runs a function when the browser is idle. */
 const idle = (fn: () => void): unknown => (window.requestIdleCallback ?? setTimeout)(fn);
 
@@ -205,6 +210,7 @@ export function boot(
   let stopped = false;
   // True once the core started, so an event after it has no code of the core to wait for.
   let coreReady = false;
+  const order = ++loaders;
   if (TRACE) {
     setTraceHandler(options.onTrace);
   } else if (DEV && options.onTrace) {
@@ -250,7 +256,12 @@ export function boot(
   };
   const loadCore = (): Promise<Core> =>
     (core ??= Promise.all([load(), loadSerial()]).then(([client, serial]) => {
-      client.init({ ...options, load: loadModule, listen: scanInsert, inserted, serial });
+      // A loader whose core loads after that of a newer one keeps the options of the newer one.
+      // Each other loader calls `init`, so its events never reach a core without options.
+      if (order > inited) {
+        inited = order;
+        client.init({ ...options, load: loadModule, listen: scanInsert, inserted, serial });
+      }
       coreReady = true;
       return client;
     }));
@@ -694,6 +705,10 @@ export function boot(
   // function of another component, such as a function prop, runs at once and in order.
   void loadCore().catch(() => {});
   return () => {
+    // A second call would stop the core that a newer loader runs now.
+    if (stopped) {
+      return;
+    }
     stopped = true;
     if (TRACE) {
       setTraceHandler(undefined);
@@ -702,6 +717,9 @@ export function boot(
     for (const remove of removers.splice(0)) {
       remove();
     }
-    void core?.then((client) => client.dispose());
+    // A core that runs already stops now, before a newer loader calls `init`. One that loads later
+    // stops only when no loader started after this one.
+    const ready = coreReady;
+    void core?.then((client) => (ready || order === loaders) && client.dispose());
   };
 }

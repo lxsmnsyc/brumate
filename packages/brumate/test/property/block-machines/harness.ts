@@ -4,6 +4,7 @@ import { pathToFileURL } from 'node:url';
 import { vi } from 'vitest';
 import { analyzeProject, compile } from '../../../src/index.ts';
 import { render } from '../../../src/runtime/server.ts';
+import type { LoaderOptions } from '../../../src/runtime/boot.ts';
 import { idle, waitForLastCore, watchCore } from '../support/idle.ts';
 
 const root = resolve(import.meta.dirname, '../../.output/property-blocks');
@@ -132,8 +133,12 @@ export const errors: unknown[] = [];
 export async function open(
   prepared: Prepared,
   props: Record<string, unknown>,
-  // `restart` stops the loader and starts it again in the same turn.
-  options: { lateChunks?: boolean; restart?: boolean } = {},
+  // `begin` replaces the one start of the page, such as with restarts. Its `start` takes options
+  // that add to those of the page, and it returns the stop of the page.
+  options: {
+    lateChunks?: boolean;
+    begin?: (start: (more?: Partial<LoaderOptions>) => () => void) => () => void;
+  } = {},
 ): Promise<Opened> {
   // A page of an earlier case or step must not stay on.
   current?.stop();
@@ -164,7 +169,7 @@ export async function open(
   vi.resetModules();
   const { start } = await import('../../../src/runtime/loader.ts');
   errors.length = 0;
-  const loaderOptions: Parameters<typeof start>[0] = {
+  const loaderOptions: LoaderOptions = {
     onError: (error) => {
       errors.push(error);
     },
@@ -176,11 +181,9 @@ export async function open(
       return import(/* @vite-ignore */ file(`${filename}.client.ts`));
     },
   };
-  let stopLoader = start(loaderOptions);
-  if (options.restart === true) {
-    stopLoader();
-    stopLoader = start(loaderOptions);
-  }
+  const startLoader = (more?: Partial<LoaderOptions>): (() => void) =>
+    start({ ...loaderOptions, ...more });
+  const stopLoader = options.begin ? options.begin(startLoader) : startLoader();
   await watchCore();
   const opened: Opened = {
     html,

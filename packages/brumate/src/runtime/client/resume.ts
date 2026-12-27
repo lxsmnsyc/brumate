@@ -304,8 +304,9 @@ function addScopes(state: PageState, root: string): Scope[] {
 
 /** Stops reading state records and markers that arrive later. Later records wait for `init`. */
 export function dispose(): void {
-  // A stop is final for the loads in flight. `dispose` does not clear `scopes`, so a `stop()`
-  // and a `start()` on the same DOM would not link these scopes again. No caller does that.
+  // A stop is final for the loads in flight: they link no scope to a module store, render no block
+  // and show no error. A later `init` reads only new records, so it does not repeat that work. A
+  // loader that is replaced before the core loads does not call this.
   pause();
   // A page that stopped keeps no link from code that loads later.
   endLoads();
@@ -552,6 +553,8 @@ export function init(value: CoreOptions): void {
     readRecord(record);
   }
   if (HAS_LATE_MARKUP) {
+    // A second `init`, of a newer loader, replaces the observer of the one before.
+    stopObserving();
     observeMarkers();
   } else if (document.readyState === 'loading') {
     // The page that the browser reads after an `async` script starts is indexed when it ends.

@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import { assertProperty } from '../support/run.ts';
 import { click, open, pause, prepare, release } from '../block-machines/harness.ts';
 import type { Opened, Prepared } from '../block-machines/harness.ts';
-import { waitForHandlers, idle } from '../support/idle.ts';
+import { waitForHandlers, waitForLastCore, idle } from '../support/idle.ts';
 
 const page = `<script module>
   let open: (value: string) => void = () => {};
@@ -77,13 +77,19 @@ function reads(): unknown[] {
   return ((globalThis as { reads?: unknown[] }).reads ??= []);
 }
 
+/** `start()`, `stop()` and `start()` in one turn. */
+function restarted(start: () => () => void): () => void {
+  start()();
+  return start();
+}
+
 /** Clicks, settles the promise and streams its record. Returns what the handler read. */
 async function readAfterStream(restart: boolean): Promise<unknown[]> {
   const server = await import(
     /* @vite-ignore */ pathToFileURL(join(prepared.dir, 'Page.brm.ts')).href
   );
   server.reset();
-  opened = await open(prepared, {}, { lateChunks: true, restart });
+  opened = await open(prepared, {}, { lateChunks: true, begin: restart ? restarted : undefined });
   click('.await');
   await waitForHandlers();
   server.release('Ada');
@@ -145,12 +151,37 @@ describe('a promise prop on a resumed page (SCP-14)', { timeout: 120_000 }, () =
     expect(await readAfterStream(false)).toEqual(['Ada']);
   });
 
-  // Found, for the fix node restart-before-core: `start()`, `stop()` and `start()` in one turn.
-  // The first `stop` disposes the core once it has started, which is after the second loader
-  // started it again. So the records that stream in later are never read. Expected `['Ada']`.
-  // Found `[]`, and the promise does not settle. Clicks still run.
-  it.fails('reads a promise that settles after a restart before the core started', async () => {
+  // `start()`, `stop()` and `start()` in one turn, such as a component that mounts, unmounts and
+  // mounts again. The `stop` must not stop the core that the second loader started.
+  it('reads a promise that settles after a restart before the core started', async () => {
     expect(await readAfterStream(true)).toEqual(['Ada']);
+  });
+
+  it('leaves the core stopped after a restart and a stop before the core started', async () => {
+    const server = await import(
+      /* @vite-ignore */ pathToFileURL(join(prepared.dir, 'Page.brm.ts')).href
+    );
+    server.reset();
+    opened = await open(
+      prepared,
+      {},
+      {
+        lateChunks: true,
+        begin: (start) => {
+          const stop = restarted(start);
+          stop();
+          return stop;
+        },
+      },
+    );
+    await waitForLastCore();
+    // A core that reads records has a `push` of its own on the queue.
+    const queue = (globalThis as { $brm?: unknown[] }).$brm!;
+    expect(Object.hasOwn(queue, 'push')).toBe(false);
+    const waiting = queue.length;
+    server.release('Ada');
+    await opened.stream();
+    expect(queue.length, 'records that stream in wait').toBeGreaterThan(waiting);
   });
 
   it('is a promise from the first render of the page', () => {
