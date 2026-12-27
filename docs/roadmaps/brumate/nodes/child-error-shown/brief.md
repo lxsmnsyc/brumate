@@ -1,7 +1,8 @@
 ---
 id: child-error-shown
 title: A compile error in a child component is shown
-status: active
+status: done
+spent: 60000
 priority: must
 type: fix
 early: false
