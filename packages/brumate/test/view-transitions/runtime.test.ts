@@ -117,6 +117,27 @@ describe('startTransition', () => {
     await started.finished;
   });
 
+  it('leaves no unhandled rejection when the browser skips the transition', async () => {
+    const unhandled: unknown[] = [];
+    const note = (error: unknown): void => {
+      unhandled.push(error);
+    };
+    process.on('unhandledRejection', note);
+    try {
+      const update = Promise.resolve();
+      (document as unknown as { startViewTransition: unknown }).startViewTransition = () => ({
+        ready: Promise.reject(new DOMException('Transition was skipped', 'AbortError')),
+        updateCallbackDone: update,
+        finished: update,
+      });
+      await startTransition(() => {}, []).updateCallbackDone;
+      await new Promise((done) => setTimeout(done, 20));
+    } finally {
+      process.off('unhandledRejection', note);
+    }
+    expect(unhandled).toEqual([]);
+  });
+
   it('removes the names when the update throws', async () => {
     fakeTransitions('finish');
     const started = startTransition(() => {
