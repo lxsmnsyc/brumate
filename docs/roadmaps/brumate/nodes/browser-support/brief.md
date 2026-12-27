@@ -1,7 +1,7 @@
 ---
 id: browser-support
 title: Brumate runs in the browsers of Vite's default build target
-status: active
+status: done
 priority: must
 type: story
 outline: false

@@ -41,6 +41,24 @@ depends_on:
   - on: perf
     kind: hard
     why: a must story of 0.11.0
+  - on: restart-before-core
+    kind: hard
+    why: a bug that the invariants story pinned
+  - on: portal-moves-children
+    kind: hard
+    why: bugs that the tests of the invariants story found
+  - on: nested-windowed-for
+    kind: hard
+    why: a compile failure that the review of the invariants story found
+  - on: streamed-fallback-cleanup
+    kind: hard
+    why: a bug that the invariants story pinned
+  - on: key-resume-equal
+    kind: hard
+    why: a bug that the invariants story pinned
+  - on: ui-offscreen-overlays
+    kind: hard
+    why: a page with this bug has to be reloaded
   - on: browser-support
     kind: hard
     why: a must story of 0.11.0

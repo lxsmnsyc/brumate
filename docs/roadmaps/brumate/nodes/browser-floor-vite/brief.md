@@ -1,7 +1,8 @@
 ---
 id: browser-floor-vite
 title: Make the browser query follow Vite's default build target
-status: todo
+status: done
+spent: 211264
 priority: must
 type: chore
 story: browser-support
