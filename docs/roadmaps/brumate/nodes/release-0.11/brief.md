@@ -80,6 +80,9 @@ depends_on:
   - on: navigation-layout-context
     kind: hard
     why: a route loses the contexts of its layout after a navigation
+  - on: route-slot-again
+    kind: hard
+    why: a route that a layout hides does not come back
   - on: portal-leftovers
     kind: hard
     why: content stays on the page after its owner has gone
