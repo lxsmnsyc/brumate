@@ -414,8 +414,20 @@ async function show(name: string, props: unknown, errors: string[], page: string
   })();
 }
 
+/**
+ * Pages with a load that takes longer than the usual wait and does not show in the HTML, so
+ * nothing changes while it runs.
+ */
+const QUIET: Record<string, number> = {
+  // Its memo loads for 400 ms.
+  ResolveGoneChild: 800,
+};
+
 /** How long a page must stay unchanged to count as settled: longer for pages with timers. */
 function quietOf(name: string): number {
+  if (QUIET[name]) {
+    return QUIET[name];
+  }
   return /setTimeout|Data(\.ts)?'/.test(texts.get(name) ?? '') ? 300 : 30;
 }
 
