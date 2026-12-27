@@ -410,6 +410,25 @@ function decodeReferences(html: string): string {
   });
 }
 
+/**
+ * The name of the export that starts the window of a windowed list, which the HTML gives in
+ * `load=`. Anchors are numbered per scope, so two lists can have the same number.
+ */
+export function nameWindow(plan: Plan, block: Block): string {
+  const anchor = plan.anchors.get(block);
+  // The first windowed list with this number takes `w<anchor>`. A later one adds its body scope.
+  let first: typeof block | undefined;
+  for (const [other, index] of plan.anchors) {
+    if (index === anchor && 'kind' in other && other.kind === 'for' && other.window) {
+      first = other;
+      break;
+    }
+  }
+  return first === block
+    ? `w${anchor}`
+    : `w${anchor}_${plan.bodyScopes.get((block as Block & { kind: 'for' }).body)!.id}`;
+}
+
 /** The value of a static attribute, with its character references read. */
 export function decodeAttribute(text: string): string {
   return decodeReferences(text);
@@ -3945,7 +3964,9 @@ export class Emitter {
     this.code(`((${list}.length - ${shown}) * (${this.expression(windowed.height)}))`);
     this.html(`px"></${spacer}><template b-b="`);
     this.code(anchor.scope);
-    this.html(`:${anchor.index}" b-client="load=${this.plan.id}#w${anchor.index}"></template>`);
+    this.html(
+      `:${anchor.index}" b-client="load=${this.plan.id}#${nameWindow(this.plan, block)}"></template>`,
+    );
     this.close();
   }
 
@@ -4146,7 +4167,7 @@ export class Emitter {
           this.html('><template b-b="');
           this.code(anchor.scope);
           this.html(
-            `:${anchor.index}" b-client="load=${this.plan.id}#w${anchor.index}"></template>`,
+            `:${anchor.index}" b-client="load=${this.plan.id}#${nameWindow(this.plan, block)}"></template>`,
           );
         }
         this.close();

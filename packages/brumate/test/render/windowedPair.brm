@@ -1,0 +1,43 @@
+<script>
+  import { $signal } from 'brumate/signals';
+
+  let groups = $signal(Array.from({ length: 20 }, (_, id) => ({ id, title: `Group ${id}` })));
+  let rows = $signal(Array.from({ length: 60 }, (_, id) => ({ id, name: `Row ${id}` })));
+  let shown = $signal(true);
+  let all = $signal(true);
+
+  function rename() {
+    rows = rows.map((row) => ({ id: row.id, name: `New ${row.id}` }));
+  }
+
+  function retitle() {
+    groups = groups.map((group) => ({ id: group.id, title: `Team ${group.id}` }));
+  }
+</script>
+
+<button class="rename" onClick=(rename)>
+  rename
+</button>
+<button class="retitle" onClick=(retitle)>retitle</button>
+<button class="close-inner" onClick=(() => (shown = false))>close inner</button>
+<button class="close-outer" onClick=(() => (all = false))>close outer</button>
+#if (all) {
+  <div class="scroll" style="height: 120px; overflow: auto">
+    <div>
+      #for (group of groups by group.id) window(30, 6) {
+        <section class="group">
+          <h2 class="title">{group.title}</h2>
+          <div class="inner" style="height: 120px; overflow: auto">
+            #if (shown) {
+              <ul>
+                #for (row of rows by row.id) window(30, 6) {
+                  <li class="irow">{group.id}:{row.name}</li>
+                }
+              </ul>
+            }
+          </div>
+        </section>
+      }
+    </div>
+  </div>
+}

@@ -22,7 +22,14 @@ import { blockBodies, holderArguments, serverFunctionId } from '../plan.ts';
 import type { Plan } from '../plan.ts';
 import { cloneLines } from './template.ts';
 import type { Fill } from './markup.ts';
-import { Emitter, classText, decodeAttribute, literalClasses, variableValue } from './markup.ts';
+import {
+  Emitter,
+  classText,
+  decodeAttribute,
+  literalClasses,
+  variableValue,
+  nameWindow,
+} from './markup.ts';
 import { Patch, addValueEdits, arrowBody } from './patch.ts';
 import { NAME_BRIDGE_IMPORT, moduleBridgeNames } from '../bridges.ts';
 import {
@@ -1787,7 +1794,7 @@ class ClientGenerator {
         this.emit([`export function ${fn}($$s) {`, `  ${call};`, '}'].join('\n'));
         if (block.kind === 'for' && block.window) {
           this.emit(
-            `export function w${anchor}($$s) {\n  $$b.windowStart($$s, ${anchor}, () => ${call});\n}`,
+            `export function ${nameWindow(this.plan, block)}($$s) {\n  $$b.windowStart($$s, ${anchor}, () => ${call});\n}`,
           );
           this.windowStarts.add(block);
         }

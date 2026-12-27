@@ -1,0 +1,35 @@
+<script>
+  import { $signal } from 'brumate/signals';
+
+  let left = $signal(true);
+  let right = $signal(true);
+  let rows = $signal(Array.from({ length: 100 }, (_, id) => ({ id, name: `Row ${id}` })));
+
+  function rename() {
+    rows = rows.map((row) => ({ id: row.id, name: `New ${row.id}` }));
+  }
+</script>
+
+<button class="rename" onClick=(rename)>
+  rename
+</button>
+<button class="close-left" onClick=(() => (left = false))>left</button>
+<button class="close-right" onClick=(() => (right = false))>right</button>
+#if (left) {
+  <div class="scroll" style="height: 120px; overflow: auto">
+    <ul>
+      #for (row of rows by row.id) window(30, 6) {
+        <li class="row">{row.name}</li>
+      }
+    </ul>
+  </div>
+}
+#if (right) {
+  <div class="inner" style="height: 120px; overflow: auto">
+    <ul>
+      #for (row of rows by row.id) window(30, 6) {
+        <li class="irow">{row.name}</li>
+      }
+    </ul>
+  </div>
+}

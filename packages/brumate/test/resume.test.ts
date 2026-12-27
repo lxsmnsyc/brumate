@@ -185,6 +185,10 @@ function waitFor(assertion: () => void): Promise<void> {
   return vi.waitFor(assertion, { timeout: 5000 });
 }
 
+function firstGroup(): Element {
+  return document.querySelector('.group')!;
+}
+
 function text(selector: string): string {
   return document.querySelector(selector)!.textContent!;
 }
@@ -5135,6 +5139,68 @@ describe('windowed lists', () => {
     await waitFor(() => expect(document.querySelector('.group-0')).not.toBeNull());
     await scrollTo('.inner-0', inner, 30 * 40);
     await waitFor(() => expect(document.querySelector('.irow-0-40')).not.toBeNull());
+  });
+
+  it('scroll, update and close a windowed list in a row of a windowed list', async () => {
+    const scroll = { top: 0 };
+    const inner = { top: 0 };
+    layout(scroll, inner);
+    await resume('windowedPair', {});
+    // Both windows drew: the 4 in view, and 3 more after, of the outer list and of each inner one.
+    await waitFor(() => expect(document.querySelectorAll('.group')).toHaveLength(7));
+    await waitFor(() => expect(firstGroup().querySelectorAll('.irow')).toHaveLength(7));
+    // The inner list scrolls alone.
+    await scrollTo('.inner', inner, 30 * 40);
+    await waitFor(() => expect(firstGroup().textContent).toContain('0:Row 40'));
+    expect(document.querySelectorAll('.group')).toHaveLength(7);
+    // The outer list scrolls, and a row that comes into view starts its own window.
+    inner.top = 0;
+    await scrollTo('.scroll', scroll, 30 * 12);
+    await waitFor(() => expect(firstGroup().textContent).toContain('9:Row 0'));
+    await scrollTo('.inner', inner, 30 * 40);
+    await waitFor(() => expect(firstGroup().textContent).toContain('9:Row 40'));
+    // The inner lists update.
+    click(document.querySelector('.rename')!);
+    await waitFor(() => expect(firstGroup().textContent).toContain('9:New 40'));
+    // The outer list updates its rows, and each keeps its inner list.
+    click(document.querySelector('.retitle')!);
+    await waitFor(() => expect(firstGroup().textContent).toContain('Team 9'));
+    expect(firstGroup().textContent).toContain('9:New 40');
+    // The inner lists close, and the outer list still scrolls.
+    click(document.querySelector('.close-inner')!);
+    await waitFor(() => expect(document.querySelector('.irow')).toBeNull());
+    window.dispatchEvent(new Event('resize'));
+    await scrollTo('.scroll', scroll, 0);
+    await waitFor(() => expect(document.querySelectorAll('.group')).toHaveLength(7));
+    expect(document.querySelector('.irow')).toBeNull();
+    // A row that was out of view at the update shows the new title.
+    expect(firstGroup().textContent).toContain('Team 0');
+    click(document.querySelector('.close-outer')!);
+    await waitFor(() => expect(document.querySelector('.group')).toBeNull());
+  });
+
+  it('scroll, update and close windowed lists in two blocks of one component', async () => {
+    const scroll = { top: 0 };
+    const inner = { top: 0 };
+    layout(scroll, inner);
+    await resume('windowedSiblings', {});
+    await waitFor(() => expect(document.querySelectorAll('.row')).toHaveLength(7));
+    await waitFor(() => expect(document.querySelectorAll('.irow')).toHaveLength(7));
+    await scrollTo('.scroll', scroll, 30 * 50);
+    await waitFor(() => expect(text('.scroll')).toContain('Row 50'));
+    expect(text('.inner')).toContain('Row 0');
+    await scrollTo('.inner', inner, 30 * 70);
+    await waitFor(() => expect(text('.inner')).toContain('Row 70'));
+    expect(text('.scroll')).toContain('Row 50');
+    click(document.querySelector('.rename')!);
+    await waitFor(() => expect(text('.scroll')).toContain('New 50'));
+    expect(text('.inner')).toContain('New 70');
+    click(document.querySelector('.close-left')!);
+    await waitFor(() => expect(document.querySelector('.scroll')).toBeNull());
+    await scrollTo('.inner', inner, 30 * 20);
+    await waitFor(() => expect(text('.inner')).toContain('New 20'));
+    click(document.querySelector('.close-right')!);
+    await waitFor(() => expect(document.querySelector('.inner')).toBeNull());
   });
 
   it('draws again when the box that scrolls the list changes its size', async () => {
