@@ -38,6 +38,7 @@ import {
   isMemo,
   readsPlain,
   scopePath,
+  listSentKeys,
   slotIndex,
   templateArgs,
 } from './scopes.ts';
@@ -1010,7 +1011,8 @@ export class Emitter {
 
   emitSlots(scope: Scope): void {
     const slots = this.plan.scopes.get(scope)?.slots ?? [];
-    if (slots.length > 0) {
+    const keys = this.options.mode === 'server' ? listSentKeys(this.plan, scope) : [];
+    if (slots.length > 0 || keys.length > 0) {
       // A memo that the render did not wait for is in the state as its value when it is ready,
       // such as one that a `#loading` body rendered in place, and as a promise while it loads.
       const values: string[] = [];
@@ -1022,9 +1024,26 @@ export class Emitter {
       }
       // The server also passes the names, so an error can say which value cannot be sent.
       const names = this.options.mode === 'server' ? `, ${JSON.stringify(slotNames)}` : '';
-      this.line(
-        `${this.helper('slots')}(${this.scopeVar(scope)}, [${values.join(', ')}]${names});`,
-      );
+      // The key of each `#key` block goes after the slots, so the first write can compare it.
+      const reads: string[] = [];
+      for (const block of keys) {
+        reads.push(`() => ${this.expression(block.value)}`);
+      }
+      let list = `[${values.join(', ')}]`;
+      if (reads.length > 0) {
+        list = `$$b.appendKeys(${list}, ${reads.join(', ')})`;
+      }
+      this.line(`${this.helper('slots')}(${this.scopeVar(scope)}, ${list}${names});`);
+    }
+    // The browser notes the key of each `#key` block that it rendered, so the first update can
+    // compare it.
+    if (this.options.mode === 'client') {
+      for (const block of listSentKeys(this.plan, scope)) {
+        const anchor = this.anchor(scope, block)!;
+        this.line(
+          `$$b.noteKey(${anchor.scope}, ${anchor.index}, () => ${this.expression(block.value)});`,
+        );
+      }
     }
     // In the browser, a `#loading` body around the render waits for the memos that the server
     // waits for where they are declared, as markup outside every `#loading` body reads them.
@@ -1785,7 +1804,9 @@ export class Emitter {
     }
     let at = waits.get(declaration);
     if (at === undefined) {
-      at = (this.plan.scopes.get(scope)?.slots ?? []).length + waits.size;
+      // The keys of `#key` blocks sit after the slots in the state of a resumed scope.
+      const slots = this.plan.scopes.get(scope)?.slots ?? [];
+      at = slots.length + listSentKeys(this.plan, scope).length + waits.size;
       waits.set(declaration, at);
     }
     return at;

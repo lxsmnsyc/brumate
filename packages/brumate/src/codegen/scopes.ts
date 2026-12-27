@@ -1,4 +1,4 @@
-import type { ElementNode, InsertNode, Markup } from '../ast.ts';
+import type { Block, ElementNode, InsertNode, Markup } from '../ast.ts';
 import type { Declaration, Reference, Scope, Site } from '../model.ts';
 import { children } from '../oxc.ts';
 import type { oxc } from '../oxc.ts';
@@ -15,6 +15,48 @@ export function instanceScope(plan: Plan, scope: Scope): Scope {
     }
   }
   return plan.graph.model.component;
+}
+
+type KeyBlock = Block & { kind: 'key' };
+
+// The lists of `listSentKeys` for each plan, which the server, client and render modules read.
+const keyLists = new WeakMap<Plan, Map<Scope, KeyBlock[]>>();
+
+function collectKeys(plan: Plan): Map<Scope, KeyBlock[]> {
+  const live = new Set<object>();
+  for (const node of plan.graph.nodes) {
+    if (node.kind === 'block' && plan.graph.live.has(node)) {
+      live.add(node.block);
+    }
+  }
+  const lists = new Map<Scope, KeyBlock[]>();
+  for (const [target, scope] of plan.anchorScopes) {
+    if (target.kind !== 'key' || !live.has(target)) {
+      continue;
+    }
+    const block = target as KeyBlock;
+    const [inner] = block.body.children;
+    // The block around a dynamic tag has none, since `retag` reads the element.
+    if (inner?.kind === 'dynamic' && inner.keyed) {
+      continue;
+    }
+    const list = lists.get(scope) ?? [];
+    list.push(block);
+    lists.set(scope, list);
+  }
+  return lists;
+}
+
+/**
+ * The live `#key` blocks of a scope whose first update needs the key of the render. The server puts
+ * the keys in the page state after the slots, in this order.
+ */
+export function listSentKeys(plan: Plan, scope: Scope): KeyBlock[] {
+  let lists = keyLists.get(plan);
+  if (!lists) {
+    keyLists.set(plan, (lists = collectKeys(plan)));
+  }
+  return lists.get(scope) ?? [];
 }
 
 /**

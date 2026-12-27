@@ -3,7 +3,7 @@
 
 import { HAS_ROOT_WAIT } from '../features.ts';
 import { parseId } from '../shared.ts';
-import type { ComponentValue } from '../shared.ts';
+import type { ComponentValue, ScopeId } from '../shared.ts';
 import { blockStart, rangeEnd } from './blocks.ts';
 import { loadModule, stops } from './code.ts';
 import { insertHTML } from './insert.ts';
@@ -11,6 +11,7 @@ import { call } from './references.ts';
 import { afterInsert, disposeKinds, inPlace, removeBlock, findRoot } from './scopes.ts';
 import { comments, hiding, scopes, setHiding } from './state.ts';
 import type { Scope } from './state.ts';
+import { isThenable } from './updates.ts';
 import { hold, release, swap } from './waits.ts';
 
 export type Render = (parent: Scope, item?: unknown, index?: number) => string | DocumentFragment;
@@ -56,6 +57,34 @@ export function branch(
   if (render) {
     insertHTML(end, render(scope));
   }
+}
+
+/**
+ * The first update of a resumed `#key` block takes the key that the server rendered, which is in
+ * the state at `slot`. A scope that the browser rendered has nothing there. `appendKeys` of the server
+ * wraps a key that is an array or undefined.
+ */
+export function takeSentKey(scope: Scope, anchor: number, slot: number): void {
+  const sent = scope.s[slot];
+  scope.keys ??= new Map();
+  if (sent !== undefined && !scope.keys.has(anchor)) {
+    scope.keys.set(anchor, Array.isArray(sent) ? sent[0] : sent);
+  }
+}
+
+/**
+ * Keeps the key of a `#key` block that the browser rendered. A key that cannot be read, such as one
+ * of a memo that is still loading, is left out, and the first update renders the body again.
+ */
+export function noteKey(id: ScopeId, anchor: number, read: () => unknown): void {
+  try {
+    const key = read();
+    // The update that reads the promise reports its rejection.
+    if (isThenable(key)) {
+      key.then(undefined, () => {});
+    }
+    (scopes.get(id)!.keys ??= new Map()).set(anchor, key);
+  } catch {}
 }
 
 /** Renders the body of `#key` again when its value changes. */

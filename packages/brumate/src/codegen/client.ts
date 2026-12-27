@@ -41,7 +41,14 @@ import {
 } from './render.ts';
 import type { SharedContext } from '../shared-module.ts';
 import { Rewriter } from './rewrite.ts';
-import { instanceScope, mayBePromise, scopePath, slotIndex, templateArgs } from './scopes.ts';
+import {
+  instanceScope,
+  mayBePromise,
+  scopePath,
+  listSentKeys,
+  slotIndex,
+  templateArgs,
+} from './scopes.ts';
 import { copy, unmarked } from '../sourcemap.ts';
 
 export interface ClientOutput {
@@ -1845,8 +1852,13 @@ class ClientGenerator {
         // The block around a dynamic tag keeps the element that the server rendered with the tag.
         const [inner] = block.body.children;
         const helper = inner?.kind === 'dynamic' && inner.keyed ? 'retag' : 'rekey';
+        // The first update takes the key that the server rendered from the slot after the others.
+        const scope = this.plan.anchorScopes.get(block)!;
+        const at = listSentKeys(this.plan, scope).indexOf(block);
+        const slot = (this.plan.scopes.get(scope)?.slots.length ?? 0) + at;
+        const seed = at === -1 ? '' : `\n  $$b.takeSentKey($$s, ${anchor}, ${slot});`;
         this.emit(
-          `export function ${fn}($$s) {\n  $$b.${helper}($$s, ${anchor}, ${header(0)}, ${this.renderName(block.body)}, ${this.hoist(`[${this.kinds([block.body]).join(', ')}]`)}${held});\n}`,
+          `export function ${fn}($$s) {${seed}\n  $$b.${helper}($$s, ${anchor}, ${header(0)}, ${this.renderName(block.body)}, ${this.hoist(`[${this.kinds([block.body]).join(', ')}]`)}${held});\n}`,
         );
         return;
       }
