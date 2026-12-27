@@ -68,6 +68,9 @@ depends_on:
   - on: module-script-names
     kind: hard
     why: a build error in a supported page, found while the release was in work
+  - on: children-end-block
+    kind: hard
+    why: children show old values on a common page, found while the release was in work
   - on: portal-leftovers
     kind: hard
     why: content stays on the page after its owner has gone
