@@ -119,6 +119,35 @@ describe('the dock shell', () => {
     expect(selected(shadow)).toBe('inspect');
   });
 
+  // The names that `openPanel` accepts, with the workspace and the element that shows it drew.
+  for (const [name, workspace, drawn] of [
+    ['scopes', 'inspect', '.ins [aria-pressed="true"][data-focus="mode-values"]'],
+    ['elements', 'inspect', '.ins [aria-pressed="true"][data-focus="mode-values"]'],
+    ['graph', 'inspect', '.ins [aria-pressed="true"][data-focus="mode-graph"]'],
+    ['log', 'activity', '.activity'],
+    ['timeline', 'activity', '.activity'],
+    ['effects', 'activity', '.activity'],
+    ['navigation', 'activity', '.activity'],
+    ['server', 'activity', '.activity'],
+    ['errors', 'issues', 'h2'],
+    ['overview', 'page', '.pg'],
+    ['state', 'page', '.pg'],
+    ['blocks', 'page', '.pg'],
+  ] as const) {
+    it(`opens the ${name} name, on a closed dock and on an open one`, async () => {
+      const { state, shadow } = setup();
+      openPanel(shadow, state, name);
+      expect(selected(shadow)).toBe(workspace);
+      await expect.poll(() => shadow.querySelector(`.body ${drawn}`)).not.toBeNull();
+      // From another workspace of the open dock.
+      const other = workspace === 'page' ? 'issues' : 'page';
+      shadow.querySelector<HTMLElement>(`.ws [data-ws="${other}"]`)!.click();
+      openPanel(shadow, state, name);
+      expect(selected(shadow)).toBe(workspace);
+      await expect.poll(() => shadow.querySelector(`.body ${drawn}`)).not.toBeNull();
+    });
+  }
+
   it('moves to the right edge, and keeps the side and the size', () => {
     const { state, shadow } = setup();
     togglePanel(shadow, state);

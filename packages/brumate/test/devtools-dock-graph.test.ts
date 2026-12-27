@@ -236,7 +236,7 @@ describe('the Graph view', () => {
 
   it('shows nothing-to-draw for a graph without nodes, from a scope', () => {
     const root: Scope = { id: 1, k: 0, m: 'Empty_1', s: [], children: new Set() };
-    const shell = createShell('graph');
+    const shell = createShell('inspect');
     const ctx = {
       root: document.createElement('div').attachShadow({ mode: 'open' }),
       state: {},
