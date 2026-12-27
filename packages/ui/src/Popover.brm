@@ -138,6 +138,9 @@
   // the first write of a bound start value, opens nothing again.
   let shown = $signal(false);
   let run = $signal(0);
+  // Set while the queued turn of the client callback is the one to open it, after an #offscreen body
+  // hid it.
+  let queued = $signal(false);
   let layer = $signal<HTMLElement>();
 
   $setContext(LayerContext, { id: layerId });
@@ -306,8 +309,10 @@
     stopEscapeOutside(layerId);
     // A route that leaves keeps the markup of a portal, so the layer goes here.
     layer?.remove();
-    // An #offscreen body that hides runs this too, and runs the client callback again when it shows,
-    // which opens the overlay again if it is still wanted.
+    // An #offscreen body that hides runs this too. When it shows, it runs the effect and the client
+    // callback again, and the callback opens the overlay after the ones before it, if it is still
+    // wanted. An effect that opened it would not wait for them.
+    queued = true;
     shown = false;
     mounted = false;
     rested = false;
@@ -327,7 +332,11 @@
     // stops.
     let gone = false;
     queueLoad(() => {
-      if (!gone && wanted && !shown) {
+      if (gone) {
+        return;
+      }
+      queued = false;
+      if (wanted && !shown) {
         run += 1;
         leaving = false;
         return show(run, true);
@@ -340,7 +349,7 @@
   }, 'load');
 
   function change(next: boolean) {
-    if (next && shown) {
+    if (queued || (next && shown)) {
       return;
     }
     run += 1;

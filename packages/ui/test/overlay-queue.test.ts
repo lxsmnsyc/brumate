@@ -42,16 +42,40 @@ for (const kind of ['modal', 'popover'] as const) {
   });
 }
 
-it('opens both again when an #offscreen body around them hides and shows', async () => {
+// The top overlay is usable, Escape closes it and then the other, and nothing stays inert.
+async function closeBoth(page: Awaited<ReturnType<typeof mount>>) {
+  await page.waitFor(() => expect(document.activeElement).toBe(find('.second-dialog')));
+  expect(find('.second-dialog')!.closest('[inert]')).toBeNull();
+  press('Escape');
+  await page.waitFor(() => expect(find('.second')).toBeNull());
+  await page.waitFor(() => expect(document.activeElement).toBe(find('.first-dialog')));
+  expect(find('.first-dialog')!.closest('[inert]')).toBeNull();
+  press('Escape');
+  await page.waitFor(() => expect(find('.first')).toBeNull());
+  expect(document.querySelectorAll('[inert]')).toHaveLength(0);
+}
+
+for (const kind of ['modal', 'popover'] as const) {
+  it(`leaves a modal and a ${kind} usable after an #offscreen body around them shows again`, async () => {
+    const page = await mount(Queue, { kind });
+    unmount = page.unmount;
+    await page.waitFor(() => expect(document.activeElement).toBe(find('.second-dialog')));
+    page.get('.toggle').click();
+    await page.waitFor(() => expect(find('.first')).toBeNull());
+    expect(find('.second')).toBeNull();
+    page.get('.toggle').click();
+    await closeBoth(page);
+  });
+}
+
+it('opens a modal that was closed when its #offscreen body hid and showed', async () => {
   const page = await mount(Queue, { kind: 'modal' });
   unmount = page.unmount;
-  await page.waitFor(() => expect(find('.second-dialog')).not.toBeNull());
-  await wait(100);
+  await closeBoth(page);
   page.get('.toggle').click();
-  await page.waitFor(() => expect(find('.first')).toBeNull());
-  expect(find('.second')).toBeNull();
   page.get('.toggle').click();
-  // The queued open of each runs again.
-  await page.waitFor(() => expect(find('.first-dialog')).not.toBeNull());
-  await page.waitFor(() => expect(find('.second-dialog')).not.toBeNull());
+  await wait(50);
+  expect(find('.first')).toBeNull();
+  page.get('.open').click();
+  await page.waitFor(() => expect(document.activeElement).toBe(find('.first-dialog')));
 });

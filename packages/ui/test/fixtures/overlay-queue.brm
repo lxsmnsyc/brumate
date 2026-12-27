@@ -16,6 +16,7 @@
 <main class="page">
   <button class="remove" type="button" onClick=(() => (present = false))>Remove</button>
   <button class="toggle" type="button" onClick=(() => (visible = !visible))>Toggle</button>
+  <button class="open" type="button" onClick=(() => (first = true))>Open</button>
   #offscreen (visible) {
     <ModalOverlay class="first" isOpen=$bind(first)>
       <Modal>
