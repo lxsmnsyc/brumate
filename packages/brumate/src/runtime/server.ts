@@ -24,6 +24,7 @@ import {
   styleElement,
 } from './html.ts';
 import { MODIFIERS } from './events.ts';
+import { PAGE_END } from './page-end.ts';
 import { closesParagraph, firstTag } from '../nesting.ts';
 import type { Raw } from './html.ts';
 import {
@@ -3471,7 +3472,9 @@ function bundleUrls(
  * `#loading` bodies and promises in the state do not hold it up: they come
  * later, from `pending`. `renderToStream` puts the parts together. Use this
  * directly to send the response headers that server functions set before
- * the stream starts.
+ * the stream starts. A server that joins the parts itself writes
+ * `<!--b-page-end-->` after the first one, when that one has no `</html>` and
+ * `pending` sends more, so that client navigation can swap the page in.
  */
 export async function render<P>(
   Root: Component<P>,
@@ -4044,6 +4047,7 @@ export interface DocumentOptions extends RenderOptions {
 export type StreamOptions = DocumentOptions;
 
 const HTML = /<html[\s>]/i;
+const HTML_CLOSE = /<\/html\s*>/i;
 const HTML_TAG = /^<html((?:"[^"]*"|'[^']*'|[^>"'])*)>/i;
 const ATTRIBUTE_NAME = /([^\s"'<>/=]+)(?:=(?:"[^"]*"|'[^']*'|[^\s"'>]+))?/g;
 
@@ -4197,7 +4201,11 @@ async function writeParts(
   controller: ReadableStreamDefaultController<string>,
   cancelled: () => boolean = () => false,
 ): Promise<void> {
-  controller.enqueue(firstRender(parts.html, parts.head, parts.sheets, parts.state, options));
+  const first = firstRender(parts.html, parts.head, parts.sheets, parts.state, options);
+  // Client navigation swaps the page in once the first render is whole. It ends at `</html>`, and
+  // a render without one, whose response goes on, gets a mark of its own.
+  const open = parts.pending !== NOTHING_PENDING && !HTML_CLOSE.test(first);
+  controller.enqueue(open ? first + PAGE_END : first);
   if (parts.pending !== NOTHING_PENDING) {
     for await (const chunk of parts.pending) {
       if (cancelled()) {

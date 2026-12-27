@@ -119,6 +119,8 @@ These work anywhere:
 | `createContext(key)`                                                | The same as in `brumate/context`.                                                                                                         |
 | `setClientBundles(bundles)`                                         | Sets the bundles that a render names when its options pass none. The Vite plugin calls it in a server build. See `RenderOptions`.         |
 
+A server that joins the parts of `render` itself writes `<!--b-page-end-->` after the first part, when that part has no `</html>` and `pending` sends more. Client navigation swaps the page in there. `renderToStream`, `streamParts` and `handleRoute` write it. See [Page format](./page-format.md#loading).
+
 ### `RenderOptions`
 
 The options of `render`, and of every function that renders.

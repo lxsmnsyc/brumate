@@ -8,7 +8,7 @@ pnpm e2e
 
 ## Options
 
-- `--only website,todos,tracker,nitro,kit,ui,browser-async,scripts,transitions,printed` runs only these suites.
+- `--only website,todos,tracker,nitro,kit,ui,browser-async,scripts,transitions,printed,fragment` runs only these suites.
 - `--no-build` uses the builds that are there. By default it runs `pnpm build`, then the build of each suite.
 - `--headed` shows the browser.
 - `--install-browser` downloads Playwright's Chromium when no Chrome is found.
@@ -120,6 +120,11 @@ Each check is a named step. Any uncaught error, console error or failed request 
 - Raw HTML with `<html>` and `<body>` tags, in a `<button>`, in an `<li>`, or with a `<script>` stays in the state. The same HTML between markers shows that Chrome moves or changes it.
 - Raw HTML that copies the marker of a value, before or after it, leaves that value in the state, and the page reads no copy.
 - A `#try` whose `#loading` fails: in order, the `#catch` body replaces the whole body. Streamed, the page reads the value before the swap.
+
+`fragment` writes a small app whose root layout renders no `<html>` into `e2e/.output/fragment`, and serves its production build.
+
+- A client navigation to a page with `#loading` blocks keeps the layout, shows the fallbacks, then the bodies.
+- Going back before the bodies arrive drops them.
 
 ## Failures
 

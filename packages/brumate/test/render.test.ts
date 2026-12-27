@@ -166,8 +166,8 @@ describe('streaming', () => {
     expect(first.value).toMatch(
       /^<body><p>Hi<\/p><script b-state b-scopes b-next="1">function \$bR[^]*<\/script>/,
     );
-    // `end` is part of the first render too.
-    expect(first.value!.endsWith(`${scripts}</body>`)).toBe(true);
+    // `end` is part of the first render too. With no `</html>`, the mark of its end follows.
+    expect(first.value!.endsWith(`${scripts}</body><!--b-page-end-->`)).toBe(true);
 
     settle('later');
     const second = await reader.read();

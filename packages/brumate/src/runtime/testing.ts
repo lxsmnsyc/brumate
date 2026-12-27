@@ -15,6 +15,7 @@
 import type { ClientModule } from './client.ts';
 import { start } from './loader.ts';
 import { wholeNodes } from './nodes.ts';
+import { HTML_END } from './page-end.ts';
 import { handleRequest, render } from './server.ts';
 import type { Component, EntryMiddleware, RenderOptions, ServerErrorHandler } from './server.ts';
 
@@ -735,17 +736,25 @@ export function createVisit(options: VisitorOptions): Visit {
     history.replaceState(null, '', response.url);
     const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader();
     let html = '';
-    let end = -1;
+    let end: RegExpExecArray | null = null;
     let done = false;
-    while (end < 0 && !done) {
+    while (!end && !done) {
       // oxlint-disable-next-line no-await-in-loop -- The page arrives in pieces.
       const chunk = await reader.read();
       done = chunk.done;
       html += chunk.value ?? '';
-      end = html.search(/<\/html>/i);
+      // The pattern is global, and navigation of the page uses it too.
+      HTML_END.lastIndex = 0;
+      end = HTML_END.exec(html);
     }
-    const cut = end < 0 ? html.length : end + '</html>'.length;
-    const page = new DOMParser().parseFromString(html.slice(0, cut), 'text/html');
+    const cut = end ? end.index + end[0].length : html.length;
+    // happy-dom drops the comments of a page with no `<html>` or `<body>` tag, which mark its
+    // `#loading` blocks. A browser keeps them.
+    const first = html.slice(0, cut);
+    const page = new DOMParser().parseFromString(
+      /<(html|body)[\s>]/i.test(first) ? first : `<body>${first}`,
+      'text/html',
+    );
     for (const name of document.documentElement.getAttributeNames()) {
       document.documentElement.removeAttribute(name);
     }

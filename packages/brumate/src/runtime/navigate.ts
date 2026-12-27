@@ -16,6 +16,7 @@ import {
 import { loadOnce } from './skew.ts';
 import { HAS_PRINTED, HAS_SCRIPTS, HAS_STREAMS } from './features.ts';
 import { readPrinted } from './html.ts';
+import { HTML_END } from './page-end.ts';
 import { startTransition } from './view-transitions.ts';
 import { trustedHTML, trustedScript } from './trusted.ts';
 import { TRACE } from './trace-flag.ts';
@@ -754,9 +755,6 @@ function takePrefetched(url: string, requested: number): Promise<Response> | und
   return undefined;
 }
 
-// The end of the first render, which can be split across chunks.
-const HTML_END = /<\/html\s*>/gi;
-
 /** What the devtools learn of a navigation. See `DevtoolsHooks.navigated`. */
 export interface NavigationReport {
   url: string;
@@ -930,7 +928,7 @@ async function load(visit: Visit, trace?: RequestTrace): Promise<void> {
     return undefined;
   }
 
-  // The first render ends with </html>. What comes after it streams in later.
+  // What comes after the first render streams in later.
   let text = '';
   let end = -1;
   while (end === -1) {
