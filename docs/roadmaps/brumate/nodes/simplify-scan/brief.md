@@ -1,7 +1,8 @@
 ---
 id: simplify-scan
 title: Scan for removable code and list candidates with line counts
-status: active
+status: done
+spent: 430000
 priority: must
 type: chore
 story: simplify

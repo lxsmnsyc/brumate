@@ -1,7 +1,7 @@
 ---
 id: simplify-devtools
 title: Trim devtools, the test helpers and the workbench
-status: todo
+status: active
 priority: must
 type: refactor
 story: simplify
