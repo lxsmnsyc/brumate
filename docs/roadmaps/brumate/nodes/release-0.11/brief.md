@@ -59,6 +59,21 @@ depends_on:
   - on: ui-offscreen-overlays
     kind: hard
     why: a page with this bug has to be reloaded
+  - on: ui-overlays-open-together
+    kind: hard
+    why: the same fault on another path
+  - on: open-close-one-task
+    kind: hard
+    why: an overlay stays on the page after two quick presses
+  - on: portal-leftovers
+    kind: hard
+    why: content stays on the page after its owner has gone
+  - on: streamed-load-trigger
+    kind: hard
+    why: client code in streamed content does not run
+  - on: navigate-streamed-loading
+    kind: hard
+    why: streamed content never shows after a client navigation
   - on: browser-support
     kind: hard
     why: a must story of 0.11.0

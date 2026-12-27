@@ -1,7 +1,8 @@
 ---
 id: streamed-fallback-cleanup
 title: A fallback that the stream replaces runs its cleanups
-status: todo
+status: done
+spent: 533888
 priority: should
 type: fix
 early: false

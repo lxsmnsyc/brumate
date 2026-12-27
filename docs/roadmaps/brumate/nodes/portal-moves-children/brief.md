@@ -1,7 +1,8 @@
 ---
 id: portal-moves-children
 title: A portal that moves keeps the current values of its children
-status: todo
+status: done
+spent: 625077
 priority: should
 type: fix
 early: false

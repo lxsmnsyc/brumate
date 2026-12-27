@@ -1,7 +1,8 @@
 ---
 id: restart-before-core
 title: A page that stops and starts before the core loads keeps its stream
-status: todo
+status: done
+spent: 291367
 priority: should
 type: fix
 story:
