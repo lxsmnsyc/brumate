@@ -1,7 +1,8 @@
 ---
 id: simplify-ui-collections
 title: Trim the collection parts of @brumate/ui
-status: active
+status: done
+spent: 408019
 priority: must
 type: refactor
 story: simplify

@@ -1,7 +1,8 @@
 ---
 id: module-script-names
 title: A helper can read a name that script module imports
-status: active
+status: done
+spent: 461871
 priority: should
 type: fix
 early: false

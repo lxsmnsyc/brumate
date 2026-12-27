@@ -1,7 +1,8 @@
 ---
 id: simplify-ui-color-date
 title: Trim the color, date, time and number parts of @brumate/ui
-status: active
+status: done
+spent: 326591
 priority: must
 type: refactor
 story: simplify
