@@ -19,6 +19,7 @@ fulfilled_by:
 gate: false
 added: 2026-12-09
 owns:
+  - packages/*/test/**
   - packages/brumate/src/**
   - packages/ui/src/**
   - packages/language-core/src/**

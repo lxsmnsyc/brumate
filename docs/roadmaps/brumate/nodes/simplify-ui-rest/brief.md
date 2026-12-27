@@ -19,6 +19,7 @@ fulfilled_by:
 gate: false
 added: 2026-12-09
 owns:
+  - packages/ui/test/**
   - packages/ui/src/**
 shared:
   - packages/ui/package.json
