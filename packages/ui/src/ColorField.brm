@@ -60,7 +60,6 @@
   import { NumberFormatter, NumberParser } from '@internationalized/number';
   import {
     ColorPickerContext,
-    DisabledContext,
     FieldErrorContext,
     FormContext,
     GroupContext,
@@ -68,6 +67,7 @@
     LabelContext,
     TextContext,
   } from './contexts.ts';
+  import { inheritDisabled } from './internal/disabled.brm.ts';
   import {
     channelName,
     channelRange,
@@ -133,9 +133,7 @@
     children,
     ...rest
   } = $props<ColorFieldProps<T>>();
-  // A disabled Fieldset or Form disables the field too.
-  const disabledGiven = $getContext(DisabledContext, undefined);
-  const inheritedDisabled = disabledGiven ? $store(disabledGiven) : undefined;
+  const { inheritedDisabled } = inheritDisabled();
   const isDisabled = $memo(Boolean(ownDisabled || inheritedDisabled));
   let { value = null } = $props<ColorFieldProps<T>>();
 

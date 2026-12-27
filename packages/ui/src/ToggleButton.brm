@@ -42,7 +42,8 @@
     $toStore,
   } from 'brumate/signals';
   import Button from './Button.brm';
-  import { DisabledContext, ToggleButtonContext, ToggleGroupContext } from './contexts.ts';
+  import { ToggleButtonContext, ToggleGroupContext } from './contexts.ts';
+  import { inheritDisabled } from './internal/disabled.brm.ts';
   import { contextAttributes, slotProps } from './slots.ts';
 
   /**
@@ -60,9 +61,7 @@
   const groupGiven = $getContext(ToggleGroupContext, undefined);
   const group = groupGiven ? $store(groupGiven.state) : undefined;
   const attributes = $memo(contextAttributes(slotProps(context, slot)));
-  // A disabled Fieldset or Form disables the part too.
-  const disabledGiven = $getContext(DisabledContext, undefined);
-  const inheritedDisabled = disabledGiven ? $store(disabledGiven) : undefined;
+  const { inheritedDisabled } = inheritDisabled();
   // A disabled group disables every button, even one with isDisabled=(false).
   const disabled = $memo(
     Boolean(

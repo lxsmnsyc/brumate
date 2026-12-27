@@ -36,14 +36,12 @@
     $setContext,
     $signal,
     $toStore,
-    $getContext,
-    $store,
   } from 'brumate/signals';
   import {
-    DisabledContext,
     LabelContext,
     TextContext,
   } from './contexts.ts';
+  import { inheritDisabled } from './internal/disabled.brm.ts';
   import { described } from './description.brm.ts';
   import { onFormReset } from './fields.ts';
   import { TokenFieldContext, sameSegments, segmentsText } from './token-field.ts';
@@ -73,9 +71,7 @@
     children,
     ...rest
   } = $props<TokenFieldProps>();
-  // A disabled Fieldset or Form disables the field too.
-  const disabledGiven = $getContext(DisabledContext, undefined);
-  const inheritedDisabled = disabledGiven ? $store(disabledGiven) : undefined;
+  const { inheritedDisabled } = inheritDisabled();
   const isDisabled = $memo(Boolean(ownDisabled || inheritedDisabled));
   let { value = [] } = $props<TokenFieldProps>();
   let { ref } = $props<{ ref?: Bindable<HTMLDivElement | undefined> }>();

@@ -118,14 +118,11 @@
     disabled,
     disabled,
     pressed,
-    () => {},
-    () => {},
-    () => {},
-    () => {},
+    undefined,
+    undefined,
+    undefined,
+    undefined,
     () => listGiven?.setActive?.(id),
-    () => {},
-    () => {},
-    () => {},
   );
   // A SelectionIndicator inside marks the item while it is selected.
   const selection = $memo<SelectionIndicatorState>({ isSelected: selected });

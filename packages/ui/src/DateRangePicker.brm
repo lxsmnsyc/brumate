@@ -47,7 +47,6 @@
   import type { DatePickerState } from './calendar.ts';
   import {
     ButtonContext,
-    DisabledContext,
     FieldErrorContext,
     FormContext,
     GroupContext,
@@ -55,6 +54,7 @@
     OverlayTriggerContext,
     TextContext,
   } from './contexts.ts';
+  import { inheritDisabled } from './internal/disabled.brm.ts';
   import type { OverlayTriggerState } from './contexts.ts';
   import { dateSegments, formField } from './date-field.brm.ts';
   import { prevent } from 'brumate/events';
@@ -98,9 +98,7 @@
     children,
     ...rest
   } = $props<DateRangePickerProps<T>>();
-  // A disabled Fieldset or Form disables the field too.
-  const disabledGiven = $getContext(DisabledContext, undefined);
-  const inheritedDisabled = disabledGiven ? $store(disabledGiven) : undefined;
+  const { inheritedDisabled } = inheritDisabled();
   const isDisabled = $memo(Boolean(ownDisabled || inheritedDisabled));
   let { value = null } = $props<DateRangePickerProps<T>>();
   let { isOpen = false } = $props<DateRangePickerProps<T>>();

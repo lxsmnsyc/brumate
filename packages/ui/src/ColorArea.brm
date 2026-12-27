@@ -63,8 +63,8 @@
   } from './color.ts';
   import {
     ColorPickerContext,
-    DisabledContext,
   } from './contexts.ts';
+  import { inheritDisabled } from './internal/disabled.brm.ts';
   import { ColorThumbContext } from './color-thumb.ts';
   import type { ColorThumbState } from './color-thumb.ts';
   import { keyToValue } from './internal/channel-keys.ts';
@@ -127,9 +127,7 @@
     children,
     ...rest
   } = $props<ColorAreaProps>();
-  // A disabled Fieldset or Form disables the field too.
-  const disabledGiven = $getContext(DisabledContext, undefined);
-  const inheritedDisabled = disabledGiven ? $store(disabledGiven) : undefined;
+  const { inheritedDisabled } = inheritDisabled();
   const isDisabled = $memo(Boolean(ownDisabled || inheritedDisabled));
   let { value = '#ffffff' } = $props<ColorAreaProps>();
 

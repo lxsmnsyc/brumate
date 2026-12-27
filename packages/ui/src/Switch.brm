@@ -31,18 +31,16 @@
     $setContext,
     $signal,
     $toStore,
-    $getContext,
-    $store,
   } from 'brumate/signals';
   import { prevent } from 'brumate/events';
   import VisuallyHidden from './VisuallyHidden.brm';
   import { box } from './box.brm.ts';
   import {
-    DisabledContext,
     FieldErrorContext,
     LabelContext,
     TextContext,
   } from './contexts.ts';
+  import { inheritDisabled } from './internal/disabled.brm.ts';
   import { described } from './description.brm.ts';
   import { describedBy, onFormReset } from './fields.ts';
 
@@ -65,16 +63,12 @@
     children,
     ...rest
   } = $props<SwitchProps>();
-  // A disabled Fieldset or Form disables the field too.
-  const disabledGiven = $getContext(DisabledContext, undefined);
-  const inheritedDisabled = disabledGiven ? $store(disabledGiven) : undefined;
+  const { inheritedDisabled } = inheritDisabled();
   const isDisabled = $memo(Boolean(ownDisabled || inheritedDisabled));
   let { isSelected = false } = $props<SwitchProps>();
   // The state that a reset of the form gives back.
   let initial = $signal(isSelected);
   const inputId = $id();
-
-  const disabled = $memo(isDisabled);
 
   // The children can hold a Text with `slot="description"` and a FieldError. The input names
   // them in aria-describedby, and the error only while the switch is invalid.
@@ -116,7 +110,7 @@
     onKeyUp,
     onFocusIn,
     onFocusOut,
-  } = box(disabled);
+  } = box(isDisabled);
 
   // The click of a read-only box, which the wrapper prevents.
   function keep() {}

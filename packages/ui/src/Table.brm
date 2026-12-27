@@ -62,7 +62,7 @@
     $store,
     $toStore,
   } from 'brumate/signals';
-  import { DisabledContext } from './contexts.ts';
+  import { inheritDisabled } from './internal/disabled.brm.ts';
   import { store } from 'brumate/store';
   import { prevent } from 'brumate/events';
   import {
@@ -146,8 +146,7 @@
   const tableWidth = $memo(resizedWidth > 0 ? `${resizedWidth}px` : '100%');
   const hasAction = $isPassed(onRowAction);
   // A disabled Fieldset or Form disables the rows too.
-  const disabledGiven = $getContext(DisabledContext, undefined);
-  const inheritedDisabled = disabledGiven ? $store(disabledGiven) : undefined;
+  const { inheritedDisabled } = inheritDisabled();
   const isDisabled = $memo(Boolean(inheritedDisabled));
   const tableId = $id();
   let root = $signal<HTMLElement>();

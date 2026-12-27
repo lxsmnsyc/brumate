@@ -136,14 +136,12 @@
     disabled,
     disabled,
     pressed,
-    () => {},
-    () => {},
-    () => {},
-    () => {},
+    undefined,
+    undefined,
+    undefined,
+    undefined,
     hoverStarted,
     hoverEnded,
-    () => {},
-    () => {},
   );
 </script>
 

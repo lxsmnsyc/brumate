@@ -55,8 +55,8 @@
   } from './color.ts';
   import {
     ColorPickerContext,
-    DisabledContext,
   } from './contexts.ts';
+  import { inheritDisabled } from './internal/disabled.brm.ts';
   import { ColorThumbContext } from './color-thumb.ts';
   import type { ColorThumbState } from './color-thumb.ts';
   import { LabelContext } from './contexts.ts';
@@ -104,9 +104,7 @@
     children,
     ...rest
   } = $props<ColorSliderProps>();
-  // A disabled Fieldset or Form disables the field too.
-  const disabledGiven = $getContext(DisabledContext, undefined);
-  const inheritedDisabled = disabledGiven ? $store(disabledGiven) : undefined;
+  const { inheritedDisabled } = inheritDisabled();
   const isDisabled = $memo(Boolean(ownDisabled || inheritedDisabled));
   let { value = '#000000' } = $props<ColorSliderProps>();
 
