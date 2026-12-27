@@ -1,7 +1,8 @@
 ---
 id: skipped-view-transition
 title: A skipped view transition logs no error
-status: active
+status: done
+spent: 76985
 priority: should
 type: fix
 early: false
