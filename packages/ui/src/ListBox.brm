@@ -68,14 +68,10 @@
     focusedItem,
     isTyping,
     readItemKey,
-    keysBetween,
-    keysIn,
     getKeyMovement,
     moveFrom,
-    nextSelection,
     passFocus,
     getShiftRange,
-    sameKeys,
     setRange,
     trackFocusIn,
     trackFocusOut,
@@ -84,7 +80,14 @@
   import { FieldInputContext } from './contexts.ts';
   import { DEFAULT_LOCALE, LocaleContext } from './locale.ts';
   import { VirtualizerContext } from './virtualizer.ts';
-  import { findEnabledKeys, focusKeyIn, keyAfter, typeaheadWindowed } from './windowed.ts';
+  import {
+    commitKeys,
+    listKeys,
+    listEnabledKeys,
+    selectInRange,
+    sendItemAction,
+  } from './internal/collection.ts';
+  import { focusKeyIn, keyAfter, typeaheadWindowed } from './windowed.ts';
 
   /**
    * A list of options that the user selects from. Its items
@@ -148,49 +151,19 @@
   const listId = $id();
 
   function setSelection(next: Key[]) {
-    if (!sameKeys(next, chosen)) {
-      const before = selectedKeys;
-      selectedKeys = next;
-      // The setter of a bound value may keep other keys, or none.
-      if (!sameKeys(selectedKeys, before)) {
-        onSelectionChange?.(selectedKeys);
-      }
-    }
+    commitKeys(next, chosen, () => selectedKeys, (keys) => (selectedKeys = keys), onSelectionChange);
   }
 
-  /** The keys of the items, in order. */
-  function order(): Key[] {
-    const keys: Key[] = [];
-    for (const one of items ?? []) {
-      keys.push(one.id);
-    }
-    return keys;
-  }
-
-  /** The keys of the options that can take focus. A windowed list reads its data, not the page. */
+  /** The keys of the options that can take focus. */
   function enabledKeys(element: HTMLElement): Key[] {
-    if (windowHeight) {
-      return findEnabledKeys(element, 'option', order(), disabledKeys);
-    }
-    const keys: Key[] = [];
-    for (const option of enabledItems(element, 'option')) {
-      keys.push(readItemKey(option)!);
-    }
-    return keys;
-  }
-
-  /** The keys of the options from the anchor to a key, in order, that can take focus. */
-  function keysFrom(element: HTMLElement, anchor: Key, to: Key): Key[] {
-    return windowHeight
-      ? keysIn(enabledKeys(element), anchor, to)
-      : keysBetween(enabledItems(element, 'option'), anchor, to);
+    return listEnabledKeys(element, 'option', items, disabledKeys, windowHeight);
   }
 
   /** Focuses the option of a key. A windowed list may not render it, so it scrolls it into view. */
   function focusKey(key: Key | undefined) {
     const element = ref as HTMLElement | undefined;
     if (element && key !== undefined) {
-      focusKeyIn(element, 'option', order(), key, windowHeight, focusItem);
+      focusKeyIn(element, 'option', listKeys(items), key, windowHeight, focusItem);
     }
   }
 
@@ -199,24 +172,20 @@
       givenState?.select!(key);
       return;
     }
-    const element = ref as HTMLElement | undefined;
-    const range = element ? getShiftRange(element) : undefined;
-    const shift = Boolean(element && request.shift && range);
-    setSelection(
-      nextSelection(chosen, key, {
+    selectInRange(
+      ref as HTMLElement | undefined,
+      chosen,
+      key,
+      request,
+      {
         mode,
         behavior: selectionBehavior,
         disallowEmpty: disallowEmptySelection,
-        request: { ...request, shift },
-        range: shift ? keysFrom(element!, range!.anchor, key) : undefined,
-        previousRange: shift ? keysFrom(element!, range!.anchor, range!.end) : undefined,
         disabled: disabledKeys,
-      }),
+      },
+      enabledKeys,
+      setSelection,
     );
-    if (element) {
-      // Shift moves the end of the range, and any other selection starts a new one.
-      setRange(element, shift ? range!.anchor : key, key);
-    }
   }
 
   function action(key: Key) {
@@ -294,7 +263,7 @@
         targetKey = keyAfter(
           element,
           'option',
-          order(),
+          listKeys(items),
           enabledKeys(element),
           key,
           movement,
@@ -326,11 +295,7 @@
     }
     if (event.key === 'Enter' && key !== undefined) {
       // An item with `onAction` of its own acts too, as the list does with `onAction`.
-      const itemActs = current!.hasAttribute('data-action');
-      if (hasAction || itemActs) {
-        if (itemActs) {
-          current!.dispatchEvent(new CustomEvent('itemaction', { bubbles: false }));
-        }
+      if (sendItemAction(current!) || hasAction) {
         action(key);
       } else {
         select(key, { shift: false, toggle: !replace });

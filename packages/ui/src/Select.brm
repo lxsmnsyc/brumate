@@ -72,6 +72,7 @@
   import type { OverlayTriggerState } from './contexts.ts';
   import { described } from './description.brm.ts';
   import { describedBy, isFirstInvalid, parseMessages, onFormReset } from './fields.ts';
+  import { findByKey } from './internal/collection.ts';
 
   /**
    * A field that picks one item from a list. It holds a
@@ -166,15 +167,7 @@
 
   /** Keeps the text of an item, which the SelectValue shows. */
   function remember(key: Key | null) {
-    let found: HTMLElement | undefined;
-    if (key !== null) {
-      for (const element of items()) {
-        if (readItemKey(element) === key) {
-          found = element;
-          break;
-        }
-      }
-    }
+    const found = key === null ? undefined : findByKey(items(), key);
     selectedText = (found && textOfItem(found)) || undefined;
     textKey = key;
   }
@@ -225,13 +218,7 @@
         enabled.push(item);
       }
     }
-    let at = -1;
-    for (const [index, item] of enabled.entries()) {
-      if (readItemKey(item) === selectedKey) {
-        at = index;
-        break;
-      }
-    }
+    const at = enabled.indexOf(findByKey(enabled, selectedKey)!);
     let next: HTMLElement | undefined;
     if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
       // With nothing selected, both keys select the first item.

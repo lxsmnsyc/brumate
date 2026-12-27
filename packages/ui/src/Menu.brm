@@ -63,11 +63,11 @@
     getKeyMovement,
     moveFrom,
     nextSelection,
-    sameKeys,
     typeahead,
   } from './collection.ts';
   import { DialogContext, DisabledContext, FieldInputContext } from './contexts.ts';
   import { DEFAULT_LOCALE, LocaleContext } from './locale.ts';
+  import { commitKeys } from './internal/collection.ts';
   import { warnUnnamedMenu } from './context-menu.ts';
   import { MENU_ITEMS, MenuContext, MenuTriggerContext, SubmenuContext } from './menu.ts';
   import type { MenuState } from './menu.ts';
@@ -135,14 +135,7 @@
         request: { shift: false, toggle: true },
         disabled: disabledKeys,
       });
-      if (!sameKeys(next, selectedKeys)) {
-        const before = selectedKeys;
-        selectedKeys = next;
-        // The setter of a bound value may keep other keys, or none.
-        if (!sameKeys(selectedKeys, before)) {
-          onSelectionChange?.(selectedKeys);
-        }
-      }
+      commitKeys(next, selectedKeys, () => selectedKeys, (keys) => (selectedKeys = keys), onSelectionChange);
     }
     onAction?.(key);
     if (shouldCloseOnSelect ?? selectionMode !== 'multiple') {

@@ -2,7 +2,7 @@
   import type { AsProps, AsTarget, TargetElement } from './as.ts';
   import type { Bindable } from 'brumate/signals';
   import type { DragItem, DropTarget, ReorderEvent } from './drop.ts';
-  import type { Key, ListBoxState, Movement, SelectionBehavior, SelectionMode, SelectionRequest } from './collection.ts';
+  import type { Key, ListBoxState, SelectionBehavior, SelectionMode, SelectionRequest } from './collection.ts';
 
   export interface GridListOwnProps<V extends { id: Key } = { id: Key }, T extends AsTarget = 'div'> {
     /** The element, bound with `ref=$bind(signal)`. */
@@ -65,22 +65,30 @@
     findItems,
     isTyping,
     readItemKey,
-    keysBetween,
-    keysIn,
-    getLastFocused,
     moveFrom,
-    nextSelection,
+    getKeyMovement,
+    passFocus,
     getShiftRange,
-    sameKeys,
     setLastFocused,
     setRange,
     textOfItem,
     typeahead,
   } from './collection.ts';
   import { DEFAULT_LOCALE, LocaleContext } from './locale.ts';
-  import { tabbables } from './overlay.ts';
+  import {
+    commitKeys,
+    findRow,
+    isField,
+    findByKey,
+    listKeys,
+    listEnabledKeys,
+    moveAcross,
+    selectInRange,
+    sendItemAction,
+    tabOut,
+  } from './internal/collection.ts';
   import { VirtualizerContext } from './virtualizer.ts';
-  import { findEnabledKeys, focusKeyIn, keyAfter, typeaheadWindowed } from './windowed.ts';
+  import { focusKeyIn, keyAfter, typeaheadWindowed } from './windowed.ts';
 
   /**
    * A list of rows that can hold buttons, checkboxes and links. Its items are GridListItem
@@ -144,62 +152,29 @@
   const gridId = $id();
 
   function setSelection(next: Key[]) {
-    if (!sameKeys(next, selectedKeys)) {
-      const before = selectedKeys;
-      selectedKeys = next;
-      // The setter of a bound value may keep other keys, or none.
-      if (!sameKeys(selectedKeys, before)) {
-        onSelectionChange?.(selectedKeys);
-      }
-    }
+    commitKeys(next, selectedKeys, () => selectedKeys, (keys) => (selectedKeys = keys), onSelectionChange);
   }
 
-  /** The keys of the items, in order. */
-  function order(): Key[] {
-    const keys: Key[] = [];
-    for (const one of items ?? []) {
-      keys.push(one.id);
-    }
-    return keys;
-  }
-
-  /** The keys of the rows that can take focus. A windowed list reads its data, not the page. */
+  /** The keys of the rows that can take focus. */
   function enabledKeys(element: HTMLElement): Key[] {
-    if (windowHeight) {
-      return findEnabledKeys(element, 'row', order(), disabledKeys);
-    }
-    const keys: Key[] = [];
-    for (const row of enabledItems(element, 'row')) {
-      keys.push(readItemKey(row)!);
-    }
-    return keys;
-  }
-
-  /** The keys of the rows from the anchor to a key, in order, that can take focus. */
-  function keysFrom(element: HTMLElement, anchor: Key, to: Key): Key[] {
-    return windowHeight
-      ? keysIn(enabledKeys(element), anchor, to)
-      : keysBetween(enabledItems(element, 'row'), anchor, to);
+    return listEnabledKeys(element, 'row', items, disabledKeys, windowHeight);
   }
 
   function select(key: Key, request: SelectionRequest) {
-    const element = ref as HTMLElement | undefined;
-    const range = element ? getShiftRange(element) : undefined;
-    const shift = Boolean(element && request.shift && range);
-    setSelection(
-      nextSelection(selectedKeys, key, {
+    selectInRange(
+      ref as HTMLElement | undefined,
+      selectedKeys,
+      key,
+      request,
+      {
         mode: selectionMode,
         behavior: selectionBehavior,
         disallowEmpty: disallowEmptySelection,
-        request: { ...request, shift },
-        range: shift ? keysFrom(element!, range!.anchor, key) : undefined,
-        previousRange: shift ? keysFrom(element!, range!.anchor, range!.end) : undefined,
         disabled: disabledKeys,
-      }),
+      },
+      enabledKeys,
+      setSelection,
     );
-    if (element) {
-      setRange(element, shift ? range!.anchor : key, key);
-    }
   }
 
   function action(key: Key) {
@@ -227,15 +202,7 @@
 
   function rowWith(key: Key): HTMLElement | undefined {
     const element = ref as HTMLElement | undefined;
-    if (!element) {
-      return undefined;
-    }
-    for (const item of findItems(element, 'row')) {
-      if (readItemKey(item) === key) {
-        return item;
-      }
-    }
-    return undefined;
+    return element && findByKey(findItems(element, 'row'), key);
   }
 
   /** Where a drop can go from the keys: before each row that does not move, and after the last. */
@@ -344,7 +311,7 @@
     }
     const keyDownNow = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement;
-      const row = findRow(target);
+      const row = findRow(element, target);
       if (!row || event.defaultPrevented) {
         return;
       }
@@ -384,7 +351,7 @@
       return undefined;
     }
     function dragStart(event: DragEvent) {
-      const row = findRow(event.target);
+      const row = findRow(element, event.target);
       const key = row ? readItemKey(row) : undefined;
       if (!row || key === undefined || !event.dataTransfer || disabledKeys.includes(key)) {
         return;
@@ -406,7 +373,7 @@
     }
     /** Where a drop at the event goes: by the row under it, unless the row moves. */
     function targetAt(event: DragEvent): DropTarget | undefined {
-      const row = findRow(event.target);
+      const row = findRow(element, event.target);
       const key = row ? readItemKey(row) : undefined;
       if (!row || key === undefined || dragging.includes(key)) {
         return undefined;
@@ -488,42 +455,14 @@
   });
   $setContext(ListBoxContext, { state: $toStore(listState), select, action, startDrag });
 
-  function findRow(target: EventTarget | null) {
-    const element = ref as HTMLElement | undefined;
-    const row = (target as Element | null)?.closest?.('[role=row][data-key]') as HTMLElement | null;
-    return row && element?.contains(row) && row.closest('[data-collection]') === element
-      ? row
-      : undefined;
-  }
-
   function focused(event: FocusEvent) {
-    const element = ref as HTMLElement | undefined;
     // The list passes its focus on to a row.
-    if (element && event.target === element && document.activeElement === element) {
-      const rendered = enabledItems(element, 'row');
-      const last = getLastFocused(element);
-      let target: HTMLElement | undefined;
-      for (const row of rendered) {
-        if (last !== undefined && readItemKey(row) === last) {
-          target = row;
-          break;
-        }
-      }
-      if (!target) {
-        for (const row of rendered) {
-          if (row.getAttribute('aria-selected') === 'true') {
-            target = row;
-            break;
-          }
-        }
-      }
-      focusItem(target ?? rendered[0]);
-    }
+    passFocus(ref as HTMLElement | undefined, event, 'row');
   }
 
   function focusIn(event: FocusEvent) {
     const element = ref as HTMLElement | undefined;
-    const row = findRow(event.target);
+    const row = findRow(element, event.target);
     if (element && row) {
       // While a row has focus, Tab leaves the list rather than stopping at it.
       element.tabIndex = -1;
@@ -542,23 +481,6 @@
     }
   }
 
-  /** Left and Right: through the controls of the row and back to the row. */
-  function across(row: HTMLElement, target: HTMLElement, forward: boolean) {
-    const stops = [row, ...tabbables(row)];
-    const at = stops.indexOf(target);
-    focusItem(stops[(at + (forward ? 1 : -1) + stops.length) % stops.length]);
-  }
-
-  /** True for a text field in a row, which keeps its own keys. */
-  function isField(target: HTMLElement, row: HTMLElement): boolean {
-    return (
-      target !== row &&
-      (/^(TEXTAREA|SELECT)$/.test(target.tagName) ||
-        (target instanceof HTMLInputElement &&
-          !/^(checkbox|radio|button|submit|reset)$/.test(target.type)))
-    );
-  }
-
   /** The items with their keys, which typeahead reads. */
   function getRows() {
     const rows: { key: Key; item: V }[] = [];
@@ -572,14 +494,14 @@
   function focusKey(key: Key | undefined) {
     const element = ref as HTMLElement | undefined;
     if (element && key !== undefined) {
-      focusKeyIn(element, 'row', order(), key, windowHeight, focusItem);
+      focusKeyIn(element, 'row', listKeys(items), key, windowHeight, focusItem);
     }
   }
 
   function keyDown(event: KeyboardEvent) {
     const element = ref as HTMLElement | undefined;
     const target = event.target as HTMLElement;
-    const row = findRow(target);
+    const row = findRow(element, target);
     if (!element || !row) {
       return;
     }
@@ -615,29 +537,14 @@
       return;
     }
     if (event.key === 'Tab') {
-      // Tab leaves the list: the browser moves on from its last control, or back from the list.
-      const all = tabbables(element);
-      if (event.shiftKey) {
-        element.focus({ preventScroll: true });
-      } else if (all.length > 0) {
-        all.at(-1)!.focus({ preventScroll: true });
-      }
+      tabOut(element, event.shiftKey);
       return;
     }
-    let movement: Movement | undefined;
-    if (event.key === 'ArrowDown') {
-      movement = 'next';
-    } else if (event.key === 'ArrowUp') {
-      movement = 'previous';
-    } else if (!typing && event.key === 'Home') {
-      movement = 'first';
-    } else if (!typing && event.key === 'End') {
-      movement = 'last';
-    } else if (event.key === 'PageDown') {
-      movement = 'pageDown';
-    } else if (event.key === 'PageUp') {
-      movement = 'pageUp';
-    }
+    // A field keeps Home and End.
+    const movement =
+      typing && (event.key === 'Home' || event.key === 'End')
+        ? undefined
+        : getKeyMovement(event.key, 'vertical', 'ltr');
     if (movement) {
       // Home and End do not scroll the page. The markup prevents the other keys.
       event.preventDefault();
@@ -647,7 +554,7 @@
       }
       let nextKey: Key | undefined;
       if (windowHeight && key !== undefined) {
-        nextKey = keyAfter(element, 'row', order(), enabledKeys(element), key, movement, windowHeight);
+        nextKey = keyAfter(element, 'row', listKeys(items), enabledKeys(element), key, movement, windowHeight);
         focusKey(nextKey);
       } else {
         const next = moveFrom(element, rendered, row, movement, false);
@@ -668,7 +575,7 @@
       return;
     }
     if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
-      across(row, target, (event.key === 'ArrowRight') !== rtl);
+      moveAcross(row, target, (event.key === 'ArrowRight') !== rtl);
       return;
     }
     // Ctrl+A and Escape work from the controls of a row too.
@@ -702,11 +609,7 @@
     }
     if (event.key === 'Enter' && key !== undefined) {
       // A row with `onAction` of its own acts too, as the list does with `onAction`.
-      const rowActs = row.hasAttribute('data-action');
-      if (hasAction || rowActs) {
-        if (rowActs) {
-          row.dispatchEvent(new CustomEvent('itemaction', { bubbles: false }));
-        }
+      if (sendItemAction(row) || hasAction) {
         action(key);
       } else {
         select(key, { shift: false, toggle: !replace });
