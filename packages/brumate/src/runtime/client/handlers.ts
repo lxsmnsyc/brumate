@@ -128,7 +128,11 @@ export function callable(value: unknown, seen: Set<object>): unknown {
     if (Array.isArray(value) || prototype === Object.prototype || prototype === null) {
       const record = value as Record<string, unknown>;
       for (const key of Object.keys(record)) {
-        record[key] = callable(record[key], seen);
+        const next = callable(record[key], seen);
+        // A frozen object that holds a store has nothing to change, and cannot be written.
+        if (!HAS_STORES || next !== record[key]) {
+          record[key] = next;
+        }
       }
       // The parts of a merged handler.
       if (PARTS in record) {

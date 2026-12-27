@@ -899,6 +899,14 @@ export class Context {
     }
   }
 
+  /**
+   * The scope that holds what the markup of `from` inserts now: that of the component which
+   * renders the children of `from`, or undefined when no component does.
+   */
+  slotHolder(from: ScopeId | undefined): ScopeId | undefined {
+    return findLastInserted(this.root.inserted, from)?.at;
+  }
+
   /** The tag of the element where the children that render now are inserted, for spacers. */
   spacerTag(): string {
     return this.root.inserted.at(-1)?.tag ?? 'div';
