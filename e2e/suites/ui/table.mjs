@@ -50,4 +50,28 @@ export async function steps({ page, url, step }) {
         'mars,earth,mercury / moons descending',
     );
   });
+  await step('Table: a #for of rows in a tbody updates after a click', async () => {
+    // The step above sorted by moons, descending, which moved these rows too. A click reverses it.
+    await page.locator('.planet-moons-column').click();
+    await page.waitForFunction(
+      () =>
+        document.querySelector('.planet-list').textContent.replaceAll(/\s/g, '') ===
+        'MercuryEarthMars',
+    );
+    // The markers of the block are in the tbody, one start for one end. With two parents, the
+    // block finds no end marker ("Missing end marker").
+    const markers = await page.evaluate(() => {
+      const nodes = [...document.querySelector('.planet-list tbody').childNodes];
+      const comments = nodes.filter((node) => node.nodeType === Node.COMMENT_NODE);
+      return {
+        start: comments.filter((node) => /^b\d/.test(node.data)).length,
+        end: comments.filter((node) => node.data === '/b').length,
+      };
+    });
+    assert(markers.start > 0, 'the tbody has no block marker');
+    assert(
+      markers.start === markers.end,
+      `the tbody has ${markers.start} start and ${markers.end} end markers`,
+    );
+  });
 }

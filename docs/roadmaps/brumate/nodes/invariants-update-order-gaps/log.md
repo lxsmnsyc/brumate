@@ -1,0 +1,24 @@
+# Log: invariants-update-order-gaps
+
+- The brief and the node folder exist on `main` only. The branch started from `feat/invariants` (d34258b5), so this folder holds `log.md` and `outcome.md` and no brief.
+- Work did not exist before: the folder `update-order-gaps/` was new. The loader of pages is the one of `update-order/support.ts` (`loadPages`, imported) for the gate, spread and memo error pages, and `block-machines/harness.ts` (`prepare`, `open`, `gate`) for the loading memo.
+- `code-loads.test.ts` has its own page loader. `loadPages` fixes the `load` function of the loader, and the test needs a delay for each module and a count of loads.
+- Handler start order and code loads on a page are guarded twice, so a single mutation survives. `handlers.ts` gates every handler on `codeReady()` (all page code, the eager client code decision), and `lastHandler` chains the starts. With the chain removed, order still holds because every handler waits for the same promise. The mutation `no codeReady` plus `no lastHandler` is caught. The same for code loads: `boot.ts` `loadModule` and `code.ts` `loadModule` each cache, and only the removal of both is caught. `calls.test.ts` reaches `call` and `callNow` without a page, and each single mutation there is caught.
+- A memo that reads a memo that loads computes once at the start of a load, with the value it already holds, and once when the load arrives. The decisions say the memo "keeps its old value and is pending", so the extra compute with the old value is not a violation. The property allows it and checks that it never writes a new value. Without a `#loading` body the browser does not compute the memo when the page resumes. With a `#loading` body around the read it computes once at resume.
+- A held error shows through a handler that reads in `try`/`catch`, not through `#try` markup. `#try` stays caught until `reset` (BLK rules, covered by `block-machines`), which would mix two machines.
+- Counterexample 1 (spread): the first update of a spread after a resume does not know the names that the server rendered, so a name that the spread drops stays in the child. Found by the property with a generated initial spread (seed 20261209, shrunk to `{a: 0}` then `{}`). Pinned as a fixed `it.fails`. The generated property starts from an empty server spread.
+- Counterexample 2 (calls): a call whose code fails to load, made while an earlier call still waits for its code, holds an unhandled rejection until the earlier call has started. Node prints `PromiseRejectionHandledWarning` for it, and a browser fires `unhandledrejection` then `rejectionhandled`. The dev tools listen for `unhandledrejection`. Pinned as a fixed `it.fails`. The properties collect these rejections with `collectRejections`, which swaps the `unhandledRejection` listeners of the process for the step. The warnings that Node prints stay in the output of `calls.test.ts`.
+- Shrinking a page property takes minutes (each case compiles a page): a failing generated page property can hit the 300 s timeout and then print `Cannot find module` for pages that were removed. Read the first `Shrunk case` line.
+- Mutations (applied to `src/runtime`, reverted with `git checkout -- <path>`):
+  - `references.ts` `call`: remove the `lastCall` chain: caught by `calls.test.ts`.
+  - `references.ts` `callNow`: drop `waiting === 0`: caught by `calls.test.ts`.
+  - `code.ts` `loadModule`: do not store the promise: caught by `calls.test.ts` (loaded twice); `code-loads.test.ts` survives it alone.
+  - `boot.ts` `loadModule` cache removed together with `code.ts`: caught by `code-loads.test.ts` (count 2).
+  - `handlers.ts` remove the `lastHandler` chain: survives alone. With `codeReady()` removed as well: caught by `code-loads.test.ts` (order `[0, 2]` for clicks `[2, 0]`).
+  - `props.ts` `spreadProps`: never reset dropped names: caught by `spread.test.ts`.
+  - `props.ts` `spreadProps`: do not skip names after the spread: caught by `spread.test.ts`.
+  - `updates.ts` `gate`: no pass for the first value after a held error: caught by `gate.test.ts`.
+  - `updates.ts` `gate`: ignore the guard: caught by `gate.test.ts`.
+  - `updates.ts` `hold`: do not write the error: caught by `gate.test.ts` and `memo-errors.test.ts`.
+  - `updates.ts` `asyncMemo` `settle`: do not check the latest load: caught by `memo-errors.test.ts`.
+- Review fixes: page properties of `gate.test.ts` and `memo-errors.test.ts` capped at 100 cases (93 s and 70 s at `FC_RUNS=2000`). `code-loads.test.ts` got a second page case, `Mid` files that write children for a `Wrap` that has the handler: removing `lastHandler` alone is now caught (clicks `[1]`, `[0, 1]` start as `[1, 1, 0]`). The `boot.ts` cache alone stays unseen, a simplification candidate.

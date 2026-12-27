@@ -28,6 +28,8 @@ describe('markup that the HTML parser closes or moves', () => {
     ['<table><div>x</div></table>', '<div> cannot be inside <table>'],
     ['<table><tbody><div>x</div></tbody></table>', '<div> cannot be inside <tbody>'],
     ['<table><tr><span>x</span></tr></table>', '<span> cannot be inside <tr>'],
+    ['<table><tbody><col></tbody></table>', '<col> cannot be inside <tbody>'],
+    ['<table><tbody><tbody></tbody></tbody></table>', '<tbody> cannot be inside <tbody>'],
   ])('reports %s', (markup, message) => {
     const error = failure(markup);
     expect(error).toContain(message);
@@ -45,14 +47,90 @@ describe('markup that the HTML parser closes or moves', () => {
     '<a href="/a"><button>x</button></a>',
     '<form><button>x</button></form><form></form>',
     '<table><caption><div>x</div></caption><thead><tr><th>a</th></tr></thead><tbody><tr><td><div>x</div><p>y</p></td></tr></tbody></table>',
-    '<table>#for (row of [1]) {\n<tr><td>{row}</td></tr>\n}</table>',
-    '<table><form></form><tr><td></td></tr></table>',
+    '<table><tbody>#for (row of [1]) {\n<tr><td>{row}</td></tr>\n}</tbody></table>',
+    '<table><form></form><tbody><tr><td></td></tr></tbody></table>',
+    '<table><colgroup><col></colgroup><tbody><tr><td></td></tr></tbody></table>',
+    '<select><option>a</option><optgroup><option>b</option></optgroup>#if (true) {\n<option>c</option>\n}</select>',
+    '<table><tbody><tr><td><table><tbody><tr><td></td></tr></tbody></table></td></tr></tbody></table>',
+    '<ruby>a<rt>b</rt><rp>c</rp></ruby>',
+    '<ruby><rtc><rp>a</rp><rt>b</rt></rtc></ruby>',
+    '<select><template><select></select></template></select>',
     '<dl><dt>a</dt><dd>b</dd><dt>c</dt></dl>',
     '<h1>a</h1><h2>b</h2><h2><span>c</span></h2>',
     '<p><b><i>x</i></b></p><div>y</div>',
     '<ul><li><a href="/">x</a><ul><li>y</li></ul></li></ul>',
   ])('stays silent for %s', (markup) => {
     expect(failure(markup)).toBeUndefined();
+  });
+
+  // A `<span>` is no fix for these, so their message does not offer one.
+  it.each([
+    ['<table><colgroup><span></span></colgroup></table>', '<span> cannot be inside <colgroup>'],
+    ['<table><tbody><tr><td><td>x</td></td></tr></tbody></table>', '<td> cannot be inside <td>'],
+    ['<table><tbody><tr><td><th>x</th></td></tr></tbody></table>', '<th> cannot be inside <td>'],
+    ['<table><tbody><tr><th><td>x</td></th></tr></tbody></table>', '<td> cannot be inside <th>'],
+    ['<table><tbody><tr><td><tr></tr></td></tr></tbody></table>', '<tr> cannot be inside <td>'],
+    [
+      '<table><tbody><tr><td><tbody></tbody></td></tr></tbody></table>',
+      '<tbody> cannot be inside <td>',
+    ],
+    ['<table><tbody><tr><td><col></td></tr></tbody></table>', '<col> cannot be inside <td>'],
+    ['<table><caption><tr></tr></caption></table>', '<tr> cannot be inside <caption>'],
+    ['<table><colgroup><td></td></colgroup></table>', '<td> cannot be inside <colgroup>'],
+    ['<select><option>a<option>b</option></option></select>', '<option> cannot be inside <option>'],
+    [
+      '<select><option>a<optgroup></optgroup></option></select>',
+      '<optgroup> cannot be inside <option>',
+    ],
+    [
+      '<select><optgroup><optgroup></optgroup></optgroup></select>',
+      '<optgroup> cannot be inside <optgroup>',
+    ],
+    [
+      '<select><option>a</option>#if (true) {\n<select></select>\n}</select>',
+      '<select> cannot be inside <select>',
+    ],
+    ['<ruby>a<rt>b<rt>c</rt></rt></ruby>', '<rt> cannot be inside <rt>'],
+    ['<ruby>a<rt>b<rp>c</rp></rt></ruby>', '<rp> cannot be inside <rt>'],
+    ['<ruby>a<rp>b<rt>c</rt></rp></ruby>', '<rt> cannot be inside <rp>'],
+    ['<ruby><rb>a<rt>b</rt></rb></ruby>', '<rt> cannot be inside <rb>'],
+    ['<ruby><rtc>a<rb>b</rb></rtc></ruby>', '<rb> cannot be inside <rtc>'],
+  ])('reports %s without <span> advice', (markup, message) => {
+    const error = failure(markup);
+    expect(error).toContain(message);
+    expect(error).toContain('[BRM185]');
+    expect(error).not.toContain('as="span"');
+  });
+
+  // Parts that the parser keeps in the table but wraps, and so splits the markers of a block.
+  it.each([
+    ['<table><tr><td>x</td></tr></table>', '<tr> needs a <tbody> around it'],
+    ['<table><td>x</td></table>', '<td> needs a <tbody> and a <tr> around it'],
+    ['<table><th>x</th></table>', '<th> needs a <tbody> and a <tr> around it'],
+    ['<table><col></table>', '<col> needs a <colgroup> around it'],
+    ['<table><tbody><td>x</td></tbody></table>', '<td> needs a <tr> around it'],
+    ['<table><thead><th>x</th></thead></table>', '<th> needs a <tr> around it'],
+    ['<table><tfoot><td>x</td></tfoot></table>', '<td> needs a <tr> around it'],
+    ['<table><tbody><th>x</th></tbody></table>', '<th> needs a <tr> around it'],
+    ['<table><thead><td>x</td></thead></table>', '<td> needs a <tr> around it'],
+    ['<table><tfoot><th>x</th></tfoot></table>', '<th> needs a <tr> around it'],
+    [
+      '<table>#for (row of [1]) {\n<tr><td>{row}</td></tr>\n}</table>',
+      '<tr> needs a <tbody> around it',
+    ],
+    [
+      '<table>#for (row of [1]) {\n<td>{row}</td>\n}</table>',
+      '<td> needs a <tbody> and a <tr> around it',
+    ],
+    ['<table>#if (true) {\n<col>\n}</table>', '<col> needs a <colgroup> around it'],
+    [
+      '<table><tbody>#for (row of [1]) {\n<td>{row}</td>\n}</tbody></table>',
+      '<td> needs a <tr> around it',
+    ],
+  ])('reports %s as a table part with an implied wrapper', (markup, message) => {
+    const error = failure(markup);
+    expect(error).toContain(message);
+    expect(error).toContain('[BRM219]');
   });
 
   it('does not look through a component, a dynamic tag or a portal', () => {

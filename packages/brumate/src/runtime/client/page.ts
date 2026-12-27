@@ -1,7 +1,7 @@
 // Parts of the page outside a component: style variables, `#head` and `#portal` markup,
 // stylesheets and `#defer` in the browser.
 
-import { insertHTML } from './insert.ts';
+import { insertHTML, markCloned } from './insert.ts';
 import { afterInsert } from './scopes.ts';
 import { DEV } from './state.ts';
 import type { Scope } from './state.ts';
@@ -73,7 +73,14 @@ export function addHead(html: string | DocumentFragment): void {
 
 /** Adds the markup of a `#portal` block at the end of the page, after the markup around it. */
 export function addPortal(html: string | DocumentFragment): void {
-  afterInsert.push(() => insertHTML({ parent: document.body }, html));
+  afterInsert.push(() => {
+    // The markup around it has taken the note of its clone, so the portal's clone gets its own,
+    // for its handlers and the code that it runs when it shows.
+    if (typeof html !== 'string') {
+      markCloned();
+    }
+    insertHTML({ parent: document.body }, html);
+  });
 }
 
 /** Adds a component's stylesheet to the page, if the server did not. */

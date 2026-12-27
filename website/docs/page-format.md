@@ -148,10 +148,13 @@ The server renders the route again with that base, and the `#loading` and `#defe
 ### `#portal`
 
 ```brm
+<!--q2:0-->
 <!--P4--><dialog open>Saved</dialog><!--/P-->
 ```
 
 The content of a portal is between `<!--P<scope>-->` and `<!--/P-->`, where the number is the scope ID of the portal's body. The server writes it after the rest of the page. When the scope is removed, the client removes the content by its markers. A portal into a target has a `<template b-client="load=…">` in its place, and the client renders it into the target.
+
+`<!--q<kind>:<scope>-->` is at the place where a portal is written, with or without a target. The numbers are the kind of the portal's body and the ID of the scope that writes it. When scopes are removed, the client reads the content of the portal at that place, so cleanups run in the order of the markup.
 
 ### Listeners and `$client` callbacks
 
@@ -318,7 +321,7 @@ The client keeps the layouts only when the root route of both pages is the same,
 
 A prerendered file on a static host starts its IDs at 0, whatever the request asks. Before it reads such a page, the client moves its IDs up by the difference:
 
-- In the markup: `b-b`, `b-v` (each ID of its list), `b-result`, `b-l`, `b-h`, and the `t`, `b`, `i`, `l`, `P` and `R` comments. An ID with a dot moves its first number, so `1.0` becomes `3.0`.
+- In the markup: `b-b`, `b-v` (each ID of its list), `b-result`, `b-l`, `b-h`, and the `t`, `b`, `i`, `l`, `P`, `q` and `R` comments. In a `q` comment, only the ID after the colon moves. An ID with a dot moves its first number, so `1.0` becomes `3.0`.
 - In the swap scripts: the numbers of `$bS(…)` and `$bH(…)`.
 - In `b-next` and `b-root`.
 - In the state: each record with scopes gets `b-offset`, and the core moves the scope IDs, the parent and child IDs, and the element and function references in its value. The code of the record does not change. Promises in it are moved when they settle.

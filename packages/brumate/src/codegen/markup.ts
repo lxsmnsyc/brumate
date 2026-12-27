@@ -3529,6 +3529,14 @@ export class Emitter {
    */
   private emitPortal(block: Block & { kind: 'portal' | 'head' }, scope: Scope): void {
     const body = this.plan.bodyScopes.get(block.body)!;
+    if (block.kind === 'portal') {
+      // The place where the portal is written, for the order of the cleanups of its content.
+      const owner = instanceScope(this.plan, body.parent!);
+      const name = this.scopeVar(owner);
+      this.html(`<!--q${body.id}:`);
+      this.code(this.isInside(owner) ? name : `${name}.id`);
+      this.html('-->');
+    }
     if (block.kind === 'portal' && block.target) {
       const anchor = this.anchor(scope, block)!;
       this.html('<template b-b="');

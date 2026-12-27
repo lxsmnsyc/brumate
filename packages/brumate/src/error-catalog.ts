@@ -194,9 +194,15 @@ const SYNTAX: ErrorEntry[] = [
   ),
   entry(
     'BRM185',
-    '<{tag}> cannot be inside <{parent}>: the HTML parser closes or moves it before the page runs. Move it out of the <{parent}>, or use a <span> or as="span"',
-    'The HTML parser does not keep this nesting. A `<p>` ends at a block element such as `<div>`, an `<a>` or a `<form>` inside the same tag starts again, and a table keeps only table parts. The browser builds a page that differs from the markup, and the start and end markers of a block can land in different parents.',
+    '<{tag}> cannot be inside <{parent}>: the HTML parser closes or moves it before the page runs. Move it out of the <{parent}>{alternative}',
+    'The HTML parser does not keep this nesting. A `<p>` ends at a block element such as `<div>`, an `<a>` or a `<form>` inside the same tag starts again, and a table keeps only table parts. A cell or a caption also ends at a table part, an `<option>` at the next `<option>`, a `<select>` at a nested `<select>`, and a ruby part such as `<rt>` at the next one. A `<colgroup>` keeps only `<col>` and `<template>`, and an `<optgroup>` ends at the next `<optgroup>`. The browser builds a page that differs from the markup, and the start and end markers of a block can land in different parents.',
     '<p>Total: <span>{total}</span></p>\n<div>\n  <p>Total</p>\n</div>',
+  ),
+  entry(
+    'BRM219',
+    '<{tag}> needs {implied} around it: the HTML parser adds one, and then the start and end markers of a block land in different parents. Write {implied} yourself',
+    'The HTML parser adds the table parts that a `<table>` or a table section needs: a `<tbody>` around a `<tr>`, a `<tbody>` and a `<tr>` around a `<td>` or a `<th>`, a `<tr>` around a cell in a section, a `<colgroup>` around a `<col>`. It puts the part around the block content and its end marker, but not its start marker, so the block cannot find where it ends.',
+    '<table>\n  <tbody>\n    #for (row of rows by row.id) {\n      <tr><td>{row.name}</td></tr>\n    }\n  </tbody>\n</table>',
   ),
   entry(
     'BRM187',

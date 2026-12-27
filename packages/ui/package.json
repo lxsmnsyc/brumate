@@ -30,6 +30,7 @@
   "devDependencies": {
     "@brumate/tsc": "workspace:*",
     "brumate": "workspace:*",
+    "fast-check": "4.11.0",
     "happy-dom": "^20.14.6",
     "oxc-parser": "^0.154.0",
     "typescript": "^7.0.2",

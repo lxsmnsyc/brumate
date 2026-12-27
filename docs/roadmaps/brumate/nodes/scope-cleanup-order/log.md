@@ -1,0 +1,24 @@
+# Log: scope-cleanup-order
+
+- 2026-12-15 Resumed from uncommitted work of a stopped run (scopes.ts, lifetimes.test.ts, changeset). Committed as a WIP commit.
+- Proof on base: `pnpm --filter brumate test property/scope-lifetimes` with the new `it` test and `scopes.ts` of e336b832 fails. Shrunk case: boxed, starts closed, server-rendered open, one toggle. Expected `box, top`, got `top, box`. The `it.fails` version at e336b832 passes, so the bug is pinned there.
+- With the WIP `scopes.ts` the browser-opened path passed, but the server-rendered boxed path still failed. In `destroy`, the scope of the `#if` owns `top` (held by `box`, `t` set) before `box`, as the server made it first. The WIP fix only reordered the DOM scan in `destroyNodes`.
+- Fix: `destroyHolderFirst(scope, group)` destroys the highest holder in the group first. It is used for `owned` in `destroy` and for the DOM scan in `destroyNodes`.
+- Size, `pnpm bench --only brumate --scenario todos`, JS before `load` gzip: base e336b832 15,025 B, branch 15,076 B (+51 B). Budget 0.3 kB. The baseline in docs/performance.md is old (13.9 kB, KiB); the comparison uses a fresh base build.
+- `pnpm --filter brumate test`: 132 files pass. `pnpm --filter @brumate/ui test`: five load-sensitive failures in a full run; the four files pass when run alone.
+- lint: no new warnings. format:check: one failure, `docs/roadmaps/brumate/nodes/invariants-inventory/inventory.md`, not touched by this node. typecheck passes.
+- Review round 1: the owned-before-children order is wrong when a component is after a `#for` or `#if` child. Extended `pages.ts` and `model.ts` (`tail`, `end`) and proved the failure. Replaced the order with `sortByMarkup`, a document walk that ranks the scopes by their first marker. `destroyHolderFirst` is gone: the markup order covers a holder before its held component, and the property test passes without it.
+- Cleanup loop is now only in `destroy` (deletes each entry as it runs). `removeScope` is as on the base. Size: base 15,025 B, branch 15,161 B (+136 B).
+- Rebased on origin/feat/invariants (adc1ff03).
+- Review round 2: a document walk is not acceptable. Replaced `sortByMarkup` with ranks taken from the scan of the closing range (`destroyNodes`), a `destroyItem` for rows, and `removeBlock(..., keep)` for the hold swap in `waits.ts`. Holder scopes get the place of their first descendant, before it, because a component's own marker can come after what it holds.
+- Added tests for reversed, moved and removed rows (property test and fixed cases). With the sort off, they fail.
+- Timing, destroy step only (see outcome.md): 1000 rows median 21 ms base, 27 ms branch. 5000 rows median 336 ms base, 387 ms branch. The temporary test file is deleted.
+- Size: base 15,025 B, branch 15,191 B (+166 B).
+- Full check: brumate 132 files pass, ui 82 files pass (one load flake alone passes), lint, format:check and typecheck pass.
+- 2026-12-16 Rule changed by the maintainer: children first, siblings in markup order (decisions.md). Round 3: `Model.closing()` and the tests follow it; both the base and 48184db0 fail them (4 of 7). Runtime: ranks by the last marker, `destroy` runs members first and its own cleanups after, a bare `destroy` puts held components first. Dropped `destroyItem` and `destroyRange` use for rows (rows use `destroyNodes` with their range).
+- Added an `after<row>` leaf to the page to cover mixed siblings in a row.
+- Size: base 15,025 B, branch 15,164 B (+139 B). Timing (destroy step only): 1000 rows median 32 ms base, 38 ms branch; 5000 rows (3 runs) 534 ms base, 621 ms branch.
+- Checks: brumate 132 files pass, ui 82 pass, lint, format:check, typecheck, website check:samples (72 samples, 0 problems) pass.
+- Review of 1e34ee0: `ranks` is now an argument of `destroy`, so a throwing cleanup leaves no state. `inserts.ts` passes the replaced scope to `destroyNodes`. Server IDs do not follow the markup (checked on a render of the boxed page), so the bare path keeps the `held.t` rule. Leaf fast path added. `above` per row not cached.
+- Size: base 15,025 B, branch 15,176 B (+151 B). Timing, 1000 rows, 5 runs: base median 32 ms, branch 40 ms.
+- Checks: brumate 132 files pass, ui 82 pass (two load flakes pass alone), lint, format:check, typecheck pass.

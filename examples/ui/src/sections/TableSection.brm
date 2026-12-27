@@ -54,5 +54,13 @@
     </TableBody>
   </Table>
   </ResizableTableContainer>
+  <!-- A block of rows straight in a `<tbody>`, which the sort of the table above moves. -->
+  <table class="planet-list" aria-label="Planet list">
+    <tbody>
+      #for (planet of planetRows by planet.id) {
+        <tr><td>{planet.name}</td></tr>
+      }
+    </tbody>
+  </table>
   <p class="planet-state">{pickedPlanets.join(',') || 'None'} / {planetSort ? `${planetSort.column} ${planetSort.direction}` : 'unsorted'}</p>
 </section>

@@ -1,13 +1,14 @@
 // The tree of scopes: finding a scope, making one for markup that the client renders, and
 // removing one with what it owns.
 
-import { HAS_TEMPLATES } from '../features.ts';
+import { HAS_TEMPLATES, HAS_WINDOWS } from '../features.ts';
 import { parseId } from '../shared.ts';
 import type { ScopeId } from '../shared.ts';
 import {
   MARKER,
   clear,
   insertedScopes,
+  parkedRows,
   portals,
   rangeEnd,
   rendered,
@@ -47,14 +48,6 @@ export function findRoot(scope: Scope): Scope {
   return current;
 }
 
-/** Counts changes to the scope tree, so `run` knows when the descendants it found are out of date. */
-export let treeChanges: number = 0;
-
-/** Counts a change to the scope tree that `addScopes` makes. */
-export function treeChanged(): void {
-  treeChanges++;
-}
-
 export function descendants(scope: Scope, kind: number, result: Scope[] = []): Scope[] {
   for (const child of scope.children ?? []) {
     if (child.k === kind) {
@@ -66,33 +59,12 @@ export function descendants(scope: Scope, kind: number, result: Scope[] = []): S
 }
 
 export function destroy(scope: Scope): void {
-  // A scope that a block already removed, such as one that is both owned and in the range.
-  if (scopes.get(scope.id) !== scope) {
-    return;
+  // A scope that already left has nothing to destroy, and IDs start again after a navigation, so
+  // the markers with its ID can be those of another scope.
+  if (scopes.get(scope.id) === scope) {
+    // Those around it stay, also when the content of its portals shows their markup.
+    destroyNodes(scope.p ?? scope.o, null, null, [scope]);
   }
-  if (scope.children?.size) {
-    for (const child of Array.from(scope.children ?? [])) {
-      destroy(child);
-    }
-  }
-  // The components that it rendered have no parent, so they go through their owner.
-  if (scope.owned) {
-    for (const child of Array.from(scope.owned)) {
-      destroy(child);
-    }
-  }
-  // The content of a `#portal` is elsewhere in the page, so it is removed by its markers.
-  const start = portals > 0 ? comments.get(`P${scope.id}`) : undefined;
-  if (start?.isConnected) {
-    const end = rangeEnd(start);
-    // The components in it go too, such as children that a component inserted there.
-    destroyRange(scope, start, end);
-    clear(start, end);
-    start.remove();
-    end.remove();
-  }
-  removeScope(scope);
-  sweepIndexes();
 }
 
 /**
@@ -134,7 +106,6 @@ export function removeScope(scope: Scope): void {
   }
   scope.p?.children?.delete(scope);
   scope.o?.owned?.delete(scope);
-  treeChanges++;
 }
 
 /**
@@ -143,76 +114,189 @@ export function removeScope(scope: Scope): void {
  * block rendered, whose owner can be `scope` itself, and the children that a component inserted
  * there. A scope that holds `scope` keeps its markers in the block, so it stays.
  */
-export function removeBlock(scope: Scope, kinds: number[], start: Node, end: Node): void {
-  disposeKinds(scope, kinds);
-  destroyRange(scope, start, end);
+export function removeBlock(
+  scope: Scope,
+  kinds: number[],
+  start: Node,
+  end: Node,
+  keep: Scope[] = [],
+): void {
+  const bodies: Scope[] = [];
+  for (const child of scope.children ?? []) {
+    if (kinds.includes(child.k) && !keep.includes(child)) {
+      bodies.push(child);
+    }
+  }
+  destroyNodes(scope, start.nextSibling, end, bodies);
   clear(start, end);
 }
 
-/**
- * Destroys the scopes whose markup is between two nodes, such as the components of a block that
- * closes, but not the scope of the block or those around it.
- */
-function destroyRange(scope: Scope, start: Node, end: Node): void {
-  destroyNodes(scope, start.nextSibling, end);
+/** The scope that holds another: the one that it renders in, else its parent or its owner. */
+function holderOf(scope: Scope): Scope | undefined {
+  return scope.t ?? scope.p ?? scope.o;
 }
 
 /**
- * The scopes that inserts made before a node, which may have no
- * marker in their markup. The next close of the block takes them.
+ * Destroys the scopes in `roots`, those that inserts held before `end`, and those whose markup is
+ * from `first` up to `end`, or to the last sibling, with all that they own and hold, but not
+ * `scope` or those around it. The cleanups of a scope run after those of what it holds, and
+ * siblings run in the order of the markup, where the content of a `#portal` is where the portal
+ * is written.
  */
-export function takeInserted(key: Node | null): Scope[] | undefined {
-  const held = key ? insertedScopes.get(key) : undefined;
-  if (held) {
-    insertedScopes.delete(key!);
+export function destroyNodes(
+  scope: Scope | undefined,
+  first: Node | null,
+  end: Node | null,
+  roots: Scope[] = [],
+): void {
+  if (scopes.size === 0) {
+    return;
   }
-  return held;
-}
+  const above = new Set<Scope>();
+  for (let current = scope; current; current = current.p ?? current.o) {
+    above.add(current);
+  }
+  const leaving = new Set(roots);
+  // The place of a scope is that of the last marker in it, so it goes after what it holds.
+  const places = new Map<Scope, number>();
+  let place = 0;
+  const read = new Set<Scope>();
 
-/** Destroys the scopes whose markup is from `first` up to `end`, or to the last sibling. */
-export function destroyNodes(scope: Scope | undefined, first: Node | null, end: Node | null): void {
-  const held = takeInserted(end);
-  if (scopes.size > 0 && (first !== end || held)) {
-    const above = new Set<Scope>();
-    for (let current = scope; current; current = current.p ?? current.o) {
-      above.add(current);
-    }
-    const inside = new Set<Scope>();
-    for (const found of held ?? []) {
-      if (!above.has(found)) {
-        inside.add(found);
+  function note(found: Scope | undefined): void {
+    if (found && !above.has(found)) {
+      leaving.add(found);
+      for (let up: Scope | undefined = found; up && !above.has(up); up = holderOf(up)) {
+        places.set(up, place);
       }
     }
-    function add(id: string): void {
-      const found = scopes.get(parseId(id));
-      if (found && !above.has(found)) {
-        inside.add(found);
+  }
+
+  function scan(from: Node | null, to: Node | null): void {
+    // The scopes that inserts made before the end of the range, which may have no marker.
+    if (to) {
+      for (const found of insertedScopes.get(to) ?? []) {
+        if (!above.has(found)) {
+          leaving.add(found);
+        }
       }
+      insertedScopes.delete(to);
     }
-    for (let node = first; node && node !== end; node = node.nextSibling) {
+    for (let node = from; node && node !== to; node = node.nextSibling) {
       const walker = document.createTreeWalker(
         node,
         NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_COMMENT,
       );
       for (let current: Node | null = walker.currentNode; current; current = walker.nextNode()) {
+        place++;
         // The top of a template's clone, which may name no scope itself.
-        const top = HAS_TEMPLATES ? templateNodes.get(current) : undefined;
-        if (top && !above.has(top)) {
-          inside.add(top);
-        }
+        note(HAS_TEMPLATES ? templateNodes.get(current) : undefined);
         if (current.nodeType === 1) {
+          // The rows that a windowed list holds out of view go at its spacer. Of a list that
+          // stays, only those that the block removes.
+          if (HAS_WINDOWS) {
+            for (const row of parkedRows.get(current)?.() ?? []) {
+              if (leaving.has(row.scope) || !above.has(row.scope.p!)) {
+                scan(row.nodes.firstChild, null);
+              }
+            }
+          }
           const key = (current as Element).getAttribute('b-b');
           if (key !== null) {
-            add(key.slice(0, key.indexOf(':')));
+            note(scopes.get(parseId(key.slice(0, key.indexOf(':')))));
           }
-        } else if (MARKER.test((current as Comment).data)) {
-          add((current as Comment).data.slice(1).split(':')[0]!);
+          continue;
+        }
+        const data = (current as Comment).data;
+        if (MARKER.test(data)) {
+          note(scopes.get(parseId(data.slice(1).split(':')[0]!)));
+        } else if (portals > 0 && data[0] === 'q') {
+          // The place of a `#portal`: the kind of its body, and the scope that writes it.
+          const [kind, id] = data.slice(1).split(':');
+          const writer = scopes.get(parseId(id!));
+          note(writer);
+          // Of a scope that stays, such as the one of a block with no scope of its own, only
+          // the portals that the block removes, not those of children that it got.
+          for (const child of writer?.children ?? []) {
+            if (child.k === Number(kind) && (leaving.has(child) || !above.has(writer!))) {
+              scanPortal(child);
+            }
+          }
         }
       }
     }
-    for (const found of inside) {
-      destroy(found);
+  }
+
+  /** Reads the markup of the body of a `#portal`, which is elsewhere in the page, once. */
+  function scanPortal(body: Scope): void {
+    const start = portals > 0 && !read.has(body) ? comments.get(`P${body.id}`) : undefined;
+    if (start?.isConnected) {
+      read.add(body);
+      scan(start, rangeEnd(start));
     }
+  }
+
+  scan(first, end);
+  // A set also gives what is added to it while it is read.
+  for (const found of leaving) {
+    for (const member of found.owned ?? []) {
+      leaving.add(member);
+    }
+    for (const child of found.children ?? []) {
+      leaving.add(child);
+    }
+    scanPortal(found);
+  }
+  // In the order of the markup, which also puts a holder after what it holds. A scope with no
+  // place keeps its order, after those with one, so a holder also finishes its members first.
+  const ordered = [...leaving].sort(
+    (a, b) => (places.get(a) ?? Infinity) - (places.get(b) ?? Infinity),
+  );
+  const held = new Map<Scope, Scope[]>();
+  for (const found of ordered) {
+    const holder = holderOf(found);
+    if (holder && leaving.has(holder)) {
+      const members = held.get(holder);
+      if (members) {
+        members.push(found);
+      } else {
+        held.set(holder, [found]);
+      }
+    }
+  }
+
+  function finish(found: Scope): void {
+    // Each scope goes once, after what it holds.
+    if (!leaving.delete(found)) {
+      return;
+    }
+    for (const member of held.get(found) ?? []) {
+      finish(member);
+    }
+    // A scope that a cleanup already removed.
+    if (scopes.get(found.id) !== found) {
+      return;
+    }
+    // A cleanup that ran is deleted, so `removeScope` does not run it again.
+    if (found.cleanups) {
+      for (const [key, cleanup] of found.cleanups) {
+        found.cleanups.delete(key);
+        cleanup();
+      }
+    }
+    // The content of a `#portal` is elsewhere in the page, so it is removed by its markers.
+    const start = portals > 0 ? comments.get(`P${found.id}`) : undefined;
+    if (start?.isConnected) {
+      const stop = rangeEnd(start);
+      clear(start, stop);
+      start.remove();
+      stop.remove();
+    }
+    removeScope(found);
+    sweepIndexes();
+  }
+
+  for (const found of ordered) {
+    finish(found);
   }
 }
 
@@ -321,7 +405,6 @@ export function createScope(
   if (parentScope) {
     (parentScope.children ??= new Set()).add(created);
   }
-  treeChanges++;
   scopes.set(id, created);
   return id;
 }
