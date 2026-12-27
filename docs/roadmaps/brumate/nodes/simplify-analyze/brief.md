@@ -1,7 +1,7 @@
 ---
 id: simplify-analyze
 title: Trim the analyzer and the graph
-status: todo
+status: dropped
 priority: must
 type: refactor
 story: simplify
@@ -40,6 +40,8 @@ depends_on:
 ---
 
 # Trim the analyzer and the graph
+
+Dropped on 2026-12-27: the scan found too little here for a node of its own. Its rows of the candidate list go to [simplify-sweep](../simplify-sweep/brief.md).
 
 ## Goal
 

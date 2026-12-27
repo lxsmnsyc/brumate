@@ -53,6 +53,7 @@ Remove dead code and unused exports from the dev-only code: the devtools dock an
 - Source: story [simplify](../simplify/brief.md): delete as much code as possible without changing behavior (the maintainer, 2026-12-06). Half the codebase was a figure, not a target.
 - knip lists a dozen unused exports in `devtools-panel/*` (`drawGraphTab`, `drawPage`, `drawErrors`, `collectItems`, `ICONS`, `KINDS`) and `devtools-calls.ts`. `testing.ts` has 245 uncovered lines of 310, but a test helper that a user calls is public API: check `package.json` exports and `website/docs` before removal.
 - Read the design rules in memory and the git history of a panel before changing it: the dock has no floating bar and shows the version when open. Estimated removable: 150 to 400 lines.
+- The scan of 2026-12-27 replaces the estimates in this brief: about 125 lines. Work from its rows in `nodes/simplify-scan/candidates.md`. Do the `sure` and `likely` rows first. Do a `needs a test` row only when it clearly removes more lines than its helper and test logic add to the source, and leave the others with one line on why.
 
 ## Acceptance
 

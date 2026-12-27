@@ -1,6 +1,6 @@
 ---
 id: simplify-codegen-markup
-title: Trim codegen/markup.ts and the markup helpers
+title: Trim the code generators
 status: todo
 priority: must
 type: refactor
@@ -19,14 +19,14 @@ fulfilled_by:
 gate: false
 added: 2026-12-09
 owns:
-  - packages/brumate/src/codegen/markup.ts
-  - packages/brumate/src/codegen/starts.ts
-  - packages/brumate/src/codegen/primitive.ts
-  - packages/brumate/src/codegen/patch.ts
+  - packages/brumate/src/codegen/**
 shared: []
 reserves: []
 provides: []
 depends_on:
+  - on: portal-leftovers
+    kind: hard
+    why: it changes the same generators, and a fix goes before a cleanup
   - on: simplify-scan
     kind: hard
     why: its candidate list names the lines to remove, with the evidence
@@ -35,7 +35,7 @@ depends_on:
     why: its property tests guard the deletions in this area
 ---
 
-# Trim codegen/markup.ts and the markup helpers
+# Trim the code generators
 
 ## Goal
 
@@ -47,6 +47,7 @@ Remove dead branches and repeated logic from `codegen/markup.ts` (4.2k lines) an
 - `markup.ts` emits the markup of the server module, the render module and the client module, so branches repeat by target. Look for the same walk written for server, render and client, and for helpers that `codegen/client.ts` also defines (`callsTemplate`).
 - After no-client-html, paths that built HTML strings for the browser may be unreachable: use the scan list and `pnpm test` to prove it. Estimated removable: 300 to 700 lines.
 - A hot file: this node is its only owner. Moving code into per-target modules is allowed as the first commit if it makes the diff easier to review.
+- The scan of 2026-12-27 replaces the estimates in this brief: about 330 lines in `codegen/markup.ts`, `client.ts`, `template.ts`, `rewrite.ts` and `render.ts`. It found no walk that is written once for each target. This node also covers the files of the dropped `simplify-codegen-client`. Work from its rows in `nodes/simplify-scan/candidates.md`. Do the `sure` and `likely` rows first. Do a `needs a test` row only when it clearly removes more lines than its helper and test logic add to the source, and leave the others with one line on why.
 
 ## Acceptance
 

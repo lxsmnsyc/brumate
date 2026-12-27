@@ -19,40 +19,17 @@ fulfilled_by:
 gate: false
 added: 2026-12-09
 owns:
-  - packages/ui/src/overlay.ts
-  - packages/ui/src/position.ts
-  - packages/ui/src/layer.ts
-  - packages/ui/src/contexts.ts
-  - packages/ui/src/events.ts
-  - packages/ui/src/interactions.ts
-  - packages/ui/src/interact.brm.ts
-  - packages/ui/src/press.brm.ts
-  - packages/ui/src/hover.brm.ts
-  - packages/ui/src/focus.brm.ts
-  - packages/ui/src/drag.ts
-  - packages/ui/src/drop.ts
-  - packages/ui/src/fields.ts
-  - packages/ui/src/token-field.ts
-  - packages/ui/src/Popover*.brm
-  - packages/ui/src/Modal*.brm
-  - packages/ui/src/Dialog*.brm
-  - packages/ui/src/Tooltip*.brm
-  - packages/ui/src/Toast*.brm
-  - packages/ui/src/toast.ts
-  - packages/ui/src/tooltip.ts
-  - packages/ui/src/transition.ts
-  - packages/ui/src/Transition*.brm
-  - packages/ui/src/Form.brm
-  - packages/ui/src/TextField.brm
-  - packages/ui/src/Checkbox*.brm
-  - packages/ui/src/Radio*.brm
-  - packages/ui/src/Switch.brm
-  - packages/ui/src/Token*.brm
-  - packages/ui/src/Sheet.brm
+  - packages/ui/src/**
 shared: []
 reserves: []
 provides: []
 depends_on:
+  - on: simplify-ui-collections
+    kind: hard
+    why: the rows that cross groups edit its files
+  - on: simplify-ui-color-date
+    kind: hard
+    why: the rows that cross groups edit its files
   - on: simplify-scan
     kind: hard
     why: its candidate list names the lines to remove, with the evidence
@@ -71,6 +48,7 @@ Remove dead code and repeated helpers from the overlay, interaction, form and fe
 
 - Source: story [simplify](../simplify/brief.md): delete as much code as possible without changing behavior (the maintainer, 2026-12-06). Half the codebase was a figure, not a target.
 - `overlay.ts` 622 lines, `contexts.ts` 413, `Popover.brm` 396, `position.ts` 312. Unused exports of `ui/src` are not scanned yet: the scan node lists them. Estimated removable: 150 to 400 lines.
+- The scan of 2026-12-27 replaces the estimates in this brief: about 325 lines, with the rows that cross the ui groups. Work from its rows in `nodes/simplify-scan/candidates.md`. Do the `sure` and `likely` rows first. Do a `needs a test` row only when it clearly removes more lines than its helper and test logic add to the source, and leave the others with one line on why.
 
 ## Acceptance
 

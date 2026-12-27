@@ -47,6 +47,7 @@ Delete as much code as possible without changing behavior. Half of the codebase 
 - Every child depends on the story `invariants` (hard) through its own area: server and client runtime on the resume, update-order and block-machine tests; analyze and the codegens on the scope-lifetime, template-marker and compiler-stage tests. Link the exact child ids once they are final.
 - Public API stays as it is (the maintainer: behavior does not change). An unused export that is public (a `package.json` subpath, a `@brumate/ui` part) is not removed here; propose it as a breaking change in its own node.
 - Behavior is fixed by the checks below, and an area node may not change an error code, the page format or compiler output.
+- Scan on 2026-12-27: about 1.65k lines can go, not 3.1k to 7.1k. The area nodes are now `simplify-codegen-markup` (all of codegen), `simplify-devtools`, `simplify-ui-collections`, `simplify-ui-color-date`, `simplify-ui-rest` and `simplify-sweep`, which takes the small areas. The other eight are dropped.
 
 ## Acceptance
 

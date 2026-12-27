@@ -56,6 +56,7 @@ Remove repeated code across the color, calendar, date, time, number and slider p
 
 - Source: story [simplify](../simplify/brief.md): delete as much code as possible without changing behavior (the maintainer, 2026-12-06). Half the codebase was a figure, not a target.
 - `color.ts` 694 lines, `ColorField.brm` 592, `ColorArea.brm` 550, `Calendar.brm` 538, `NumberField.brm` 517, `segments.ts` 586 and `calendar.ts` 453. Pointer and keyboard code in the color area, slider, wheel and thumb likely repeats. Estimated removable: 300 to 700 lines.
+- The scan of 2026-12-27 replaces the estimates in this brief: about 195 lines. Work from its rows in `nodes/simplify-scan/candidates.md`. Do the `sure` and `likely` rows first. Do a `needs a test` row only when it clearly removes more lines than its helper and test logic add to the source, and leave the others with one line on why.
 
 ## Acceptance
 

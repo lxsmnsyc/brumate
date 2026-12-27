@@ -65,6 +65,7 @@ Remove repeated code across the list, table, tree, menu and select parts of `@br
 - Source: story [simplify](../simplify/brief.md): delete as much code as possible without changing behavior (the maintainer, 2026-12-06). Half the codebase was a figure, not a target.
 - `GridList.brm` 758 lines, `Table.brm` 698, `ComboBox.brm` 533, `Tree.brm` 532, `ListBox.brm` 418 and `Select.brm` 347 share keyboard, selection and focus code. The `packages/ui` suite is large and load-sensitive: do not loop it to chase a flake. Estimated removable: 400 to 900 lines.
 - `@brumate/ui` is MIT: do not name or claim to port other component libraries in code or docs.
+- The scan of 2026-12-27 replaces the estimates in this brief: about 330 lines. Work from its rows in `nodes/simplify-scan/candidates.md`. Do the `sure` and `likely` rows first. Do a `needs a test` row only when it clearly removes more lines than its helper and test logic add to the source, and leave the others with one line on why.
 
 ## Acceptance
 

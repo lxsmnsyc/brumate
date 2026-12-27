@@ -1,7 +1,7 @@
 ---
 id: simplify-codegen-client
 title: Trim the client, template and scope code generators
-status: todo
+status: dropped
 priority: must
 type: refactor
 story: simplify
@@ -41,6 +41,8 @@ depends_on:
 ---
 
 # Trim the client, template and scope code generators
+
+Dropped on 2026-12-27: the scan found too little here for a node of its own. Its rows of the candidate list go to [simplify-codegen-markup](../simplify-codegen-markup/brief.md).
 
 ## Goal
 

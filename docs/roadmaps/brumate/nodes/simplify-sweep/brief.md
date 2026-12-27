@@ -21,38 +21,21 @@ added: 2026-12-09
 owns:
   - packages/brumate/src/**
   - packages/ui/src/**
+  - packages/language-core/src/**
+  - packages/typescript-plugin/src/**
+  - packages/language-server/src/**
+  - packages/tsc/src/**
 shared: []
 reserves: []
 provides: []
 depends_on:
-  - on: simplify-analyze
-    kind: hard
-    why: the sweep removes what is left once every area node has landed
-  - on: simplify-client-runtime
-    kind: hard
-    why: the sweep removes what is left once every area node has landed
-  - on: simplify-codegen-client
-    kind: hard
-    why: the sweep removes what is left once every area node has landed
   - on: simplify-codegen-markup
-    kind: hard
-    why: the sweep removes what is left once every area node has landed
-  - on: simplify-compiler-modules
     kind: hard
     why: the sweep removes what is left once every area node has landed
   - on: simplify-devtools
     kind: hard
     why: the sweep removes what is left once every area node has landed
-  - on: simplify-editor-tooling
-    kind: hard
-    why: the sweep removes what is left once every area node has landed
-  - on: simplify-runtime-rest
-    kind: hard
-    why: the sweep removes what is left once every area node has landed
   - on: simplify-scan
-    kind: hard
-    why: the sweep removes what is left once every area node has landed
-  - on: simplify-server-runtime
     kind: hard
     why: the sweep removes what is left once every area node has landed
   - on: simplify-ui-collections
@@ -62,9 +45,6 @@ depends_on:
     kind: hard
     why: the sweep removes what is left once every area node has landed
   - on: simplify-ui-rest
-    kind: hard
-    why: the sweep removes what is left once every area node has landed
-  - on: simplify-vite
     kind: hard
     why: the sweep removes what is left once every area node has landed
 ---
@@ -79,6 +59,7 @@ Run last. Remove what the area nodes could not touch because two nodes owned the
 
 - Source: story [simplify](../simplify/brief.md). The area nodes own disjoint paths, so a helper that exists in two of them (`calleeName`, `hasUseServer`, `isThenable`, `isFile`, `importSource`, `callsTemplate`) is left by the first node and removed here.
 - The scan list is in `nodes/simplify-scan/candidates.md`. Rerun the scan after the area nodes land: `npx knip --workspace packages/brumate --include exports` and the coverage run with `--coverage.include='src/**'`.
+- The scan of 2026-12-27 folded seven small areas into this node: analyze, client-runtime, compiler-modules, editor-tooling, runtime-rest, server-runtime and vite, with about 330 lines together with the cross-area rows. Their rows are in the candidate list, and the briefs of the dropped nodes name the files and the checks of each area.
 
 ## Acceptance
 

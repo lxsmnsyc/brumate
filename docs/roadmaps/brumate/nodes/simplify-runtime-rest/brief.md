@@ -1,7 +1,7 @@
 ---
 id: simplify-runtime-rest
 title: Trim stores, forms, navigation and other runtime modules
-status: todo
+status: dropped
 priority: must
 type: refactor
 story: simplify
@@ -65,6 +65,8 @@ depends_on:
 ---
 
 # Trim stores, forms, navigation and other runtime modules
+
+Dropped on 2026-12-27: the scan found too little here for a node of its own. Its rows of the candidate list go to [simplify-sweep](../simplify-sweep/brief.md).
 
 ## Goal
 
