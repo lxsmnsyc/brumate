@@ -1,7 +1,7 @@
 ---
 id: ui-offscreen-overlays
 title: Two open overlays in an offscreen body work after it shows again
-status: todo
+status: active
 priority: should
 type: fix
 early: false
