@@ -118,6 +118,8 @@ The server writes the fallback between `<!--l<id>-->` and `<!--/l-->`, where the
 
 If the body fails, the fallback stays.
 
+Client navigation swaps a page in when its first render is whole, which ends at `</html>`. A response that streams more and has no `</html>`, such as that of a root component with no `<html>`, has `<!--b-page-end-->` after its first render. `renderToStream`, `streamParts` and `handleRoute` write it. A server that joins the parts of `render` itself writes it after the first part, when that part has no `</html>` and `pending` sends more.
+
 In a `#reveal (collapsed)` block, a fallback that waits for its turn is in `<template b-f="<id>">` between the markers. The script that shows the body before it also calls `$bF(<id>)`, which moves the fallback out of its template. The first such script defines `$bF`.
 
 A body whose values are ready when the block renders, and that renders no component, dynamic tag, template or prop, renders in place: no markers, no `<template>` and no swap script. Its scopes get the IDs of the boundary, such as `0.0`, as they would in a stream, and they are in the page state.

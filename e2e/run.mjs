@@ -1,7 +1,7 @@
 // Smoke tests in Chrome: builds the website and examples, serves each one,
 // and uses it as a person would. See README.md.
 //
-//   pnpm e2e [--only website,todos,tracker,nitro,kit,ui,browser-async,trace,scripts,transitions,printed] [--no-build] [--headed] [--install-browser] [--chrome 111|113]
+//   pnpm e2e [--only website,todos,tracker,nitro,kit,ui,browser-async,trace,scripts,transitions,printed,fragment] [--no-build] [--headed] [--install-browser] [--chrome 111|113]
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { chromium } from 'playwright-core';
@@ -10,6 +10,7 @@ import { chromium } from 'playwright-core';
 import { OLD_CHROMES, findChrome, installOldChrome } from '../benchmarks/harness/chrome.mjs';
 import { Runner, exec, indent, repo } from './lib.mjs';
 import * as browserAsync from './suites/browser-async/index.mjs';
+import * as fragment from './suites/fragment.mjs';
 import * as kit from './suites/kit.mjs';
 import * as nitro from './suites/nitro.mjs';
 import * as printed from './suites/printed.mjs';
@@ -33,6 +34,7 @@ const SUITES = {
   scripts,
   transitions,
   printed,
+  fragment,
 };
 
 const { values } = parseArgs({
@@ -48,7 +50,7 @@ const { values } = parseArgs({
 
 if (values.help) {
   console.log(`pnpm e2e [options]
-  --only website,todos,tracker,nitro,kit,ui,browser-async,trace,scripts,transitions,printed  run these suites (default: all)
+  --only website,todos,tracker,nitro,kit,ui,browser-async,trace,scripts,transitions,printed,fragment  run these suites (default: all)
   --no-build                              use the builds that are there
   --headed                                show the browser
   --install-browser                       download Playwright's Chromium when no Chrome is found
