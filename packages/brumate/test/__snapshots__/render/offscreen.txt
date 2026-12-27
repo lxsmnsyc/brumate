@@ -44,10 +44,10 @@ export default async function Offscreen($$props: Record<string, any>, $$ctx: $$b
       $$html += "<!--b" + $$s2 + ":7:-1--><!--/b-->";
     }
     $$ctx.leave();
-    $$html += "<!--q5:" + $$s2 + "-->";
+    const $$s5 = $$ctx.scope(5, $$s2);
+    $$html += "<!--q" + $$s5 + "-->";
     const $$portal0 = await (async () => {
       let $$html = '';
-      const $$s5 = $$ctx.scope(5, $$s2);
       $$html += "<!--P" + $$s5 + "--><aside b-c-1oupne3 class=\"portal-a\">Portal <!--t" + $$s5 + ":0-->" + $$b.insert((count)) + "<!--/t--></aside><!--/P-->";
       return $$html;
     })();
@@ -250,6 +250,7 @@ export function r2($$p) {
     $$b.appendText($$s4, 0, $$e[0], (count));
     return $$f;
   };
+  const $$s5 = $$b.createScope(5, $$s2, undefined, 1);
   const $$e = $$b.clone($$k7), $$f = $$e[10];
   $$b.keep($$s2, 0, $$e[0]);
   $$b.keep($$s2, 1, $$e[1]);
@@ -262,10 +263,9 @@ export function r2($$p) {
   $$b.keep($$s2, 5, $$e[5]);
   $$b.keepText($$s2, 6, $$e[6], (count));
   $$b.place($$e[7], $$b.branchNodes($$s2, 7, (count > 1) ? 0 : -1, [$$body1]));
-  $$b.nameComment($$e[8], "q5:" + $$s2);
+  $$b.nameComment($$e[8], "q" + $$s5);
   const $$portal2 = (() => {
     let $$html = '';
-    const $$s5 = $$b.createScope(5, $$s2, undefined, 1);
     const $$e = $$b.clone($$k6), $$f = $$e[2];
     $$b.nameComment($$e[0], "P" + $$s5);
     $$b.appendText($$s5, 0, $$e[1], (count));
@@ -374,6 +374,7 @@ export default function Offscreen($$props: Record<string, any>): string | Docume
       $$b.appendText($$s4, 0, $$e[0], (count));
       return $$f;
     };
+    const $$s5 = $$b.createScope(5, $$s2, undefined, 1);
     const $$e = $$b.clone($$t3), $$f = $$e[10];
     $$b.keep($$s2, 0, $$e[0]);
     $$b.keep($$s2, 1, $$e[1]);
@@ -386,10 +387,9 @@ export default function Offscreen($$props: Record<string, any>): string | Docume
     $$b.keep($$s2, 5, $$e[5]);
     $$b.keepText($$s2, 6, $$e[6], (count));
     $$b.place($$e[7], $$b.branchNodes($$s2, 7, (count > 1) ? 0 : -1, [$$body2]));
-    $$b.nameComment($$e[8], "q5:" + $$s2);
+    $$b.nameComment($$e[8], "q" + $$s5);
     const $$portal3 = (() => {
       let $$html = '';
-      const $$s5 = $$b.createScope(5, $$s2, undefined, 1);
       const $$e = $$b.clone($$t2), $$f = $$e[2];
       $$b.nameComment($$e[0], "P" + $$s5);
       $$b.appendText($$s5, 0, $$e[1], (count));
@@ -451,7 +451,7 @@ Offscreen.brumateId = "Offscreen_1oupne3";
 <p b-c-1oupne3 class="styled" style="color: red" b-b="0.0:5">Styled</p>Count <!--t0.0:6-->0<!--/t-->
 <!--b0.0:7:-1-->
 <!--/b-->
-<!--q5:0.0-->
+<!--q0.1-->
 <span class="child">Child <!--t0.2:0-->0<!--/t-->
 </span>
 <!--/b-->

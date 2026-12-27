@@ -16,6 +16,7 @@ declare const __BRUMATE_HAS_CLIENT_HTML__: boolean | undefined;
 declare const __BRUMATE_HAS_TRIES__: boolean | undefined;
 declare const __BRUMATE_HAS_FIELDS__: boolean | undefined;
 declare const __BRUMATE_HAS_WINDOWS__: boolean | undefined;
+declare const __BRUMATE_HAS_PORTALS__: boolean | undefined;
 declare const __BRUMATE_HAS_DYNAMIC__: boolean | undefined;
 declare const __BRUMATE_HAS_ROUTES__: boolean | undefined;
 declare const __BRUMATE_HAS_LOADING__: boolean | undefined;
@@ -82,6 +83,10 @@ export const HAS_TRIES: boolean =
 /** Fields of an element `$bind`, which the core reads when the user typed before it loaded. */
 export const HAS_FIELDS: boolean =
   typeof __BRUMATE_HAS_FIELDS__ === 'undefined' || __BRUMATE_HAS_FIELDS__;
+
+/** `#portal` blocks, and `#head` blocks in children and in templates. */
+export const HAS_PORTALS: boolean =
+  typeof __BRUMATE_HAS_PORTALS__ === 'undefined' || __BRUMATE_HAS_PORTALS__;
 
 /** `#for` lists with `window`. */
 export const HAS_WINDOWS: boolean =

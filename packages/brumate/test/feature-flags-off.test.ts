@@ -35,6 +35,7 @@ const FLAGS = {
   streams: '__BRUMATE_HAS_STREAMS__',
   children: '__BRUMATE_HAS_CHILDREN__',
   templates: '__BRUMATE_HAS_TEMPLATES__',
+  portals: '__BRUMATE_HAS_PORTALS__',
   bindings: '__BRUMATE_HAS_BINDINGS__',
 } as const;
 type Flag = keyof typeof FLAGS;

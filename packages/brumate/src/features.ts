@@ -4,6 +4,8 @@
 import type { CompileResult } from './compile.ts';
 
 export interface Features {
+  /** `#portal` blocks, and `#head` blocks in children and in templates. */
+  portals: boolean;
   /** Children that the browser renders with an export of their own. */
   children: boolean;
   /** `#template` values that the browser calls. */
@@ -57,6 +59,7 @@ export interface Features {
 /** No feature at all, which a build that has no component uses. */
 export function noFeatures(): Features {
   return {
+    portals: false,
     children: false,
     templates: false,
     titles: false,
@@ -100,6 +103,7 @@ export function getFeatures(result: CompileResult): Features {
   // the code of the browser.
   const all = `${result.server}\n${client}`;
   return {
+    portals: result.plan.portals,
     // The server sends a reference to the export that renders them, or the browser makes them.
     children: result.plan.childrenRenders.size > 0 || /\$\$b\.children\(/.test(client),
     // A template that the browser can call has an export of its own, `t` and a number. A
@@ -149,6 +153,7 @@ export function getFeatures(result: CompileResult): Features {
 export function joinFeatures(all: Features[]): Features {
   const joined = noFeatures();
   for (const features of all) {
+    joined.portals ||= features.portals;
     joined.children ||= features.children;
     joined.templates ||= features.templates;
     joined.titles ||= features.titles;
@@ -179,6 +184,7 @@ export function joinFeatures(all: Features[]): Features {
 
 /** The names of the globals of `runtime/features.ts`, by feature. */
 const GLOBALS: Record<keyof Features, string> = {
+  portals: '__BRUMATE_HAS_PORTALS__',
   children: '__BRUMATE_HAS_CHILDREN__',
   templates: '__BRUMATE_HAS_TEMPLATES__',
   titles: '__BRUMATE_HAS_TITLES__',
