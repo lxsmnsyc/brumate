@@ -301,6 +301,11 @@ export interface EmitterOptions {
    */
   hoist?: (code: string) => string;
   /**
+   * For code outside the update part of the client entry: the name of an export of children, or
+   * nothing where the code cannot name it. Without this, the export is in the module being written.
+   */
+  childrenExport?: (symbol: string) => string | undefined;
+  /**
    * For a client render function: the reads of memos that a `#try` body makes alone, by the scope
    * of the body. They run in the body, so a memo that holds an error throws inside the `#try`.
    */
@@ -3158,7 +3163,15 @@ export class Emitter {
     const cloned =
       this.options.hoist !== undefined && cloneLines(this, this.options.hoist, fn, node);
     this.line(this.returnLine(fn, cloned));
-    this.close('});');
+    // The export of the children renders them again with the values of that time.
+    const render = this.plan.childrenRenders.get(node)!;
+    const { symbol } = render;
+    let again: string | undefined;
+    if (render.again) {
+      // A `$$` name, which no name of the source can hide.
+      again = this.options.childrenExport ? this.options.childrenExport(symbol) : `$$${symbol}`;
+    }
+    this.close(again ? `}, ${again});` : '});');
     return name;
   }
 

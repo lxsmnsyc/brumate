@@ -197,11 +197,25 @@ export function linkCalls(value: unknown, at: Scope | ScopeId | undefined): void
  */
 export class Children {
   private given: Scope | ScopeId | undefined;
-  private readonly html: (at?: Scope) => string | DocumentFragment;
+  private html: (at?: Scope) => string | DocumentFragment;
 
-  constructor(from: Scope | ScopeId | undefined, html: (at?: Scope) => string | DocumentFragment) {
+  /**
+   * `html` reads the values of the render that wrote the children. `again` is their export, which
+   * reads the state of that scope, for an insert after that render, when values can have changed.
+   */
+  constructor(
+    from: Scope | ScopeId | undefined,
+    html: (at?: Scope) => string | DocumentFragment,
+    again?: (from: Scope) => string | DocumentFragment,
+  ) {
     this.given = from;
     this.html = html;
+    if (again) {
+      // Until the render ends, its scopes do not have their state yet.
+      queueMicrotask(() => {
+        this.html = () => again(this.from!);
+      });
+    }
   }
 
   /** The scope that the children were written in, found when they render. */
@@ -364,6 +378,7 @@ export function childrenReady(scope: Scope | undefined): Promise<unknown> | unde
 export function children(
   from: Scope | ScopeId | undefined,
   html: () => string | DocumentFragment,
+  again?: (from: Scope) => string | DocumentFragment,
 ): Children {
-  return new Children(from, html);
+  return new Children(from, html, again);
 }

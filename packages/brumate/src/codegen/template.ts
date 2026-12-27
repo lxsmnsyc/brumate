@@ -893,8 +893,10 @@ export function cloneLines(
       );
       // An id that the markup between the writes reads, which the clone writes too.
       const id = /^const [\w$]+ = \$\$b\.makeId\(/.test(line);
-      // The close of a function that runs where it is, such as the content of a portal.
-      if (!['});', '};', '})();'].includes(line) && !line.startsWith('$$b.') && !reference && !id) {
+      // The close of a function that runs where it is, such as the content of a portal. The close
+      // of children also names their export.
+      const close = ['};', '})();'].includes(line) || /^\}(?:, [\w$]+)?\);$/.test(line);
+      if (!close && !line.startsWith('$$b.') && !reference && !id) {
         return false;
       }
     }

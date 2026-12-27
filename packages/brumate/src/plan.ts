@@ -16,9 +16,24 @@ import type { Graph } from './graph.ts';
 import { compileStyles } from './css.ts';
 import { forEachNode } from './project.ts';
 import type { StyleOutput } from './css.ts';
-import type { Declaration, DeclarationKind, Diagnostic, Scope, Site } from './model.ts';
+import type {
+  Declaration,
+  DeclarationKind,
+  Diagnostic,
+  Scope,
+  SemanticModel,
+  Site,
+} from './model.ts';
 
 export { blockBodies };
+
+/** @internal */
+export interface ChildrenRender {
+  symbol: string;
+  scope: Scope;
+  /** True if the browser renders them again with their export. See `checkExports`. */
+  again: boolean;
+}
 
 /** @internal */
 export interface ScopePlan {
@@ -81,7 +96,7 @@ export interface Plan {
    * The children of each component and dynamic tag, which the browser renders each time the
    * component inserts them: the export of their render, such as `n0`, and their scope.
    */
-  childrenRenders: Map<ComponentNode | DynamicTagNode, { symbol: string; scope: Scope }>;
+  childrenRenders: Map<ComponentNode | DynamicTagNode, ChildrenRender>;
   /** True when the markup holds a `<script src>` or `<script inline>`, which the emit sets. */
   scripts: boolean;
   /**
@@ -329,6 +344,47 @@ export function childrenHolders(file: SFCFile): (ComponentNode | DynamicTagNode)
   return found;
 }
 
+/**
+ * Returns the test for whether an insert of children can call their export. The export reads each
+ * value from the state, so it passes only when everything that the children name is an import, a
+ * name of the module script or a value with a slot. A `#template` and a function have no slot, and
+ * they can reach names that only the closure of the render has. Static children need no export.
+ */
+function checkExports(
+  model: SemanticModel,
+  slotted: Set<Declaration>,
+): (node: ComponentNode | DynamicTagNode) => boolean {
+  return (node) => {
+    const start = node.children[0]!.start;
+    const end = node.children.at(-1)!.end;
+    let reads = false;
+    for (const site of model.sites) {
+      const at = site.node as { start?: number; end?: number };
+      const within =
+        at.start !== undefined && at.end !== undefined && start <= at.start && at.end <= end;
+      // The style variables of the file go on the top-level elements of children too.
+      if (!within && !(site.kind === 'style' && !site.scope.body)) {
+        continue;
+      }
+      const used = [...site.calls];
+      for (const read of site.reads) {
+        used.push(read.declaration);
+      }
+      for (const declaration of used) {
+        // An import and a value of the module script are read where they are used.
+        if (declaration.kind === 'import' || declaration.kind === 'module') {
+          continue;
+        }
+        if (!slotted.has(declaration)) {
+          return false;
+        }
+        reads = true;
+      }
+    }
+    return reads;
+  };
+}
+
 export function clientState(
   graph: Graph,
   file?: SFCFile,
@@ -482,10 +538,7 @@ export function createPlan(
   // The components whose children are being visited, innermost last.
   const holders: ComponentNode[] = [];
   const holderScopes = new Map<ComponentNode, Scope>();
-  const childrenRenders = new Map<
-    ComponentNode | DynamicTagNode,
-    { symbol: string; scope: Scope }
-  >();
+  const childrenRenders = new Map<ComponentNode | DynamicTagNode, ChildrenRender>();
   const scopes = new Map<Scope, ScopePlan>();
   for (const [scope, slots] of slotLists) {
     scopes.set(scope, { scope, slots, needsId: scope.kind === 'component', anchors: 0 });
@@ -551,6 +604,12 @@ export function createPlan(
     for (const declaration of plan.slots) {
       slotted.add(declaration);
     }
+  }
+
+  const passesExport = checkExports(model, slotted);
+  function addChildrenRender(node: ComponentNode | DynamicTagNode, scope: Scope): void {
+    const symbol = `n${childrenRenders.size}`;
+    childrenRenders.set(node, { symbol, scope, again: passesExport(node) });
   }
 
   const contents = new Set<Markup>();
@@ -644,7 +703,7 @@ export function createPlan(
         if (node.kind === 'dynamic') {
           inner = undefined;
           if (node.children.length > 0) {
-            childrenRenders.set(node, { symbol: `n${childrenRenders.size}`, scope });
+            addChildrenRender(node, scope);
           }
         } else if (anchors.has(node)) {
           inner = isStable(node) ? scope : undefined;
@@ -661,7 +720,7 @@ export function createPlan(
           anchor(scope, node);
         }
         if (node.children.length > 0) {
-          childrenRenders.set(node, { symbol: `n${childrenRenders.size}`, scope });
+          addChildrenRender(node, scope);
         }
         // Children render inside the component's elements.
         holders.push(node);

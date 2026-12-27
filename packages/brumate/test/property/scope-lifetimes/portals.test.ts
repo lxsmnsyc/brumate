@@ -123,15 +123,12 @@ async function expectOrder(compiled: Prepared, nodes: Node[], steps: Steps): Pro
       got.push(ran.filter((down) => names.includes(down)));
     }
     expect(got, 'the portals that move').toEqual(want);
-    // A move keeps the scopes of the page, so its signals still update what shows. In a block that
-    // the browser opened, a move renders the children of a component again with the values from
-    // when the block opened, until the next change (portal-moves-children).
+    // A move keeps the scopes of the page, so its signals still update what shows.
     const values: string[] = [];
     for (const value of document.querySelectorAll('.value')) {
       values.push(value.textContent!);
     }
-    const current = name === 'count' || steps.rendered;
-    expect(current ? values : [], 'the count').toEqual(current ? values.map(() => `${count}`) : []);
+    expect(values, 'the count').toEqual(values.map(() => `${count}`));
     expect(errors).toEqual([]);
   }
   const start = log().length;
@@ -213,22 +210,13 @@ describe('cleanups of what a portal holds', { timeout: 60_000 }, () => {
       }),
     });
     await assertProperty(scenario, async ({ nodes, steps }) => {
-      // portal-moves-children: a move of a modal in a block that the browser opened renders its
-      // children with `inner` and `rows` from when the block opened, so they do not change before
-      // a move there. The pin below fails until that node is done.
-      const lastMove = steps.clicks.lastIndexOf('move');
-      const clicks =
-        !steps.rendered && JSON.stringify(nodes).includes('"modal"')
-          ? steps.clicks.filter((name, at) => name === 'move' || name === 'count' || at > lastMove)
-          : steps.clicks;
-      await expectOrder(prepare(nodes), nodes, { ...steps, clicks });
+      await expectOrder(prepare(nodes), nodes, steps);
     });
   }, 300_000);
 });
 
-// Bugs that the property keeps away from, each pinned until its node is done.
-describe('portal-moves-children: a portal that moves', () => {
-  it.fails('shows the current value of its children in a block the browser opened', async () => {
+describe('a portal that moves', () => {
+  it('shows the current value of its children in a block the browser opened', async () => {
     page = await open(prepare([modal({ kind: 'text' })]), {
       startShow: false,
       startInner: true,
@@ -240,7 +228,34 @@ describe('portal-moves-children: a portal that moves', () => {
     expect(document.querySelector('.value')!.textContent).toBe('1');
   });
 
-  it.fails('adds a portal in its children once', async () => {
+  it('shows the current #if of its children in a block the browser opened', async () => {
+    const nodes = [modal({ kind: 'if', children: [leaf] })];
+    page = await open(prepare(nodes), { startShow: false, startInner: true, startRows: [] });
+    await click('toggle', ['n0', 'n2']);
+    await click('inner', ['n0']);
+    await click('move', ['n0']);
+    expect(document.querySelectorAll('i')).toHaveLength(0);
+    await click('inner', ['n0', 'n2']);
+    await click('move', ['n0', 'n2']);
+    expect(document.querySelectorAll('i')).toHaveLength(1);
+  });
+
+  it('shows its children when the page has a name such as their export', async () => {
+    const files = pageFiles([modal({ kind: 'text' })]);
+    files['Page.brm'] = files['Page.brm']!.replace('let count', 'let n0')
+      .replace('count++', 'n0++')
+      .replace('{count}', '{n0}');
+    const entry = prepareFiles('named', files);
+    prepared.push(entry);
+    page = await open(entry, { startShow: false, startInner: true, startRows: [] });
+    await click('toggle', ['n0']);
+    await click('count', ['n0']);
+    await click('move', ['n0']);
+    expect(document.querySelector('.value')!.textContent).toBe('1');
+    expect(errors).toEqual([]);
+  });
+
+  it('adds a portal in its children once', async () => {
     page = await open(prepare([modal(portal(false, leaf))]), {
       startShow: true,
       startInner: true,

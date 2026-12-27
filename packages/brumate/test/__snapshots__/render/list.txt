@@ -180,7 +180,7 @@ export function r4($$p) {
     const $$e = $$b.clone($$k6), $$f = $$e[1];
     $$b.setContent($$e[0], (label));
     return $$f;
-  });
+  }, $$n0);
   const $$e = $$b.clone($$k7), $$f = $$e[1];
   $$b.place($$e[0], $$b.componentNodes(Child, { "value": (counts.length), "onChange": $$b.handlerProp(((value) => console.log(value)), "List_12rwm68#h14", $$s4), children: $$children0 }, undefined, $$s4, 0));
   return $$f;
@@ -192,6 +192,7 @@ export function n0($$p) {
   $$b.setContent($$e[0], (label));
   return $$f;
 }
+const $$n0 = n0;
 
 # Render module
 import * as $$b from 'brumate/client';

@@ -326,6 +326,7 @@ function replaceRoutes(next: Document, state: Element, result: Plan): Node[] {
   }
   keepStyles(removed);
   pruneSheets();
+  appendPortals(next.body);
   // The core drops the scopes of the old routes, and adds only the scopes of the new ones.
   const dropped: string[] = [];
   const roots: string[] = [];
@@ -345,6 +346,28 @@ function replaceRoutes(next: Document, state: Element, result: Plan): Node[] {
     document.body.append(runnable(script));
   }
   return added;
+}
+
+// The start comment of the content of a `#portal`, as `COMMENT_IDS` reads it. Other comments of
+// the body can start with `P` too.
+const PORTAL_START = /^P[\d.]+$/;
+
+/**
+ * Moves the content of each `#portal` with no target to this page. The server writes it outside
+ * the routes, at the end of the body. The core then removes what the layouts that stay wrote.
+ */
+function appendPortals(body: HTMLElement): void {
+  let inside = false;
+  let following: ChildNode | null;
+  for (let node = body.firstChild; node; node = following) {
+    following = node.nextSibling;
+    const data = node.nodeType === 8 ? (node as Comment).data : '';
+    inside ||= PORTAL_START.test(data);
+    if (inside) {
+      document.body.append(document.adoptNode(node));
+    }
+    inside &&= data !== '/P';
+  }
 }
 
 /** Visually hidden, so only a screen reader reads it. */
