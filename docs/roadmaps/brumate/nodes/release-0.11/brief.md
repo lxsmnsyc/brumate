@@ -65,6 +65,9 @@ depends_on:
   - on: open-close-one-task
     kind: hard
     why: an overlay stays on the page after two quick presses
+  - on: module-script-names
+    kind: hard
+    why: a build error in a supported page, found while the release was in work
   - on: portal-leftovers
     kind: hard
     why: content stays on the page after its owner has gone
