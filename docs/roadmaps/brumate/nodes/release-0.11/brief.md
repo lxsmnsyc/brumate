@@ -71,6 +71,9 @@ depends_on:
   - on: streamed-load-trigger
     kind: hard
     why: client code in streamed content does not run
+  - on: navigate-streamed-loading
+    kind: hard
+    why: streamed content never shows after a client navigation
   - on: browser-support
     kind: hard
     why: a must story of 0.11.0

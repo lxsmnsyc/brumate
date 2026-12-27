@@ -55,7 +55,9 @@ Found by the review of `portal-moves-children` (2026-12-27). Each one was tested
 3. A component with `#portal (other ? '#b' : '#a') { {children} }` and `#head { <meta> }` in the children adds one more `<meta>` on each move.
 4. A `#template` that a handler renders keeps old values in its children: `view = row()` with `#template row() { <Host><b>{count}</b></Host> }`. Open, add one, close and open again shows 0, not 1.
 
-Do these four and no more.
+5. After a client navigation that keeps a layout, the content of a `#portal` in the fallback of a streamed block does not reach the page (found by `streamed-fallback-cleanup`, before `portal-moves-children`, which may have fixed it). Test it, and fix it if it is still there.
+
+Do these five and no more.
 
 ## Acceptance
 
