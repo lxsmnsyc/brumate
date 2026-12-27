@@ -1,7 +1,8 @@
 ---
 id: navigate-streamed-loading
 title: Client navigation to a page with a streamed loading block shows its body
-status: active
+status: done
+spent: 371823
 priority: must
 type: fix
 early: false

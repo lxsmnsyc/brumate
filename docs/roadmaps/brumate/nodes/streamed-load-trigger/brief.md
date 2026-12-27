@@ -1,7 +1,8 @@
 ---
 id: streamed-load-trigger
 title: A load callback in a streamed body runs
-status: active
+status: done
+spent: 505526
 priority: must
 type: fix
 early: false

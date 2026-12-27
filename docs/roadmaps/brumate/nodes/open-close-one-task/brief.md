@@ -1,7 +1,7 @@
 ---
 id: open-close-one-task
 title: A block that opens and closes in one task ends closed
-status: todo
+status: active
 priority: should
 type: fix
 early: false
