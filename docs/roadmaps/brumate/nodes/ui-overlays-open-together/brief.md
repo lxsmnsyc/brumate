@@ -1,7 +1,8 @@
 ---
 id: ui-overlays-open-together
 title: Two overlays that one click opens stack as two clicks do
-status: active
+status: done
+spent: 353664
 priority: should
 type: fix
 early: false
