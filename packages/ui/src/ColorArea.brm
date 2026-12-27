@@ -1,7 +1,7 @@
 <script module>
   import type { ElementProps } from 'brumate/elements';
   import type { Bindable } from 'brumate/signals';
-  import type { Color, ColorChannel, ColorSpace } from './color.ts';
+  import type { ColorChannel, ColorSpace } from './color.ts';
 
   export interface ColorAreaProps extends Omit<ElementProps<'div'>, 'onChange'> {
     /** The channel of the horizontal axis. Without it, it is the first channel of the space. */
@@ -33,8 +33,6 @@
 
 <script>
   import {
-    $client,
-    $effect,
     $getContext,
     $id,
     $isPassed,
@@ -44,7 +42,6 @@
     $signal,
     $store,
     $toStore,
-    $untrack,
   } from 'brumate/signals';
   import { store } from 'brumate/store';
   import { prevent } from 'brumate/events';
@@ -59,9 +56,7 @@
     displayColor,
     formatChannelValue,
     formatColor,
-    formatLike,
     parseColor,
-    sameColor,
     toSpace,
     tryParseColor,
     withChannelValue,
@@ -72,8 +67,9 @@
   } from './contexts.ts';
   import { ColorThumbContext } from './color-thumb.ts';
   import type { ColorThumbState } from './color-thumb.ts';
+  import { keyToValue } from './internal/channel-keys.ts';
+  import { colorState } from './internal/color-state.brm.ts';
   import { DEFAULT_LOCALE, LocaleContext } from './locale.ts';
-  import { onFormReset } from './fields.ts';
   import { clamp, snapToStep } from './numbers.ts';
   import { startDrag, thumbId } from './slider.ts';
 
@@ -143,31 +139,8 @@
   const passed = $isPassed(value);
   const held = $memo(picker && !passed ? picker.value : value);
 
-  /** Writes the color, and returns the text that the part keeps. */
-  function write(next: Color, text: string): string {
-    if (picker && !passed) {
-      given?.setValue!(next, text);
-      return text;
-    } else {
-      const before = value;
-      const prev = working;
-      working = next;
-      try {
-        value = text;
-      } finally {
-        // A setter that refuses or throws leaves the old value, and the part shows that one.
-        if (value !== text) {
-          working = Object.is(value, before) ? prev : fresh(value);
-        }
-      }
-      return value;
-    }
-  }
-
   const localeValue = $store($getContext(LocaleContext, store(DEFAULT_LOCALE)));
   const locale = $memo(localeValue ?? DEFAULT_LOCALE);
-  // The color that a reset of the form gives back.
-  let initialValue = $signal(held);
   let dragging = $signal(false);
   let focused = $signal(false);
   let focusVisible = $signal(false);
@@ -194,15 +167,8 @@
     return toSpace(tryParseColor(text) ?? parseColor('#000000'), axes.space);
   }
 
-  // The color at full precision. A value that changes from outside gives a new one, and the writes
-  // of the part do not, since they make the same color.
-  let working = $signal(fresh(held));
-  $effect(() => {
-    const next = held;
-    if (!$untrack(sameColor(working, next))) {
-      $untrack((working = fresh(next)));
-    }
-  });
+  const { working, commit } = colorState(value, held, given, passed,
+    (text: string) => (value = text), fresh, id, onChange);
   const xRange = $memo(channelRange(axes.x));
   const yRange = $memo(channelRange(axes.y));
   // The color in the space of the area. A value that is no color reads as black.
@@ -293,18 +259,7 @@
         snapToStep(y, yRange.minValue, yRange.maxValue, yRange.step),
       );
     }
-    const text = formatLike(next, held);
-    // The same color keeps the string of the caller.
-    if (sameColor(text, held)) {
-      write(next, held);
-      return;
-    }
-    const before = held;
-    const kept = write(next, text);
-    // The setter of a bound value may keep another color, or none.
-    if (kept !== before) {
-      onChange?.(kept);
-    }
+    commit(next);
   }
 
   function setDragging(next: boolean) {
@@ -408,37 +363,9 @@
     changedByKey = true;
     focusedInput = target;
     focusAxis(target);
-    const sign = rtl ? -1 : 1;
     const range = target === 0 ? xRange : yRange;
     const current = target === 0 ? xValue : yValue;
-    const step = shiftKey ? range.pageSize : range.step;
-    let next: number | undefined;
-    switch (key) {
-      case 'ArrowRight':
-        next = current + sign * step;
-        break;
-      case 'ArrowLeft':
-        next = current - sign * step;
-        break;
-      case 'ArrowUp':
-        next = current + step;
-        break;
-      case 'ArrowDown':
-        next = current - step;
-        break;
-      case 'PageUp':
-        next = current + range.pageSize;
-        break;
-      case 'PageDown':
-        next = current - range.pageSize;
-        break;
-      case 'Home':
-        next = range.minValue;
-        break;
-      case 'End':
-        next = range.maxValue;
-        break;
-    }
+    const next = keyToValue(key, current, shiftKey, range, rtl);
     if (next !== undefined) {
       if (target === 0) {
         setAxes(next, undefined);
@@ -463,16 +390,6 @@
   function end() {
     setDragging(false);
   }
-
-  // A reset of the form gives back the first color, as it does for a field of the browser.
-  $client(() => {
-    return onFormReset(
-      document.getElementById(thumbId({ id }, 0)) as HTMLInputElement | null,
-      () => {
-        write(fresh(initialValue), initialValue);
-      },
-    );
-  }, 'load');
 
   const thumbState = $memo<ColorThumbState>({
     color: formatColor(displayColor(color, 'red')),

@@ -165,10 +165,8 @@
   const errors = $memo([
     ...(edited
       ? []
-      : parseMessages(
-          [startName, endName].flatMap((field) =>
-            field ? parseMessages(form?.validationErrors[field] as string | string[]) : [],
-          ),
+      : [startName, endName].flatMap((field) =>
+          field ? parseMessages(form?.validationErrors[field] as string | string[]) : [],
         )),
     ...(committed ? nativeErrors : []),
   ]);
@@ -258,30 +256,23 @@
   $setContext(TextContext, $toStore(textGiven));
   const errorGiven = $memo({ id: errorId, isInvalid: invalid, errors });
   $setContext(FieldErrorContext, $toStore(errorGiven));
-  const startFieldState = $memo<DateFieldState>({
-    segments: startSegments,
-    labelId,
-    describedBy: describedBy(hasDescription && descriptionId, invalid && errorId),
-    isDisabled,
-    isReadOnly,
-    isRequired,
-    isInvalid: invalid,
-    direction: locale.direction,
-    segmentNames: strings?.segmentNames,
-    empty: strings?.empty,
-  });
-  const endFieldState = $memo<DateFieldState>({
-    segments: endSegments,
-    labelId,
-    describedBy: describedBy(hasDescription && descriptionId, invalid && errorId),
-    isDisabled,
-    isReadOnly,
-    isRequired,
-    isInvalid: invalid,
-    direction: locale.direction,
-    segmentNames: strings?.segmentNames,
-    empty: strings?.empty,
-  });
+  // The two fields differ only in their segments.
+  function createFieldState(segments: DateFieldState['segments']): DateFieldState {
+    return {
+      segments,
+      labelId,
+      describedBy: describedBy(hasDescription && descriptionId, invalid && errorId),
+      isDisabled,
+      isReadOnly,
+      isRequired,
+      isInvalid: invalid,
+      direction: locale.direction,
+      segmentNames: strings?.segmentNames,
+      empty: strings?.empty,
+    };
+  }
+  const startFieldState = $memo(createFieldState(startSegments));
+  const endFieldState = $memo(createFieldState(endSegments));
   $setContext(DateRangeFieldContext, {
     startState: $toStore(startFieldState),
     endState: $toStore(endFieldState),

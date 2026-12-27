@@ -1,7 +1,6 @@
 <script module>
   import type { ElementProps } from 'brumate/elements';
   import type { Bindable } from 'brumate/signals';
-  import type { Color } from './color.ts';
 
   export interface ColorWheelProps extends Omit<ElementProps<'div'>, 'onChange'> {
     /** The outer radius of the ring in pixels. The wheel is a square of twice this size. */
@@ -29,8 +28,6 @@
 
 <script>
   import {
-    $client,
-    $effect,
     $getContext,
     $id,
     $isPassed,
@@ -40,7 +37,6 @@
     $signal,
     $store,
     $toStore,
-    $untrack,
   } from 'brumate/signals';
   import { store } from 'brumate/store';
   import {
@@ -52,9 +48,7 @@
     editSpace,
     formatChannelValue,
     formatColor,
-    formatLike,
     parseColor,
-    sameColor,
     toSpace,
     tryParseColor,
     withChannelValue,
@@ -65,9 +59,9 @@
   } from './contexts.ts';
   import { ColorThumbContext } from './color-thumb.ts';
   import type { ColorThumbState } from './color-thumb.ts';
-  import { onFormReset } from './fields.ts';
   import type { ColorWheelState } from './color-wheel.ts';
   import { ColorWheelContext, hueDown, hueToPoint, hueUp, pointToHue, wrapHue } from './color-wheel.ts';
+  import { colorState } from './internal/color-state.brm.ts';
   import { DEFAULT_LOCALE, LocaleContext } from './locale.ts';
   import { startDrag } from './drag.ts';
   import { thumbId } from './slider.ts';
@@ -123,31 +117,8 @@
   const passed = $isPassed(value);
   const held = $memo(picker && !passed ? picker.value : value);
 
-  /** Writes the color, and returns the text that the part keeps. */
-  function write(next: Color, text: string): string {
-    if (picker && !passed) {
-      given?.setValue!(next, text);
-      return text;
-    } else {
-      const before = value;
-      const prev = working;
-      working = next;
-      try {
-        value = text;
-      } finally {
-        // A setter that refuses or throws leaves the old value, and the part shows that one.
-        if (value !== text) {
-          working = Object.is(value, before) ? prev : fresh(value);
-        }
-      }
-      return value;
-    }
-  }
-
   const localeValue = $store($getContext(LocaleContext, store(DEFAULT_LOCALE)));
   const locale = $memo(localeValue ?? DEFAULT_LOCALE);
-  // The color that a reset of the form gives back.
-  let initialValue = $signal(held);
   let dragging = $signal(false);
   let focused = $signal(false);
   let focusVisible = $signal(false);
@@ -160,15 +131,8 @@
     return toSpace(parsed, editSpace(parsed, 'hue'));
   }
 
-  // The color at full precision. A value that changes from outside gives a new one, and the writes
-  // of the part do not, since they make the same color.
-  let working = $signal(fresh(held));
-  $effect(() => {
-    const next = held;
-    if (!$untrack(sameColor(working, next))) {
-      $untrack((working = fresh(next)));
-    }
-  });
+  const { working, commit } = colorState(value, held, given, passed,
+    (text: string) => (value = text), fresh, id, onChange);
 
   const color = $memo(
     picker && !passed ? toSpace(picker.color, editSpace(picker.color, 'hue')) : working,
@@ -191,18 +155,7 @@
       return;
     }
     const edited = withChannelValue(color, 'hue', hued);
-    const text = formatLike(edited, held);
-    // The same color keeps the string of the caller.
-    if (sameColor(text, held)) {
-      write(edited, held);
-      return;
-    }
-    const before = held;
-    const kept = write(edited, text);
-    // The setter of a bound value may keep another color, or none.
-    if (kept !== before) {
-      onChange?.(kept);
-    }
+    commit(edited);
   }
 
   function setDragging(next: boolean) {
@@ -298,16 +251,6 @@
   function end() {
     onChangeEnd?.(held);
   }
-
-  // A reset of the form gives back the first color, as it does for a field of the browser.
-  $client(() => {
-    return onFormReset(
-      document.getElementById(thumbId({ id }, 0)) as HTMLInputElement | null,
-      () => {
-        write(fresh(initialValue), initialValue);
-      },
-    );
-  }, 'load');
 
   const wheelState = $memo<ColorWheelState>({
     outerRadius,

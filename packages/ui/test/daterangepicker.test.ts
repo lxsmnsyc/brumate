@@ -86,6 +86,12 @@ it('edits each date, keeps a date that is only typed so far, and is invalid when
   press('ArrowUp', startMonth);
   await page.waitFor(() => expect(page.get('.stay').hasAttribute('data-invalid')).toBe(true));
   expect(page.get('.stay-error').textContent).toBe('The end is before the start.');
+  // The segments of both dates say that they are invalid, and name the error.
+  for (const side of ['.stay-start', '.stay-end']) {
+    const segment = page.get(`${side} [data-type="day"]`);
+    await page.waitFor(() => expect(segment.getAttribute('aria-invalid')).toBe('true'));
+    expect(segment.getAttribute('aria-describedby')).toContain(page.get('.stay-error').id);
+  }
 });
 
 it('opens a RangeCalendar on the range, and a range picked there sets both dates and closes it', async () => {
