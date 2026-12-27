@@ -1,7 +1,8 @@
 ---
 id: simplify-ui-rest
 title: Trim the remaining parts and helpers of @brumate/ui
-status: active
+status: done
+spent: 389179
 priority: must
 type: refactor
 story: simplify
