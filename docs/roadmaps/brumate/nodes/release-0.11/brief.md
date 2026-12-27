@@ -77,6 +77,9 @@ depends_on:
   - on: template-insert-flag
     kind: hard
     why: a template shows [object Object] in a production build
+  - on: navigation-layout-context
+    kind: hard
+    why: a route loses the contexts of its layout after a navigation
   - on: portal-leftovers
     kind: hard
     why: content stays on the page after its owner has gone
