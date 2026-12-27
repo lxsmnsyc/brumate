@@ -1,7 +1,7 @@
 ---
 id: key-resume-equal
 title: The first write to a key block of a resumed page keeps an equal body
-status: todo
+status: active
 priority: should
 type: fix
 early: false

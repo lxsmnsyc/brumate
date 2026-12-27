@@ -1,7 +1,8 @@
 ---
 id: nested-windowed-for
 title: A windowed list inside a row of a windowed list compiles
-status: active
+status: done
+spent: 231698
 priority: should
 type: fix
 early: false
