@@ -1,7 +1,8 @@
 ---
 id: template-insert-flag
 title: A template without state shows in a production build
-status: active
+status: done
+spent: 380247
 priority: must
 type: fix
 early: false
