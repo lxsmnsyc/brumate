@@ -62,6 +62,9 @@ depends_on:
   - on: ui-overlays-open-together
     kind: hard
     why: the same fault on another path
+  - on: open-close-one-task
+    kind: hard
+    why: an overlay stays on the page after two quick presses
   - on: browser-support
     kind: hard
     why: a must story of 0.11.0
