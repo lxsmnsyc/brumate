@@ -70,7 +70,6 @@
     $toStore,
   } from 'brumate/signals';
   import {
-    DisabledContext,
     FieldErrorContext,
     FormContext,
     InputContext,
@@ -78,6 +77,7 @@
     TextAreaContext,
     TextContext,
   } from './contexts.ts';
+  import { inheritDisabled } from './internal/disabled.brm.ts';
   import { described } from './description.brm.ts';
   import {
     describedBy,
@@ -130,9 +130,7 @@
     children,
     ...rest
   } = $props<TextFieldOwnProps>();
-  // A disabled Fieldset or Form disables the field too.
-  const disabledGiven = $getContext(DisabledContext, undefined);
-  const inheritedDisabled = disabledGiven ? $store(disabledGiven) : undefined;
+  const { inheritedDisabled } = inheritDisabled();
   const isDisabled = $memo(Boolean(ownDisabled || inheritedDisabled));
   // The props of the target of `as`, for the type of the component.
   const { as = 'div' } = $props<TextFieldProps<T>>();

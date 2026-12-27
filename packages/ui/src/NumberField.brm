@@ -63,7 +63,6 @@
   import { NumberFormatter, NumberParser } from '@internationalized/number';
   import {
     ButtonContext,
-    DisabledContext,
     FieldErrorContext,
     FormContext,
     GroupContext,
@@ -71,6 +70,7 @@
     LabelContext,
     TextContext,
   } from './contexts.ts';
+  import { inheritDisabled } from './internal/disabled.brm.ts';
   import { described } from './description.brm.ts';
   import { describedBy, parseMessages, onFormReset } from './fields.ts';
   import { DEFAULT_LOCALE, LocaleContext } from './locale.ts';
@@ -122,9 +122,7 @@
     children,
     ...rest
   } = $props<NumberFieldOwnProps>();
-  // A disabled Fieldset or Form disables the field too.
-  const disabledGiven = $getContext(DisabledContext, undefined);
-  const inheritedDisabled = disabledGiven ? $store(disabledGiven) : undefined;
+  const { inheritedDisabled } = inheritDisabled();
   const isDisabled = $memo(Boolean(ownDisabled || inheritedDisabled));
   // The props of the target of `as`, for the type of the component.
   const { as = 'div' } = $props<NumberFieldProps<T>>();

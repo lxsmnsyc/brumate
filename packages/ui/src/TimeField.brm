@@ -54,12 +54,12 @@
   } from 'brumate/signals';
   import { store } from 'brumate/store';
   import {
-    DisabledContext,
     FieldErrorContext,
     FormContext,
     LabelContext,
     TextContext,
   } from './contexts.ts';
+  import { inheritDisabled } from './internal/disabled.brm.ts';
   import { described } from './description.brm.ts';
   import { formField } from './date-field.brm.ts';
   import { prevent } from 'brumate/events';
@@ -114,9 +114,7 @@
     children,
     ...rest
   } = $props<TimeFieldProps<T>>();
-  // A disabled Fieldset or Form disables the field too.
-  const disabledGiven = $getContext(DisabledContext, undefined);
-  const inheritedDisabled = disabledGiven ? $store(disabledGiven) : undefined;
+  const { inheritedDisabled } = inheritDisabled();
   const isDisabled = $memo(Boolean(ownDisabled || inheritedDisabled));
   let { value = null } = $props<TimeFieldProps<T>>();
 

@@ -39,16 +39,14 @@
     $setContext,
     $signal,
     $toStore,
-    $getContext,
-    $store,
   } from 'brumate/signals';
   import {
     ButtonContext,
-    DisabledContext,
     InputContext,
     LabelContext,
     TextContext,
   } from './contexts.ts';
+  import { inheritDisabled } from './internal/disabled.brm.ts';
   import type { InputContextProps } from './contexts.ts';
   import { described } from './description.brm.ts';
   import { describedBy, onFormReset, showKept, watchComposition } from './fields.ts';
@@ -75,9 +73,7 @@
     children,
     ...rest
   } = $props<SearchFieldProps<T>>();
-  // A disabled Fieldset or Form disables the field too.
-  const disabledGiven = $getContext(DisabledContext, undefined);
-  const inheritedDisabled = disabledGiven ? $store(disabledGiven) : undefined;
+  const { inheritedDisabled } = inheritDisabled();
   const isDisabled = $memo(Boolean(ownDisabled || inheritedDisabled));
   let { value = '' } = $props<SearchFieldProps<T>>();
   // The text that a reset of the form gives back.

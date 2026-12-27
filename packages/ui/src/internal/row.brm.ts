@@ -66,19 +66,7 @@ export function createRow(
     onClick: pressClick,
     onFocus,
     onBlur,
-  } = interact(
-    disabled,
-    disabled,
-    select,
-    () => {},
-    () => {},
-    () => {},
-    () => {},
-    () => {},
-    () => {},
-    () => {},
-    () => {},
-  );
+  } = interact(disabled, disabled, select);
 
   /** True for an event that starts on a control in the row, such as a button, whose press it is. */
   function fromControl(event: Event): boolean {

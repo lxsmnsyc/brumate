@@ -46,10 +46,10 @@
   import type { DatePickerState } from './calendar.ts';
   import {
     ButtonContext,
-    DisabledContext,
     GroupContext,
     OverlayTriggerContext,
   } from './contexts.ts';
+  import { inheritDisabled } from './internal/disabled.brm.ts';
   import type { OverlayTriggerState } from './contexts.ts';
   import { DateStringsContext } from './date-strings.ts';
   import DateField from './DateField.brm';
@@ -83,9 +83,7 @@
     children,
     ...rest
   } = $props<DatePickerProps>();
-  // A disabled Fieldset or Form disables the field too.
-  const disabledGiven = $getContext(DisabledContext, undefined);
-  const inheritedDisabled = disabledGiven ? $store(disabledGiven) : undefined;
+  const { inheritedDisabled } = inheritDisabled();
   const isDisabled = $memo(Boolean(ownDisabled || inheritedDisabled));
   let { value = null } = $props<DatePickerProps>();
   let { isOpen = false } = $props<DatePickerProps>();

@@ -41,9 +41,9 @@
   import { store } from 'brumate/store';
   import { NumberFormatter } from '@internationalized/number';
   import {
-    DisabledContext,
     LabelContext,
   } from './contexts.ts';
+  import { inheritDisabled } from './internal/disabled.brm.ts';
   import { onFormReset } from './fields.ts';
   import { DEFAULT_LOCALE, LocaleContext } from './locale.ts';
   import { snapToStep } from './numbers.ts';
@@ -75,9 +75,7 @@
     children,
     ...rest
   } = $props<SliderProps>();
-  // A disabled Fieldset or Form disables the field too.
-  const disabledGiven = $getContext(DisabledContext, undefined);
-  const inheritedDisabled = disabledGiven ? $store(disabledGiven) : undefined;
+  const { inheritedDisabled } = inheritDisabled();
   const isDisabled = $memo(Boolean(ownDisabled || inheritedDisabled));
   let { value = minValue } = $props<SliderProps>();
 

@@ -20,9 +20,10 @@
 
 <script>
   import { store } from 'brumate/store';
-  import { $client, $effect, $getContext, $id, $isPassed, $memo, $props, $setContext, $signal, $store, $toStore, $untrack } from 'brumate/signals';
+  import { $getContext, $id, $isPassed, $memo, $props, $setContext, $signal, $store, $toStore, $untrack } from 'brumate/signals';
   import { prevent } from 'brumate/events';
   import { ButtonContext, DialogContext, LinkContext, ModalOverlayContext, OverlayTriggerContext } from './contexts.ts';
+  import { presence } from './internal/presence.brm.ts';
   import { LayerContext } from './layer.ts';
   import { mergeStyle } from './style.ts';
   import {
@@ -34,8 +35,6 @@
     inertOutside,
     keepFocus,
     lockScroll,
-    queueLoad,
-    queueOpen,
     release,
     stopEscapeOutside,
   } from './overlay.ts';
@@ -77,19 +76,17 @@
   const wanted = $memo(own ? Boolean(isOpen) : Boolean(trigger?.isOpen));
   const target = $untrack(parentLayer ? `#${parentLayer.id}` : 'body');
 
-  // It is in the page: open, or leaving.
-  let mounted = $signal(false);
-  let rested = $signal(false);
-  let leaving = $signal(false);
-  // Whether it is shown or opening, and not leaving. A change to the value it already shows, such as
-  // the first write of a bound start value, opens nothing again.
-  let shown = $signal(false);
-  let run = $signal(0);
-  // Set while the queued turn of the client callback is the one to open it, after an #offscreen body
-  // hid it.
-  let queued = $signal(false);
   let overlay = $signal<HTMLElement>();
   let layer = $signal<HTMLElement>();
+  // Whether it is in the page, and the steps that open and close it.
+  const { mounted, rested, leaving, run, mount, settle, startLeave, unmount } = presence(
+    wanted,
+    layerId,
+    overlay,
+    layer,
+    show,
+    hide,
+  );
 
   $setContext(LayerContext, { id: layerId });
   $setContext(DialogContext, { state: store(null), close });
@@ -125,7 +122,6 @@
   }
 
   async function show(token: number, taken: (focusEarly: () => boolean) => boolean) {
-    shown = true;
     const returnTo = document.activeElement;
     // Escape closes it from now on: its element comes later, and focus moves in later still. One
     // that Escape does not close takes the key too, so the overlay around it stays.
@@ -135,7 +131,7 @@
         close();
       }
     });
-    mounted = true;
+    mount();
     await nextFrame();
     const element = overlay;
     const holder = layer;
@@ -181,7 +177,7 @@
     ) {
       return;
     }
-    rested = true;
+    settle();
     // Focus moves in once it has entered, so it lands on a modal that has settled.
     if (!early) {
       focusInto(focusTarget(element));
@@ -191,8 +187,6 @@
   }
 
   async function hide(token: number) {
-    shown = false;
-    rested = false;
     // One that closes before focus moved in leaves the next Escape to the overlay around it.
     stopEscapeOutside(layerId);
     const element = overlay;
@@ -201,9 +195,7 @@
         element,
         stepClasses(),
         { current: () => token === run, subtree: true },
-        () => {
-          leaving = true;
-        },
+        startLeave,
       );
       if (!done) {
         return;
@@ -212,92 +204,7 @@
     if (element) {
       release(element, layer);
     }
-    leaving = false;
-    mounted = false;
-  }
-
-  // When the overlay leaves the page while it is open, such as with an #if around it, its element
-  // goes with it, and what it held on the page is given back.
-  function leave() {
-    const element = overlay;
-    if (element && !element.isConnected) {
-      release(element, layer);
-      stopEscapeOutside(layerId);
-    }
-  }
-
-  // A client navigation runs the cleanups of the page before it removes its markup, so the
-  // element is still in the page. The scope is gone for good, so everything is given back.
-  function leavePage() {
-    const element = overlay;
-    if (element) {
-      release(element, layer);
-    }
-    stopEscapeOutside(layerId);
-    // A route that leaves keeps the markup of a portal, so the layer goes here.
-    layer?.remove();
-    // An #offscreen body that hides runs this too. When it shows, it runs the effect and the client
-    // callback again, and the callback opens the overlay after the ones before it, if it is still
-    // wanted. An effect that opened it would not wait for them.
-    queued = true;
-    // An open that waits for its turn is off too.
-    run += 1;
-    shown = false;
-    mounted = false;
-    rested = false;
-    leaving = false;
-  }
-
-  $effect(() => {
-    const next = wanted;
-    $untrack(change(next));
-    return leave;
-  });
-
-  // An effect never runs when the page loads, so a start value of `true` opens it here, after the
-  // modals before it. Its cleanup runs even when the value never changes.
-  $client(() => {
-    // A closed one, such as one inside another overlay, has no turn to take. One that waits for a
-    // turn counts for the overlay before it, which then moves focus in early.
-    if (!queued && (!wanted || shown)) {
-      return () => leavePage();
-    }
-    // The overlay can leave before its turn comes, and a show then would add listeners that nothing
-    // stops.
-    let gone = false;
-    queueLoad((taken) => {
-      if (gone) {
-        return;
-      }
-      queued = false;
-      if (wanted && !shown) {
-        run += 1;
-        leaving = false;
-        return show(run, taken);
-      }
-    });
-    return () => {
-      gone = true;
-      leavePage();
-    };
-  }, 'load');
-
-  function change(next: boolean) {
-    if (queued || (next && shown)) {
-      return;
-    }
-    run += 1;
-    if (next) {
-      leaving = false;
-      shown = true;
-      const token = run;
-      // One that closes or leaves before its turn does not open.
-      queueOpen((taken) => (token === run ? show(token, taken) : undefined));
-    } else if (mounted) {
-      void hide(run);
-    } else {
-      shown = false;
-    }
+    unmount();
   }
 
   // A part inside that used Escape prevents it, such as a SearchField that clears its text.

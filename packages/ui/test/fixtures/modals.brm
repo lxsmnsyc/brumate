@@ -8,6 +8,7 @@
   import ModalOverlay from '../../src/ModalOverlay.brm';
   import Popover from '../../src/Popover.brm';
   import Sheet from '../../src/Sheet.brm';
+  import TransitionChild from '../../src/TransitionChild.brm';
 
   let open = $signal(false);
   let sheet = $signal(false);
@@ -51,6 +52,7 @@
     <Button class="alert-trigger">Alert</Button>
     <Modal class="alert" isKeyboardDismissDisabled transition>
       <Dialog role="alertdialog" class="alert-dialog" aria-label="Alert">
+        <TransitionChild><p class="alert-child">Sure?</p></TransitionChild>
         <Button slot="close" class="alert-close">OK</Button>
       </Dialog>
     </Modal>

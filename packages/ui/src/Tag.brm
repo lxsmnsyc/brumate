@@ -149,14 +149,6 @@
     disabled,
     disabled || mode === 'none',
     pressed,
-    () => {},
-    () => {},
-    () => {},
-    () => {},
-    () => {},
-    () => {},
-    () => {},
-    () => {},
   );
 
   function keyDownAll(event: KeyboardEvent & { currentTarget: Element }) {

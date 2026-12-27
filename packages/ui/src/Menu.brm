@@ -65,7 +65,8 @@
     nextSelection,
     typeahead,
   } from './collection.ts';
-  import { DialogContext, DisabledContext, FieldInputContext } from './contexts.ts';
+  import { DialogContext, FieldInputContext } from './contexts.ts';
+  import { inheritDisabled } from './internal/disabled.brm.ts';
   import { DEFAULT_LOCALE, LocaleContext } from './locale.ts';
   import { commitKeys } from './internal/collection.ts';
   import { warnUnnamedMenu } from './context-menu.ts';
@@ -113,8 +114,7 @@
   const localeValue = $store($getContext(LocaleContext, store(DEFAULT_LOCALE)));
   const locale = $memo(localeValue ?? DEFAULT_LOCALE);
   // A disabled Fieldset or Form disables the items too.
-  const disabledGiven = $getContext(DisabledContext, undefined);
-  const inheritedDisabled = disabledGiven ? $store(disabledGiven) : undefined;
+  const { inheritedDisabled } = inheritDisabled();
   const isDisabled = $memo(Boolean(inheritedDisabled));
   const menuId = $id();
   // A context menu has no Button to name it.

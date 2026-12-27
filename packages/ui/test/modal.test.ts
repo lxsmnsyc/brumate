@@ -439,3 +439,19 @@ for (const [kind, name, panel] of [
     await page.waitFor(() => expect(find('.host')).toBeNull());
   });
 }
+
+it('makes a TransitionChild wait for the modal to enter again after it closed', async () => {
+  const page = await modals();
+  pressWith(page.get('.alert-trigger'));
+  await page.waitFor(() => expect(find('.alert-child')).not.toBeNull());
+  pressWith(find('.alert-close')!);
+  await page.waitFor(() => expect(find('.alert')).toBeNull());
+  // The frame that the modal waits for is held, so it has not entered.
+  const runFrames = holdFrames();
+  pressWith(page.get('.alert-trigger'));
+  await page.waitFor(() => expect(find('.alert')).not.toBeNull());
+  await wait(20);
+  expect(find('.alert-child')).toBeNull();
+  await runFrames();
+  await page.waitFor(() => expect(find('.alert-child')).not.toBeNull());
+});

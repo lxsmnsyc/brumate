@@ -62,13 +62,13 @@
   } from './collection.ts';
   import {
     ButtonContext,
-    DisabledContext,
     FieldErrorContext,
     FormContext,
     LabelContext,
     OverlayTriggerContext,
     TextContext,
   } from './contexts.ts';
+  import { inheritDisabled } from './internal/disabled.brm.ts';
   import type { OverlayTriggerState } from './contexts.ts';
   import { described } from './description.brm.ts';
   import { describedBy, isFirstInvalid, parseMessages, onFormReset } from './fields.ts';
@@ -102,9 +102,7 @@
     children,
     ...rest
   } = $props<SelectProps<T>>();
-  // A disabled Fieldset or Form disables the field too.
-  const disabledGiven = $getContext(DisabledContext, undefined);
-  const inheritedDisabled = disabledGiven ? $store(disabledGiven) : undefined;
+  const { inheritedDisabled } = inheritDisabled();
   const isDisabled = $memo(Boolean(ownDisabled || inheritedDisabled));
   let { selectedKey = null } = $props<SelectProps<T>>();
   let { isOpen = false } = $props<SelectProps<T>>();

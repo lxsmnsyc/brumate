@@ -37,7 +37,7 @@
 
 <script generics="T extends AsTarget = 'div'">
   import { store } from 'brumate/store';
-  import { $client, $effect, $getContext, $id, $isPassed, $memo, $props, $setContext, $signal, $store, $toStore, $untrack } from 'brumate/signals';
+  import { $getContext, $id, $isPassed, $memo, $props, $setContext, $signal, $store, $toStore, $untrack } from 'brumate/signals';
   import { prevent } from 'brumate/events';
   import {
     ButtonContext,
@@ -47,6 +47,7 @@
     PopoverGroupContext,
   } from './contexts.ts';
   import type { DialogState } from './contexts.ts';
+  import { presence } from './internal/presence.brm.ts';
   import { LayerContext } from './layer.ts';
   import { DEFAULT_LOCALE, LocaleContext } from './locale.ts';
   import {
@@ -62,8 +63,6 @@
     leaveByTab,
     lockScroll,
     pressOutside,
-    queueLoad,
-    queueOpen,
     release,
     stopEscapeOutside,
     takesText,
@@ -131,18 +130,16 @@
   const wanted = $memo(own ? Boolean(isOpen) : Boolean(trigger?.isOpen));
   const target = $untrack(parentLayer ? `#${parentLayer.id}` : 'body');
 
-  // It is in the page: open, or leaving.
-  let mounted = $signal(false);
-  let rested = $signal(false);
-  let leaving = $signal(false);
-  // Whether it is shown or opening, and not leaving. A change to the value it already shows, such as
-  // the first write of a bound start value, opens nothing again.
-  let shown = $signal(false);
-  let run = $signal(0);
-  // Set while the queued turn of the client callback is the one to open it, after an #offscreen body
-  // hid it.
-  let queued = $signal(false);
   let layer = $signal<HTMLElement>();
+  // Whether it is in the page, and the steps that open and close it.
+  const { mounted, rested, leaving, run, mount, settle, startLeave, unmount } = presence(
+    wanted,
+    layerId,
+    ref,
+    layer,
+    show,
+    hide,
+  );
 
   $setContext(LayerContext, { id: layerId });
   // A popover inside this one is not a member of the group of this one.
@@ -171,7 +168,6 @@
   }
 
   async function show(token: number, taken: (focusEarly: () => boolean) => boolean, loaded = false) {
-    shown = true;
     const returnTo = document.activeElement;
     // Escape closes it from now on: its element comes later, and focus moves in later still. A
     // preview handles Escape itself, and a submenu leaves the key to its parent menu.
@@ -181,7 +177,7 @@
       const from = isNonModal || returnTo === document.body ? opener : returnTo;
       escapeOutside(layerId, from, close);
     }
-    mounted = true;
+    mount();
     await nextFrame();
     const element = ref as HTMLElement | undefined;
     const holder = layer;
@@ -265,7 +261,7 @@
     if (transition && !(await enterSteps(element, stepClasses(), { current: () => token === run }))) {
       return;
     }
-    rested = true;
+    settle();
     if (!early) {
       moveFocus(element);
     }
@@ -276,17 +272,13 @@
   }
 
   async function hide(token: number) {
-    shown = false;
-    rested = false;
     // A modal one that closes before focus moved in leaves the next Escape to the overlay around it.
     if (!isNonModal) {
       stopEscapeOutside(layerId);
     }
     const element = ref as HTMLElement | undefined;
     if (transition && element) {
-      const done = await leaveSteps(element, stepClasses(), { current: () => token === run }, () => {
-        leaving = true;
-      });
+      const done = await leaveSteps(element, stepClasses(), { current: () => token === run }, startLeave);
       if (!done) {
         return;
       }
@@ -295,92 +287,7 @@
       release(element, layer);
     }
     stopEscapeOutside(layerId);
-    leaving = false;
-    mounted = false;
-  }
-
-  // When the popover leaves the page while it is open, such as with an #if around it, its panel
-  // goes with it, and what it held on the page is given back.
-  function leave() {
-    const element = ref as HTMLElement | undefined;
-    if (element && !element.isConnected) {
-      release(element, layer);
-      stopEscapeOutside(layerId);
-    }
-  }
-
-  // A client navigation runs the cleanups of the page before it removes its markup, so the
-  // panel is still in the page. The scope is gone for good, so everything is given back.
-  function leavePage() {
-    const element = ref as HTMLElement | undefined;
-    if (element) {
-      release(element, layer);
-    }
-    stopEscapeOutside(layerId);
-    // A route that leaves keeps the markup of a portal, so the layer goes here.
-    layer?.remove();
-    // An #offscreen body that hides runs this too. When it shows, it runs the effect and the client
-    // callback again, and the callback opens the overlay after the ones before it, if it is still
-    // wanted. An effect that opened it would not wait for them.
-    queued = true;
-    // An open that waits for its turn is off too.
-    run += 1;
-    shown = false;
-    mounted = false;
-    rested = false;
-    leaving = false;
-  }
-
-  $effect(() => {
-    const next = wanted;
-    $untrack(change(next));
-    return leave;
-  });
-
-  // An effect never runs when the page loads, so a start value of `true` opens it here, after the
-  // overlays before it. Its cleanup runs even when the value never changes.
-  $client(() => {
-    // A closed one, such as one inside another overlay, has no turn to take. One that waits for a
-    // turn counts for the overlay before it, which then moves focus in early.
-    if (!queued && (!wanted || shown)) {
-      return () => leavePage();
-    }
-    // The overlay can leave before its turn comes, and a show then would add listeners that nothing
-    // stops.
-    let gone = false;
-    queueLoad((taken) => {
-      if (gone) {
-        return;
-      }
-      queued = false;
-      if (wanted && !shown) {
-        run += 1;
-        leaving = false;
-        return show(run, taken, true);
-      }
-    });
-    return () => {
-      gone = true;
-      leavePage();
-    };
-  }, 'load');
-
-  function change(next: boolean) {
-    if (queued || (next && shown)) {
-      return;
-    }
-    run += 1;
-    if (next) {
-      leaving = false;
-      shown = true;
-      const token = run;
-      // One that closes or leaves before its turn does not open.
-      queueOpen((taken) => (token === run ? show(token, taken) : undefined));
-    } else if (mounted) {
-      void hide(run);
-    } else {
-      shown = false;
-    }
+    unmount();
   }
 
   /** The placement: the popover's own, or else the one that its trigger asks for. */

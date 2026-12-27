@@ -38,10 +38,8 @@
     $signal,
     $toStore,
     $untrack,
-    $getContext,
-    $store,
   } from 'brumate/signals';
-  import { DisabledContext } from './contexts.ts';
+  import { inheritDisabled } from './internal/disabled.brm.ts';
   import { enabledItems, readItemKey } from './collection.ts';
   import { TabsContext } from './tabs.ts';
   import type { TabsState } from './tabs.ts';
@@ -68,9 +66,7 @@
     children,
     ...rest
   } = $props<TabsProps<T>>();
-  // A disabled Fieldset or Form disables the part too.
-  const disabledGiven = $getContext(DisabledContext, undefined);
-  const inheritedDisabled = disabledGiven ? $store(disabledGiven) : undefined;
+  const { inheritedDisabled } = inheritDisabled();
   const isDisabled = $memo(Boolean(ownDisabled || inheritedDisabled));
   let { selectedKey = null } = $props<TabsProps<T>>();
 

@@ -111,14 +111,6 @@
     false,
     !allowsSorting,
     pressed,
-    () => {},
-    () => {},
-    () => {},
-    () => {},
-    () => {},
-    () => {},
-    () => {},
-    () => {},
   );
 
   /** True for an event that starts on a control in the column, such as a ColumnResizer. */
