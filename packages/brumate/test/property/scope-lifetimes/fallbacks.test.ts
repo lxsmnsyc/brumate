@@ -389,9 +389,7 @@ describe('the fallback of the other blocks', () => {
     expect(errors).toEqual([]);
   });
 
-  // The script of the stream swaps the markup, and nothing destroys the scopes of the fallback,
-  // so its cleanups wait for a block around it to close.
-  it.fails('destroys the fallback of a #loading block that the stream replaces', async () => {
+  it('destroys the fallback of a #loading block that the stream replaces', async () => {
     const compiled = prepare(`#loading (data) {\n<b>{data.name}</b>\n} #else {\n${leaf}\n}`);
     resetGlobals();
     page = await open(compiled, { startRows: [] }, { lateChunks: true });

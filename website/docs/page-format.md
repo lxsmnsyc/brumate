@@ -112,6 +112,7 @@ The server writes the fallback between `<!--l<id>-->` and `<!--/l-->`, where the
 - The `<template>` holds the body.
 - The script moves the body in, in place of the fallback and the markers. The first swap script of a page also defines `$bS`. An ID with a dot is a string, as in `$bS("5.0")`.
 - The state record holds the scopes of the body. It comes after the swap, so the markup of its scopes is in the page when the core reads it.
+- When the fallback has scopes, the record names them in `b-gone`. The core destroys them, so the cleanups of the fallback run, after the markup has left the page. It also removes the content of the `#portal` blocks of the fallback. A block inside the fallback sends no body once the fallback has left, and a block inside a `#try` sends none once its `#catch` body replaced it.
 - A body that links stylesheets which the page does not have yet waits for them, for 4 seconds at most, so it never shows unstyled. The swap preloads each one and moves the body in when they have loaded or failed. A swap that needs no wait runs at once.
 - While a swap waits, `$bR` holds the records in `self.$bQ`, and later swaps queue behind it. When it ends, the records go to `self.$brm` in order, so the core reads each one after its body is in the page.
 - The `$bF` call of the next `#reveal` fallback and the `$bH` call of the head run after the body. They go in a function that `$bS` takes as a second argument, such as `$bS(0,function(){$bH(0,"Title")})`.
@@ -135,6 +136,7 @@ A `#loading` body that sets the head after the first render also sends `<templat
 - `b-defer` is `<trigger>:<boundary>:<base>`. The base is the base of the render, which the server needs to number the page the same way again.
 - `b-b` is the anchor of the block, in the scope that holds it.
 - The fallback is between the markers of a `#loading` boundary.
+- When the fallback has scopes, `<template b-held="<boundary>" b-gone="<ids>">` follows its `<!--/l-->` and names them. The core destroys them when it reads the state record of the body, and removes the template, so the body's last element is the last child. The record of the body itself has no `b-gone`, because the IDs come from the render of the page, not from the render of the request.
 
 When the trigger fires, the browser asks for the URL of the page with two headers:
 
@@ -295,6 +297,7 @@ See [Serialization](./reference-serialization.md) for what each kind of value do
 | `b-load`   | Records of a page that has bundles             | The URLs of the bundles that the components of the record need, separated by spaces. The browser imports them. |
 | `b-fail`   | The record of a `#loading` body that failed    | The boundary ID. The record is the error, and the fallback stays.                                              |
 | `b-catch`  | The record after a `<template b-c="<key>">`    | The key of a `#try` whose `#catch` body replaced its body while the page streamed.                             |
+| `b-gone`   | The record of a `#loading` body                | The IDs of the scopes of the fallback that the body replaced, separated by spaces. The core destroys them.     |
 | `b-root`   | Every record of a render with a `base` above 0 | The base, or `d<boundary>` for a `#defer` body. The core keeps a `refs` map for each root.                     |
 | `b-offset` | Records that the client moved                  | The number the client added to the IDs in the markup. The core adds it to the scope IDs in the record.         |
 | `b-drop`   | Set by the client on navigation                | The route scopes that the new page replaces. The core drops them and the scopes inside them.                   |

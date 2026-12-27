@@ -3742,6 +3742,7 @@ export class Emitter {
       this.close();
     }
     this.html('<!--/l-->');
+    this.code(`$$ctx.holdFallback(${boundary})`);
     this.line(
       `$$ctx.deferBlock(${boundary}, ${anchor.scope} + ${JSON.stringify(`:${anchor.index}`)}, async ($$ctx) => {`,
     );
