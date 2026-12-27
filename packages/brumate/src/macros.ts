@@ -78,7 +78,8 @@ export function isMacroImport(statement: oxc.Node): boolean {
  */
 export function importSource(source: string, statement: oxc.ImportDeclaration): string {
   const text = source.slice(statement.start, statement.end);
-  if (!isSignalsImport(statement)) {
+  // `import type` names no function, and the rebuilt import would lose its `type`.
+  if (!isSignalsImport(statement) || statement.importKind === 'type') {
     return text;
   }
   const named: string[] = [];
