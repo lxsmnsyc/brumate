@@ -7,7 +7,7 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       reportOnFailure: true,
-      include: ['src/runtime/**'],
+      include: ['src/**'],
       reporter: ['text-summary', 'text'],
     },
   },
