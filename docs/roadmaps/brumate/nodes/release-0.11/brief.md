@@ -74,6 +74,9 @@ depends_on:
   - on: child-error-shown
     kind: hard
     why: a syntax error in a child hides behind an internal error
+  - on: template-insert-flag
+    kind: hard
+    why: a template shows [object Object] in a production build
   - on: portal-leftovers
     kind: hard
     why: content stays on the page after its owner has gone
