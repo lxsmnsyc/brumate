@@ -521,6 +521,9 @@ describe('navigate', () => {
           // The scopes of a `#loading` body, and a body inside it, have the boundary's ID first.
           // A handler that a spread passed on names its owner's scope after `@`.
           '<template b-l="1"><p b-b="1.0:0" b-on="change=Box#h1@1.0 click=Box#h2@0@%5B1%5D click=Own#h3">later</p><!--l1.0--><!--/l--></template><script>$bS(1)</script>' +
+            // The scopes of a fallback that the body replaces, and of a `#defer` block.
+            '<script b-state b-scopes b-gone="0.0 1">$bR(($R,$b)=>({}))</script>' +
+            '<template b-held="1" b-gone="0.0 1"></template>' +
             '<template b-l="1.0"><i b-b="1.0.0:0">inner</i></template><script>$bS("1.0")</script>',
         ]);
         next();
@@ -553,7 +556,11 @@ describe('navigate', () => {
     expect(state.getAttribute('b-root')).toBe('2');
     expect(state.getAttribute('b-next')).toBe('4');
     // Markup that streams in later moves too.
-    const [outer, inner] = document.querySelectorAll('template');
+    expect(document.querySelector('script[b-gone]')!.getAttribute('b-gone')).toBe('2.0 3');
+    const held = document.querySelector('template[b-held]')!;
+    expect(held.getAttribute('b-held')).toBe('3');
+    expect(held.getAttribute('b-gone')).toBe('2.0 3');
+    const [outer, inner] = document.querySelectorAll<HTMLTemplateElement>('template:not([b-held])');
     expect(outer!.getAttribute('b-l')).toBe('3');
     expect(outer!.content.querySelector('p')?.getAttribute('b-b')).toBe('3.0:0');
     expect(outer!.content.querySelector('p')?.getAttribute('b-on')).toBe(

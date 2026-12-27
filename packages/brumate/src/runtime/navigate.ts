@@ -454,7 +454,7 @@ const COMMENT_IDS = /^([tb])([\d.]+)(:.*)$|^([ilP]|q\d+:)([\d.]+)$/;
 /** Attributes that hold a scope ID, then `:` and more. */
 const SCOPED = ['b-b', 'b-result'];
 /** Attributes that hold only a scope or boundary ID. */
-const IDS = ['b-v', 'b-l', 'b-h', 'b-next'];
+const IDS = ['b-v', 'b-l', 'b-h', 'b-next', 'b-held', 'b-gone'];
 
 /**
  * Adds a number to every scope and boundary ID in markup that the server

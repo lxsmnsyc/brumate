@@ -220,6 +220,12 @@ interface Boundary {
   catchers: Catcher[];
   /** The `#loading` body that holds its markers, when it is in one. */
   parent?: Boundary;
+  /** The scopes of its fallback, which the browser destroys when the body takes its place. */
+  fallback: ScopeId[];
+  /** The boundary whose fallback holds it. */
+  within?: Boundary;
+  /** The scopes of its body, once it is sent. */
+  body?: ScopeId[];
   /** Settles when the stream is done with the body: sent, skipped or failed. */
   sent: Promise<void>;
   release: () => void;
@@ -619,6 +625,10 @@ export class Context {
   /** True in the context of the target body and the bodies inside it. */
   private inTarget = false;
   private readonly boundaries: Boundary[] = [];
+  /** Where the fallback of each boundary starts, in `scopes` and in `registered`. */
+  private starts: Map<ScopeId, [scope: number, boundary: number]> | undefined;
+  /** The boundaries that this render registered, in order. */
+  private readonly registered: Boundary[] = [];
   private readonly styles = new Set<string>();
   /**
    * In the request for a `#defer` body: the components that the render around the body styled, with
@@ -1689,7 +1699,22 @@ export class Context {
 
   /** Returns the ID of a new `#loading` boundary. */
   boundary(): ScopeId {
-    return spaceId(this.space, this.space.boundary++);
+    const id = spaceId(this.space, this.space.boundary++);
+    // The fallback renders next, until the body is registered.
+    (this.starts ??= new Map()).set(id, [this.scopes.length, this.registered.length]);
+    return id;
+  }
+
+  /** The IDs of the scopes that this render made from `from` on. */
+  listIds(from = 0): ScopeId[] {
+    const ids: ScopeId[] = [];
+    for (let i = from; i < this.scopes.length; i++) {
+      // Not a record that this render adds to a scope of another.
+      if (this.scopes[i]!.space) {
+        ids.push(this.scopes[i]!.id);
+      }
+    }
+    return ids;
   }
 
   /** Renders a `#loading` body after the rest of the page, in its own context and ID space. */
@@ -1702,6 +1727,21 @@ export class Context {
       // The request for a `#defer` body renders the bodies around it, without sending them.
       this.register(id, renderBody, false, true);
     }
+  }
+
+  /**
+   * The template after the fallback of a `#defer` block, which names the scopes of the fallback.
+   * The browser destroys them when the body arrives. It is from the page's own render, so it
+   * names what the page shows, and it is in the block, so it moves and goes with its route.
+   */
+  holdFallback(id: ScopeId): string {
+    // In order, the body renders in place. Of a request for a body, only what is in it is sent.
+    if (this.root.target ? !this.inTarget : this.root.inOrder) {
+      return '';
+    }
+    const mark = this.starts?.get(id);
+    const ids = mark ? this.listIds(mark[0]) : [];
+    return ids.length > 0 ? `<template b-held="${id}" b-gone="${ids.join(' ')}"></template>` : '';
   }
 
   /**
@@ -1776,11 +1816,22 @@ export class Context {
       group,
       catchers,
       parent: this.holder,
+      fallback: [] as ScopeId[],
       sent: new Promise<void>((resolve) => {
         release = resolve;
       }),
       release,
     } as Boundary;
+    const mark = this.starts?.get(id);
+    if (mark) {
+      boundary.fallback = this.listIds(mark[0]);
+      for (const inner of this.registered.slice(mark[1])) {
+        inner.within ??= boundary;
+        // A body that was sent before this block registered.
+        boundary.fallback.push(...(inner.body ?? []));
+      }
+    }
+    this.registered.push(boundary);
     // Bodies inside this one register while it renders, so they find it first.
     child.holder = boundary;
     boundary.render = renderBody(child).then(
@@ -3047,6 +3098,8 @@ export interface StateAttributes {
   fail?: ScopeId;
   /** The marker of a `#try` whose `#catch` body replaces its body, from the template `b-c`. */
   catches?: string;
+  /** The scopes of the fallback that the body of the record replaces. */
+  gone?: ScopeId[];
 }
 
 /**
@@ -3094,6 +3147,9 @@ export function stateScript(
   }
   if (attributes.catches !== undefined) {
     extra += ` b-catch="${attributes.catches}"`;
+  }
+  if (attributes.gone !== undefined && attributes.gone.length > 0) {
+    extra += ` b-gone="${attributes.gone.join(' ')}"`;
   }
   // A record that reads printed HTML back reads it while the page parses, before a `#loading`
   // swap or any client code changes the markup.
@@ -3540,6 +3596,7 @@ export async function render<P>(
     route?: string,
     onError: (error: unknown) => void = (error) => pending().fail(unsendable(error, target)),
     last = false,
+    gone?: ScopeId[],
   ): void {
     open++;
     serializeState(
@@ -3558,6 +3615,7 @@ export async function render<P>(
               route,
               root,
               nonce,
+              gone,
               define: first,
               // The params go with the route, so the browser reads them after a navigation.
               params: route === undefined ? undefined : options.params,
@@ -3574,6 +3632,25 @@ export async function render<P>(
       undefined,
       last,
     );
+  }
+
+  /** The `#try` blocks whose `#catch` body the stream sent, by key. */
+  const thrown = new Set<string>();
+
+  // True when the page lost the markers of the boundary: a body took the place of a fallback that
+  // holds it, or a `#catch` body took the place of a `#try` around it.
+  function hasLostPlace(boundary: Boundary): boolean {
+    for (const catcher of boundary.catchers) {
+      if (thrown.has(catcher.key)) {
+        return true;
+      }
+    }
+    for (let at: Boundary | undefined = boundary; at; at = at.within ?? at.parent) {
+      if (at.within?.body) {
+        return true;
+      }
+    }
+    return false;
   }
 
   // Renders the `#catch` body of the nearest `#try` around a boundary whose body failed.
@@ -3637,7 +3714,11 @@ export async function render<P>(
           return;
         }
         turn((after) => {
-          serialize(result.ctx, (script) => {
+          if (hasLostPlace(boundary)) {
+            skip(after);
+            return;
+          }
+          const sent = (script: string): void => {
             // An ID inside a boundary, such as `5.1`, is a string.
             const id = scriptJSON(boundary.id);
             // The fallback of the next `#reveal` and the head come after the body, which can wait for
@@ -3663,7 +3744,15 @@ export async function render<P>(
               // The body moves in before its record runs, so the core finds its markup when it reads the scopes.
               `<template b-l="${boundary.id}">${result.html}</template>${head}${result.ctx.portals.join('')}${scriptTag}${call}</script>${script}`,
             );
-          });
+          };
+          boundary.body = result.ctx.listIds();
+          // A fallback that holds this block has these scopes until its own body shows.
+          for (let at: Boundary | undefined = boundary; at; at = at.within ?? at.parent) {
+            at.within?.fallback.push(...boundary.body);
+          }
+          // A `#defer` page names the fallback of the block itself, in the page it rendered.
+          const own = boundary.id === options.defer?.boundary;
+          serialize(result.ctx, sent, undefined, undefined, false, own ? [] : boundary.fallback);
           boundary.release();
           finish();
         });
@@ -3688,6 +3777,7 @@ export async function render<P>(
               skip(after);
               return;
             }
+            thrown.add(result.key);
             serialize(result.ctx, (script) => {
               pending().push(
                 `<template b-c="${result.key}">${result.html}</template>${result.ctx.portals.join('')}` +

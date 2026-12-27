@@ -28,7 +28,9 @@ import {
 import type { PackedState, PageState, ScopeId, ScopeState } from '../shared.ts';
 import {
   findElement,
+  indexAdded,
   indexMarkers,
+  markerObserver,
   observeMarkers,
   rendered,
   stopObserving,
@@ -40,7 +42,7 @@ import { leaveGuesses, settled } from './guesses.ts';
 import { failBoundary, replaceTry } from './errors.ts';
 import { callable, handle, isBox, resetHandler, waiting, wakeWaiting } from './handlers.ts';
 import { refresh } from './insert.ts';
-import { removeScope, resetIds } from './scopes.ts';
+import { destroyNodes, removeScope, resetIds } from './scopes.ts';
 import {
   DEV,
   comments,
@@ -89,6 +91,13 @@ function stateQueue(): StateRecord[] {
 function pushRecords(...added: StateRecord[]): number {
   for (const record of added) {
     readRecord(record);
+    if (HAS_LATE_MARKUP) {
+      // The index takes the markup that just arrived, such as the content of a portal.
+      if (markerObserver) {
+        indexAdded(markerObserver.takeRecords());
+      }
+      destroyFallbacks();
+    }
   }
   if (HAS_STREAMS) {
     wakeWaiting();
@@ -99,6 +108,26 @@ function pushRecords(...added: StateRecord[]): number {
 /** True for the root of a `#defer` body, which the server names `d` and a number. */
 function isDeferRoot(root: string): boolean {
   return root[0] === 'd';
+}
+
+/** The fallbacks that bodies replaced, as the IDs of their scopes, which `init` still has to destroy. */
+const goneLists: string[] = [];
+
+/**
+ * Destroys the scopes of the fallbacks that bodies replaced. Their markup has left the page, and
+ * the content of their `#portal` blocks goes now.
+ */
+function destroyFallbacks(): void {
+  for (const ids of goneLists.splice(0)) {
+    const roots: Scope[] = [];
+    for (const id of ids.split(' ')) {
+      const scope = scopes.get(parseId(id));
+      if (scope) {
+        roots.push(scope);
+      }
+    }
+    destroyNodes(undefined, null, null, roots);
+  }
 }
 
 /**
@@ -129,6 +158,21 @@ function readRecord([script, code]: StateRecord): void {
   }
   // Records with scopes: the page state, and the state of each `#loading` body.
   if (script.hasAttribute('b-scopes')) {
+    // The body of the record took the place of a fallback, whose scopes go. A `#defer` page names
+    // them in a template, and a `#loading` body on its record, also one in a `#defer` body.
+    if (HAS_LATE_MARKUP) {
+      const held = isDeferRoot(root)
+        ? document.querySelector(`template[b-held="${root.slice(1)}"]`)
+        : null;
+      for (const list of [script, held]) {
+        const ids = list?.getAttribute('b-gone');
+        if (ids) {
+          goneLists.push(ids);
+        }
+      }
+      // Read once. Left in the block, it would be after the body, such as after its last item.
+      held?.remove();
+    }
     const unpacked = unpackState(decoded as PackedState);
     const added = addScopes(hooks.record ? hooks.record(script, unpacked) : unpacked, root);
     if (writes > 0) {
@@ -572,6 +616,10 @@ export function init(value: CoreOptions): void {
   }
   // The whole document, because `#head` content is in the head.
   indexMarkers(document.documentElement);
+  if (HAS_LATE_MARKUP) {
+    // After the index, which finds the content of the portals of a fallback.
+    destroyFallbacks();
+  }
   if (HAS_FIELDS) {
     readFields();
   }
