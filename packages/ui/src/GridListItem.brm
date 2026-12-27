@@ -26,14 +26,11 @@
 </script>
 
 <script generics="T extends AsTarget = 'div'">
-  import { SelectionIndicatorContext } from './selection-indicator.ts';
-  import type { SelectionIndicatorState } from './selection-indicator.ts';
   import { $getContext, $isPassed, $memo, $props, $setContext, $store, $toStore } from 'brumate/signals';
   import { ListBoxContext, keyAttribute } from './collection.ts';
-  import { ButtonContext, CheckboxGroupContext } from './contexts.ts';
-  import type { CheckboxGroupState } from './contexts.ts';
+  import { ButtonContext } from './contexts.ts';
   import { DEFAULT_SLOT } from './slots.ts';
-  import { interact } from './interact.brm.ts';
+  import { createRow } from './internal/row.brm.ts';
 
   /**
    * A row of a GridList. `id` is its key. It can hold
@@ -64,87 +61,31 @@
   const list = listGiven ? $store(listGiven.state) : undefined;
   // Enter on an item with `onAction` of its own reaches it through an `itemaction` event.
   const acts = $isPassed(onAction);
-  const mode = $memo(list?.selectionMode ?? 'none');
-  const selected = $memo(Boolean(list?.selectedKeys.includes(id)));
   const disabled = $memo(isDisabled || Boolean(list?.disabledKeys.includes(id)));
 
-  // The Checkbox of the selection is checked while the row is selected, and toggles it.
-  const checkState = $memo<CheckboxGroupState>({
-    value: selected ? [''] : [],
-    isDisabled: disabled || mode === 'none',
-    isReadOnly: false,
-    isInvalid: false,
-    isRequired: false,
-  });
-  $setContext(CheckboxGroupContext, {
-    state: $toStore(checkState),
-    toggle: () => listGiven?.select?.(id, { shift: false, toggle: true }),
-    onInvalid: () => {},
-  });
-
-  function pressed(event: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean }) {
-    if (!list) {
-      return;
-    }
-    if (mode === 'none') {
-      onAction?.();
-      listGiven?.action!(id);
-      return;
-    }
-    listGiven?.select!(id, {
-      shift: event.shiftKey,
-      toggle: list.selectionBehavior === 'toggle' || event.ctrlKey || event.metaKey,
-    });
+  /** A press when nothing is selectable. */
+  function act() {
+    onAction?.();
+    listGiven?.action!(id);
   }
 
-  // The keys of a row are the GridList's, so the row takes the pointer, the focus and the hover.
   const {
+    mode,
+    selected,
     pressed: isPressed,
     hovered,
     focused,
     focusVisible,
-    onPointerDown: pressDown,
+    onPointerDown,
     onPointerMove,
     onPointerUp,
     onPointerCancel,
     onPointerEnter,
     onPointerLeave,
-    onClick: pressClick,
+    onClick,
     onFocus,
     onBlur,
-  } = interact(
-    disabled,
-    disabled,
-    pressed,
-    () => {},
-    () => {},
-    () => {},
-    () => {},
-    () => {},
-    () => {},
-    () => {},
-    () => {},
-  );
-
-  /** True for an event that starts on a control in the row, such as a button, whose press it is. */
-  function fromControl(event: Event): boolean {
-    const control = (event.target as Element).closest?.(
-      'a[href], button, input, select, textarea, label, [tabindex]',
-    );
-    return Boolean(control) && control !== event.currentTarget;
-  }
-
-  function onPointerDown(event: PointerEvent & { currentTarget: HTMLElement | SVGElement }) {
-    if (!fromControl(event)) {
-      pressDown(event);
-    }
-  }
-
-  function onClick(event: MouseEvent & { currentTarget: Element }) {
-    if (!fromControl(event)) {
-      pressClick(event);
-    }
-  }
+  } = createRow(listGiven, list, id, disabled, act, 'a[href], button, input, select, textarea, label, [tabindex]');
   const isDragging = $memo(Boolean(list?.dragging?.includes(id)));
   const dropPosition = $memo(list?.dropTarget?.key === id ? list.dropTarget.dropPosition : undefined);
 
@@ -169,10 +110,6 @@
       },
     },
   });
-
-  // A SelectionIndicator inside marks the item while it is selected.
-  const selection = $memo<SelectionIndicatorState>({ isSelected: selected });
-  $setContext(SelectionIndicatorContext, $toStore(selection));
 </script>
 
 <{as ?? 'div'}

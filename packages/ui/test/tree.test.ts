@@ -151,3 +151,17 @@ it('stays a stop of Tab when the row that had focus leaves the tree', async () =
   await page.waitFor(() => expect(keys(page, '.tree')).toEqual(['docs', 'photos', 'notes']));
   await page.waitFor(() => expect(page.get('.tree').getAttribute('tabindex')).toBe('0'));
 });
+
+it('grows and shrinks a range with Shift and the arrow keys', async () => {
+  const page = await trees();
+  page.get('.tree').focus();
+  await page.waitFor(() => expect(document.activeElement).toBe(page.get('.row-docs')));
+  press(' ');
+  await page.waitFor(() => expect(state(page)[0]).toEqual(['docs']));
+  press('ArrowDown', page.get('.row-docs'), { shiftKey: true });
+  await page.waitFor(() => expect(state(page)[0]).toEqual(['docs', 'cv']));
+  press('ArrowDown', page.get('.row-cv'), { shiftKey: true });
+  await page.waitFor(() => expect(state(page)[0]).toEqual(['docs', 'cv', 'work']));
+  press('ArrowUp', page.get('.row-work'), { shiftKey: true });
+  await page.waitFor(() => expect(state(page)[0]).toEqual(['docs', 'cv']));
+});

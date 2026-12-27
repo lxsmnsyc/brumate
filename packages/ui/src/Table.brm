@@ -72,10 +72,8 @@
     isTyping,
     findItems,
     readItemKey,
-    keysIn,
     getLastFocused,
     moveFrom,
-    nextSelection,
     getShiftRange,
     sameKeys,
     setLastFocused,
@@ -83,7 +81,7 @@
     typeahead,
   } from './collection.ts';
   import { DEFAULT_LOCALE, LocaleContext } from './locale.ts';
-  import { tabbables } from './overlay.ts';
+  import { commitKeys, listKeys, selectInRange, tabOut } from './internal/collection.ts';
   import { VirtualizerContext } from './virtualizer.ts';
   import { findEnabledKeys, focusKeyIn, keyAfter, typeaheadWindowed } from './windowed.ts';
   import { TableContext, TableResizeContext, nextSort } from './table.ts';
@@ -173,19 +171,10 @@
     return found;
   }
 
-  /** The keys of the items, in order. */
-  function order(): Key[] {
-    const keys: Key[] = [];
-    for (const one of items ?? []) {
-      keys.push(one.id);
-    }
-    return keys;
-  }
-
   /** The keys of the rows that can take focus. A windowed table reads its data, not the page. */
   function enabledKeys(element: HTMLElement): Key[] {
     if (windowHeight) {
-      return findEnabledKeys(element, 'row', order(), disabledKeys);
+      return findEnabledKeys(element, 'row', listKeys(items), disabledKeys);
     }
     const keys: Key[] = [];
     for (const row of rows()) {
@@ -200,34 +189,24 @@
     if (isDisabled) {
       return;
     }
-    if (!sameKeys(next, selectedKeys)) {
-      const before = selectedKeys;
-      selectedKeys = next;
-      // The setter of a bound value may keep other keys, or none.
-      if (!sameKeys(selectedKeys, before)) {
-        onSelectionChange?.(selectedKeys);
-      }
-    }
+    commitKeys(next, selectedKeys, () => selectedKeys, (keys) => (selectedKeys = keys), onSelectionChange);
   }
 
   function select(key: Key, request: SelectionRequest) {
-    const element = root;
-    const range = element ? getShiftRange(element) : undefined;
-    const shift = Boolean(element && request.shift && range);
-    setSelection(
-      nextSelection(selectedKeys, key, {
+    selectInRange(
+      root,
+      selectedKeys,
+      key,
+      request,
+      {
         mode: selectionMode,
         behavior: selectionBehavior,
         disallowEmpty: disallowEmptySelection,
-        request: { ...request, shift },
-        range: shift ? keysIn(enabledKeys(element!), range!.anchor, key) : undefined,
-        previousRange: shift ? keysIn(enabledKeys(element!), range!.anchor, range!.end) : undefined,
         disabled: disabledKeys,
-      }),
+      },
+      enabledKeys,
+      setSelection,
     );
-    if (element) {
-      setRange(element, shift ? range!.anchor : key, key);
-    }
   }
 
   function action(key: Key) {
@@ -445,13 +424,7 @@
           (target instanceof HTMLInputElement &&
             !/^(checkbox|radio|button|submit|reset|range)$/.test(target.type));
     if (event.key === 'Tab') {
-      // Tab leaves the table: the browser moves on from its last control, or back from it.
-      const all = tabbables(element);
-      if (event.shiftKey) {
-        element.focus({ preventScroll: true });
-      } else if (all.length > 0) {
-        all.at(-1)!.focus({ preventScroll: true });
-      }
+      tabOut(element, event.shiftKey);
       return;
     }
     const role = item.getAttribute('role');
@@ -470,7 +443,6 @@
     const key = row ? readItemKey(row) : undefined;
     const replace = selectionBehavior === 'replace';
     const toggle = event.ctrlKey || event.metaKey;
-    const global = toggle;
     let next: HTMLElement | undefined;
     let moved = false;
     // A windowed table reaches rows by their keys, since most have no element. `reach` is the
@@ -480,7 +452,7 @@
       isRow ? target : getCells(target)[column];
     const enabled = windowHeight ? enabledKeys(element) : [];
     const keyFrom = (movement: Movement) =>
-      keyAfter(element, 'row', order(), enabled, key ?? enabled[0]!, movement, windowHeight!);
+      keyAfter(element, 'row', listKeys(items), enabled, key ?? enabled[0]!, movement, windowHeight!);
     if (event.key === 'ArrowDown') {
       moved = true;
       if (windowHeight) {
@@ -556,11 +528,11 @@
       if (isHeader) {
         const all = headers();
         next = first ? all[0] : all.at(-1);
-      } else if (windowHeight && (isRow || global)) {
+      } else if (windowHeight && (isRow || toggle)) {
         reach = keyFrom(first ? 'first' : 'last');
         pick = (target) =>
           isRow ? target : first ? getCells(target)[0] : getCells(target).at(-1);
-      } else if (isRow || global) {
+      } else if (isRow || toggle) {
         const edge = first ? bodyRows[0] : bodyRows.at(-1);
         next = edge && (isRow ? edge : first ? getCells(edge)[0] : getCells(edge).at(-1));
       } else {
@@ -582,7 +554,7 @@
       if (reach !== undefined) {
         // Staying on the row, at the first or the last of the rows, is no move.
         nextKey = reach === key ? undefined : reach;
-        focusKeyIn(element, 'row', order(), reach, windowHeight, (target) =>
+        focusKeyIn(element, 'row', listKeys(items), reach, windowHeight, (target) =>
           focusOn(target && pick(target), back),
         );
       } else {
@@ -664,7 +636,7 @@
           getTextValue,
         );
         if (found !== undefined) {
-          focusKeyIn(element, 'row', order(), found, windowHeight, focusOn);
+          focusKeyIn(element, 'row', listKeys(items), found, windowHeight, focusOn);
         }
       } else {
         focusOn(typeahead(element, bodyRows, row, event));

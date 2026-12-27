@@ -28,7 +28,8 @@
     readItemKey,
     getLastFocused,
     moveFrom,
-    setLastFocused,
+    trackFocusIn,
+    trackFocusOut,
   } from './collection.ts';
   import { DEFAULT_LOCALE, LocaleContext } from './locale.ts';
   import { TagGroupContext } from './tags.ts';
@@ -98,20 +99,11 @@
   }
 
   function focusIn(event: FocusEvent) {
-    const element = ref as HTMLElement | undefined;
-    const item = (event.target as Element).closest?.('[role=row][data-key]');
-    if (element && item && element.contains(item)) {
-      // While a tag has focus, Tab leaves the list rather than stopping at it.
-      element.tabIndex = -1;
-      setLastFocused(element, readItemKey(item)!);
-    }
+    trackFocusIn(ref as HTMLElement | undefined, event, 'row');
   }
 
   function focusOut(event: FocusEvent) {
-    const element = ref as HTMLElement | undefined;
-    if (element && !element.contains(event.relatedTarget as Node | null)) {
-      element.tabIndex = 0;
-    }
+    trackFocusOut(ref as HTMLElement | undefined, event);
   }
 </script>
 

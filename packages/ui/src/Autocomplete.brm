@@ -19,6 +19,7 @@
   import { prevent } from 'brumate/events';
   import { CollectionFocusContext, contains, enabledItems, readItemKey, moveFrom } from './collection.ts';
   import { FieldInputContext } from './contexts.ts';
+  import { findByKey } from './internal/collection.ts';
   import { MENU_ITEMS } from './menu.ts';
 
   /**
@@ -74,15 +75,7 @@
   /** Makes an item active, and names it on the input. */
   function activate(key: Key | null) {
     activeKey = key;
-    let item: HTMLElement | undefined;
-    if (key !== null) {
-      for (const element of items()) {
-        if (readItemKey(element) === key) {
-          item = element;
-          break;
-        }
-      }
-    }
+    const item = key === null ? undefined : findByKey(items(), key);
     item?.scrollIntoView?.({ block: 'nearest' });
     activeId = item?.id || undefined;
   }
@@ -144,13 +137,7 @@
     }
     const list = collection();
     const all = items();
-    let current: HTMLElement | undefined;
-    for (const element of all) {
-      if (readItemKey(element) === activeKey) {
-        current = element;
-        break;
-      }
-    }
+    const current = findByKey(all, activeKey);
     if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && list) {
       const next = moveFrom(list, all, current, event.key === 'ArrowDown' ? 'next' : 'previous', true);
       activate(next ? (readItemKey(next) ?? null) : null);

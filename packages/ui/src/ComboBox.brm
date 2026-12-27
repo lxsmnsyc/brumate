@@ -85,6 +85,7 @@
   import type { OverlayTriggerState } from './contexts.ts';
   import { described } from './description.brm.ts';
   import { describedBy, parseMessages, onFormReset } from './fields.ts';
+  import { findByKey } from './internal/collection.ts';
 
   /**
    * A text field with a list of suggestions. It holds a
@@ -210,15 +211,7 @@
 
   function findItem(key: Key) {
     const element = list();
-    if (!element) {
-      return undefined;
-    }
-    for (const item of element.querySelectorAll<HTMLElement>('[role=option][data-key]')) {
-      if (readItemKey(item) === key) {
-        return item;
-      }
-    }
-    return undefined;
+    return element && findByKey(element.querySelectorAll<HTMLElement>('[role=option][data-key]'), key);
   }
 
   /** The list showed the items that match. It closes when none do. */
@@ -233,17 +226,8 @@
       activate(items[0] ? (readItemKey(items[0]) ?? null) : null);
     } else if (strategy === 'last') {
       activate(items.at(-1) ? (readItemKey(items.at(-1)!) ?? null) : null);
-    } else if (activeKey !== null) {
-      let known = false;
-      for (const item of items) {
-        if (readItemKey(item) === activeKey) {
-          known = true;
-          break;
-        }
-      }
-      if (!known) {
-        activate(null);
-      }
+    } else if (activeKey !== null && !findByKey(items, activeKey)) {
+      activate(null);
     }
     strategy = 'keep';
   }
@@ -380,13 +364,7 @@
     }
     const element = list();
     const items = element ? enabledItems(element, 'option') : [];
-    let current: HTMLElement | undefined;
-    for (const item of items) {
-      if (readItemKey(item) === activeKey) {
-        current = item;
-        break;
-      }
-    }
+    const current = findByKey(items, activeKey);
     switch (event.key) {
       case 'ArrowDown':
       case 'ArrowUp': {
