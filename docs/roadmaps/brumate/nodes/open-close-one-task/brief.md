@@ -1,7 +1,8 @@
 ---
 id: open-close-one-task
 title: A block that opens and closes in one task ends closed
-status: active
+status: done
+spent: 291037
 priority: should
 type: fix
 early: false
