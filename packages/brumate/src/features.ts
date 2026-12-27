@@ -14,6 +14,8 @@ export interface Features {
   bindings: boolean;
   /** Markup that comes after the page: `#loading`, `#defer` and lists that stream. */
   lateMarkup: boolean;
+  /** `#loading` and `#defer` bodies, whose markup can come before its state record. */
+  streams: boolean;
   /** `$client` callbacks and `#defer` blocks. */
   blocks: boolean;
   /** Handlers of the window or the document. */
@@ -60,6 +62,7 @@ export function noFeatures(): Features {
     titles: false,
     bindings: false,
     lateMarkup: false,
+    streams: false,
     blocks: false,
     listeners: false,
     actions: false,
@@ -108,6 +111,7 @@ export function getFeatures(result: CompileResult): Features {
     titles: /\bb-t\b/.test(all),
     bindings: /\$\$b\.binding\(/.test(all),
     lateMarkup: /\$\$ctx\.(?:boundary|defer|deferBlock)\(|\bgather\(/.test(result.server),
+    streams: /\$\$ctx\.(?:boundary|defer|deferBlock)\(/.test(result.server),
     blocks: /\bb-(?:client|defer)\b/.test(all),
     listeners: /\bb-listen\b/.test(all),
     actions: /\$\$b\.action\(/.test(all),
@@ -150,6 +154,7 @@ export function joinFeatures(all: Features[]): Features {
     joined.titles ||= features.titles;
     joined.bindings ||= features.bindings;
     joined.lateMarkup ||= features.lateMarkup;
+    joined.streams ||= features.streams;
     joined.blocks ||= features.blocks;
     joined.listeners ||= features.listeners;
     joined.actions ||= features.actions;
@@ -179,6 +184,7 @@ const GLOBALS: Record<keyof Features, string> = {
   titles: '__BRUMATE_HAS_TITLES__',
   bindings: '__BRUMATE_HAS_BINDINGS__',
   lateMarkup: '__BRUMATE_HAS_LATE_MARKUP__',
+  streams: '__BRUMATE_HAS_STREAMS__',
   blocks: '__BRUMATE_HAS_BLOCKS__',
   listeners: '__BRUMATE_HAS_LISTENERS__',
   actions: '__BRUMATE_HAS_ACTIONS__',

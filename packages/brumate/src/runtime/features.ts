@@ -8,6 +8,7 @@ declare const __BRUMATE_HAS_TEMPLATES__: boolean | undefined;
 declare const __BRUMATE_HAS_TITLES__: boolean | undefined;
 declare const __BRUMATE_HAS_BINDINGS__: boolean | undefined;
 declare const __BRUMATE_HAS_LATE_MARKUP__: boolean | undefined;
+declare const __BRUMATE_HAS_STREAMS__: boolean | undefined;
 declare const __BRUMATE_HAS_BLOCKS__: boolean | undefined;
 declare const __BRUMATE_HAS_LISTENERS__: boolean | undefined;
 declare const __BRUMATE_HAS_ACTIONS__: boolean | undefined;
@@ -50,6 +51,10 @@ export const HAS_BINDINGS: boolean =
  */
 export const HAS_LATE_MARKUP: boolean =
   typeof __BRUMATE_HAS_LATE_MARKUP__ === 'undefined' || __BRUMATE_HAS_LATE_MARKUP__;
+
+/** `#loading` and `#defer` bodies, whose markup can come before its state record. */
+export const HAS_STREAMS: boolean =
+  typeof __BRUMATE_HAS_STREAMS__ === 'undefined' || __BRUMATE_HAS_STREAMS__;
 
 /** `$client` callbacks and `#defer` blocks, which start on a trigger. */
 export const HAS_BLOCKS: boolean =

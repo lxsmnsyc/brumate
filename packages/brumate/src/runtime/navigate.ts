@@ -14,7 +14,7 @@ import {
   sheetKey,
 } from './sheets.ts';
 import { loadOnce } from './skew.ts';
-import { HAS_PRINTED, HAS_SCRIPTS } from './features.ts';
+import { HAS_PRINTED, HAS_SCRIPTS, HAS_STREAMS } from './features.ts';
 import { readPrinted } from './html.ts';
 import { startTransition } from './view-transitions.ts';
 import { trustedHTML, trustedScript } from './trusted.ts';
@@ -889,6 +889,8 @@ async function load(visit: Visit, trace?: RequestTrace): Promise<void> {
   function stop(): void {
     reader.cancel().catch(() => {});
   }
+  // Also for a page that loaded early, whose request the signal does not stop.
+  current.signal.addEventListener('abort', stop);
   // The next chunk, or nothing once a later navigation started.
   async function read(): Promise<ReadableStreamReadResult<string> | undefined> {
     try {
@@ -1050,32 +1052,48 @@ async function load(visit: Visit, trace?: RequestTrace): Promise<void> {
   const sink = document.implementation.createHTMLDocument('');
   sink.open();
   sink.write(trustedHTML('<!doctype html><body>'));
-  let rest = text.slice(end);
-  for (;;) {
-    if (rest) {
-      sink.write(trustedHTML(rest));
-      append([...sink.body.childNodes].slice(0, -1), shift);
-    }
-    let chunk: ReadableStreamReadResult<string> | undefined;
-    try {
-      // oxlint-disable-next-line no-await-in-loop -- Chunks arrive in order.
-      chunk = await read();
-    } catch (error) {
-      // The connection failed, so the bodies that are still missing will not come.
-      failPending();
-      throw error;
-    }
-    if (!chunk) {
-      return;
-    }
-    if (chunk.done) {
-      break;
-    }
-    rest = chunk.value;
+  // The core waits for the record of a scope while records can still come.
+  const page = globalThis as { $bL?: number };
+  if (HAS_STREAMS) {
+    page.$bL = (page.$bL ?? 0) + 1;
   }
-  sink.close();
-  append([...sink.body.childNodes], shift);
-  failPending();
+  try {
+    let rest = text.slice(end);
+    for (;;) {
+      if (rest) {
+        sink.write(trustedHTML(rest));
+        append([...sink.body.childNodes].slice(0, -1), shift);
+      }
+      let chunk: ReadableStreamReadResult<string> | undefined;
+      try {
+        // oxlint-disable-next-line no-await-in-loop -- Chunks arrive in order.
+        chunk = await read();
+      } catch (error) {
+        // The connection failed, so the bodies that are still missing will not come.
+        failPending();
+        throw error;
+      }
+      if (!chunk) {
+        return;
+      }
+      if (chunk.done) {
+        break;
+      }
+      rest = chunk.value;
+    }
+    sink.close();
+    append([...sink.body.childNodes], shift);
+    failPending();
+  } finally {
+    if (HAS_STREAMS) {
+      page.$bL!--;
+      // A handler of a body that never arrived stops waiting. After a later navigation took
+      // over, the handlers of this page wait until its markup is gone, and then do nothing.
+      if (!current.signal.aborted) {
+        dispatchEvent(new Event('brumate:wake'));
+      }
+    }
+  }
 }
 
 /**

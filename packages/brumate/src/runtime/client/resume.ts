@@ -6,6 +6,7 @@ import {
   HAS_BRIDGES,
   HAS_FIELDS,
   HAS_LATE_MARKUP,
+  HAS_STREAMS,
   HAS_STORES,
   HAS_TRIES,
 } from '../features.ts';
@@ -37,7 +38,7 @@ import { endLoads, loadComponent, loadModule, pageComponents } from './code.ts';
 import { linkMadeStores, resumeStoreReads } from './context.ts';
 import { leaveGuesses, settled } from './guesses.ts';
 import { failBoundary, replaceTry } from './errors.ts';
-import { callable, handle, isBox, resetHandler } from './handlers.ts';
+import { callable, handle, isBox, resetHandler, waiting, wakeWaiting } from './handlers.ts';
 import { refresh } from './insert.ts';
 import { removeScope, resetIds } from './scopes.ts';
 import {
@@ -88,6 +89,9 @@ function stateQueue(): StateRecord[] {
 function pushRecords(...added: StateRecord[]): number {
   for (const record of added) {
     readRecord(record);
+  }
+  if (HAS_STREAMS) {
+    wakeWaiting();
   }
   return 0;
 }
@@ -308,6 +312,10 @@ export function dispose(): void {
   // and show no error. A later `init` reads only new records, so it does not repeat that work. A
   // loader that is replaced before the core loads does not call this.
   pause();
+  if (HAS_STREAMS) {
+    // The handlers of this loader that wait are dropped.
+    waiting.length = 0;
+  }
   // A page that stopped keeps no link from code that loads later.
   endLoads();
 }
