@@ -1035,7 +1035,9 @@ class Parser {
       case 'key': {
         const header = this.parseHeader('key', true)!;
         const value = this.expression(header.start, header.end);
-        return { kind: 'key', start, end: this.pos, value, body: this.parseBody('key') };
+        // The body before `end`, which reads the position after it.
+        const body = this.parseBody('key');
+        return { kind: 'key', start, end: this.pos, value, body };
       }
       case 'try': {
         const body = this.parseBody('try');
@@ -1083,7 +1085,8 @@ class Parser {
       case 'portal': {
         const header = this.parseHeader('portal', false);
         const target = header ? this.expression(header.start, header.end) : undefined;
-        return { kind: 'portal', start, end: this.pos, target, body: this.parseBody('portal') };
+        const body = this.parseBody('portal');
+        return { kind: 'portal', start, end: this.pos, target, body };
       }
       case 'client':
       case 'defer': {

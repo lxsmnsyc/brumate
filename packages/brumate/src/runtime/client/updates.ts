@@ -115,6 +115,16 @@ export function resetWrites(): void {
 }
 
 /**
+ * The value of a slot, for a render of children, which reads the variables of the render that wrote
+ * them. A later render reads the slot, since a write goes there. Until the scope has its values,
+ * and after it is gone, the variable keeps `value`.
+ */
+export function latest(id: Scope | ScopeId, slot: number, value: unknown): unknown {
+  const scope = resolveScope(id);
+  return scope && slot in scope.s ? get(scope, slot) : value;
+}
+
+/**
  * Writes a slot from code of a component. A prop that a parent bound with
  * `$bind` writes the parent's slot too, through any number of levels, and
  * the parent's update of the prop then finds the value already there. A

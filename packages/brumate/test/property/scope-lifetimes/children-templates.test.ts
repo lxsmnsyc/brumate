@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 /**
  * Children that call a `#template`, inserted after the render that wrote them. The browser keeps
- * the closure of the render for children that call a template or a function.
+ * the closure of the render for children that reach a value that the state does not hold.
  */
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { compile } from '../../../src/index.ts';
@@ -296,13 +296,34 @@ ${body}`;
   return compile(source, { filename: 'Inner.brm' });
 }
 
-it('passes the export of children only when it can read each value', () => {
+it('reads the slots again in the children only for a value that has one', () => {
   const template = '#template row() {\n  <i>{a}</i>\n}';
-  expect(compileInner('Save').render).not.toContain('$$n0');
-  expect(compileInner('<b>Save</b>').render).not.toContain('$$n0');
-  expect(compileInner('<b>{a}</b>').render).toContain('}, $$n0);');
+  expect(compileInner('Save').render).not.toContain('$$b.latest');
+  expect(compileInner('<b>Save</b>').render).not.toContain('$$b.latest');
+  expect(compileInner('<b>{a}</b>').render).not.toContain('$$b.latest');
+  expect(compileInner('<b>{count}</b>').render).toContain('count = $$b.latest($$s1, 0, count);');
   // The template reads a value that the state does not hold, so the state stays without it.
   const kept = compileInner('<b>{count}{row()}</b>', template);
-  expect(kept.render).not.toContain('$$n0');
+  expect(kept.render).toContain('count = $$b.latest(');
+  expect(kept.render).not.toContain('a = $$b.latest(');
   expect(kept.server).not.toContain('"a"');
+});
+
+it('does not read again a context value or a signal that nothing writes', () => {
+  const source = `<script>
+  import { $getContext, $signal } from 'brumate/signals';
+  import Host from './Host.brm';
+  import { Theme } from './theme.ts';
+  const theme = $getContext(Theme, 'plain');
+  let fixed = $signal('a');
+  let count = $signal(0);
+</script>
+
+<button onClick=(() => count++)>{count} {theme} {fixed}</button>
+<Host><b>{theme} {fixed} {count}</b></Host>
+`;
+  const { render } = compile(source, { filename: 'Inner.brm' });
+  expect(render).toContain('count = $$b.latest(');
+  expect(render).not.toContain('theme = $$b.latest(');
+  expect(render).not.toContain('fixed = $$b.latest(');
 });

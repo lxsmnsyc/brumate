@@ -18,7 +18,7 @@ The writing scope stays for content in children and in a `#template`: a block in
 - Case 6, clicks that come together: the place is marked, and `portalTo` renders nothing for it. `handle` (`runtime/client/handlers.ts`) records the element whose handler runs, which gives `portalTo` the comment.
 - A new target renders the places that stay, so children that are not shown render nothing there (`runtime/client/inserts.ts`).
 - Case 2: navigation removes the content of the dropped routes wherever it is, not only at the end of the body (`runtime/client-routes.ts`).
-- Case 4, a separate cause: a `#template` that a handler or an effect renders passed no export of its children. The code now reads the export from the loaded module (`codegen/client.ts`, `loadedFunction` in `runtime/client.ts`).
+- Case 4, a separate cause: children in a `#template` that a handler or an effect renders showed old values. `children-end-block` fixed it: the closure of the children reads their values from the slots.
 - Case 5: not reproduced. `portal-moves-children` fixed it. `navigated-fallback-portal.test.ts` keeps it.
 - The new paths are behind the build flag `portals` (`features.ts`), which the facts of each component set.
 - Tests: `scope-lifetimes/leftovers.test.ts`, a route portal into a layout target in `navigated-portals.test.ts`, cases in `portals.test.ts`, and `feature-flags.test.ts`. `trees.ts` has new shapes: a `host` that inserts its children in a block, one with a portal between two components, and a `head`.
@@ -32,7 +32,7 @@ The writing scope stays for content in children and in a `#template`: a block in
 
 ## Deviations
 
-- Outside `owns`: `packages/brumate/src/runtime/client.ts` exports `loadedFunction`, for case 4.
+- None.
 
 ## Stubs left
 
@@ -70,7 +70,7 @@ With `--maxWorkers=2`, on a machine shared with other agents:
 
 ## Other findings
 
-- Children that end in a block, such as `<Host>#portal { {count} }</Host>`, pass no export, so a later insert shows the values of the first render. `checkExports` and `emitChildrenRenders` take the end of `node.children.at(-1)`, which for a block ends before its body. Same on the base. `trees.ts` ends the children of a `host` with an element because of this.
+- Children that end in a block, such as `<Host>#portal { {count} }</Host>`, showed the values of the first render after a later insert. Same on the base. `children-end-block` fixed it.
 
 ## Bytes
 

@@ -199,6 +199,11 @@ const cases: [string, Node[], Steps['clicks']][] = [
     ['inner', 'move', 'inner', 'inner'],
   ],
   [
+    'a value in a portal at the end of children that a block inserts',
+    [host(leaf, portal(false, { kind: 'text' }))],
+    ['count', 'inner', 'count', 'inner'],
+  ],
+  [
     'a head in children that a block inserts',
     [host({ kind: 'head' }, leaf)],
     ['inner', 'inner', 'inner'],

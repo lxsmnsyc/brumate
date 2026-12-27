@@ -6,13 +6,16 @@ import type {
   DynamicTagNode,
   ElementNode,
   InsertNode,
+  KeyBlock,
   Markup,
+  PortalBlock,
   SFCFile,
 } from './ast.ts';
 import { blockBodies, fileBody } from './ast.ts';
 import { cleanText } from './codegen/patch.ts';
 import { isFunctionValue, isTemplateValue, resetUsed, tryCatchesClient } from './graph.ts';
 import type { Graph } from './graph.ts';
+import { isWithin, lookup } from './model.ts';
 import { compileStyles } from './css.ts';
 import { forEachNode } from './project.ts';
 import type { StyleOutput } from './css.ts';
@@ -31,8 +34,10 @@ export { blockBodies };
 export interface ChildrenRender {
   symbol: string;
   scope: Scope;
-  /** True if the browser renders them again with their export. See `checkExports`. */
-  again: boolean;
+  /** The values with a slot that the children read, outside their own. See `listFresh`. */
+  fresh: Declaration[];
+  /** The source that the client part compiles for their export. See `clientState`. */
+  range: { start: number; end: number };
 }
 
 /** @internal */
@@ -97,6 +102,8 @@ export interface Plan {
    * component inserts them: the export of their render, such as `n0`, and their scope.
    */
   childrenRenders: Map<ComponentNode | DynamicTagNode, ChildrenRender>;
+  /** The values that renders of children assign, so their variables are not `const`. */
+  refreshed: Set<Declaration>;
   /** True when the markup holds a `<script src>` or `<script inline>`, which the emit sets. */
   scripts: boolean;
   /**
@@ -346,44 +353,146 @@ export function childrenHolders(file: SFCFile): (ComponentNode | DynamicTagNode)
   return found;
 }
 
+/** The source that the client part compiles for the export of children. */
+interface ChildrenRange {
+  start: number;
+  end: number;
+}
+
 /**
- * Returns the test for whether an insert of children can call their export. The export reads each
- * value from the state, so it passes only when everything that the children name is an import, a
- * name of the module script or a value with a slot. A `#template` and a function have no slot, and
- * they can reach names that only the closure of the render has. Static children need no export.
+ * The range of children without the body of a `#portal` or `#key` that is their last child. `block`
+ * is that block, when the children end in one.
  */
-function checkExports(
+function cutRange(node: ComponentNode | DynamicTagNode): {
+  range: ChildrenRange;
+  block?: KeyBlock | PortalBlock;
+} {
+  const { start } = node.children[0]!;
+  const last = node.children.at(-1)!;
+  if (last.kind !== 'portal' && last.kind !== 'key') {
+    return { range: { start, end: last.end } };
+  }
+  // Where the body starts: after the value of `#key`, or the target of `#portal`, if it has one.
+  const head = last.kind === 'key' ? last.value.end : (last.target?.end ?? last.start);
+  return { range: { start, end: head }, block: last };
+}
+
+/**
+ * True if the body of a block reads and calls only values in `sent`, the state that the browser has
+ * without the body. A component in it needs code of its own.
+ */
+function readsOnlySent(
   model: SemanticModel,
-  slotted: Set<Declaration>,
-): (node: ComponentNode | DynamicTagNode) => boolean {
-  return (node) => {
+  block: KeyBlock | PortalBlock,
+  head: number,
+  sent: Set<Declaration>,
+): boolean {
+  let only = true;
+  function visit(found: Markup): void {
+    only &&= found.kind !== 'component';
+  }
+  forEachNode(block.body.children, visit);
+  for (const template of block.body.templates) {
+    forEachNode(template.body.children, visit);
+  }
+  for (const site of model.sites) {
+    const at = site.node as { start: number; end: number };
+    if (!only || at.start < head || at.end > block.end) {
+      continue;
+    }
+    for (const declaration of site.calls) {
+      only &&= sent.has(declaration);
+    }
+    for (const { declaration } of site.reads) {
+      only &&= sent.has(declaration);
+    }
+  }
+  return only;
+}
+
+/**
+ * Returns the values with a slot that the children of a component read, followed through every
+ * function and `#template`. A render of the children reads them from their slots again, since it
+ * reads the variables of the render that wrote the children.
+ */
+function listFresh(model: SemanticModel, slotted: Set<Declaration>) {
+  // The scope of each template, by its declaration.
+  const templateScopes = new Map<Declaration, Scope>();
+  for (const scope of model.scopes) {
+    const declaration = scope.template && scope.parent?.declarations.get(scope.template.name);
+    if (declaration) {
+      templateScopes.set(declaration, scope);
+    }
+  }
+
+  return (node: ComponentNode | DynamicTagNode, holder: Scope): Declaration[] => {
     const start = node.children[0]!.start;
     const end = node.children.at(-1)!.end;
-    let reads = false;
+    const queue: Site[][] = [[]];
     for (const site of model.sites) {
       const at = site.node as { start?: number; end?: number };
       const within =
         at.start !== undefined && at.end !== undefined && start <= at.start && at.end <= end;
       // The style variables of the file go on the top-level elements of children too.
-      if (!within && !(site.kind === 'style' && !site.scope.body)) {
-        continue;
-      }
-      const used = [...site.calls];
-      for (const read of site.reads) {
-        used.push(read.declaration);
-      }
-      for (const declaration of used) {
-        // An import and a value of the module script are read where they are used.
-        if (declaration.kind === 'import' || declaration.kind === 'module') {
-          continue;
-        }
-        if (!slotted.has(declaration)) {
-          return false;
-        }
-        reads = true;
+      if (within || (site.kind === 'style' && !site.scope.body)) {
+        queue[0]!.push(site);
       }
     }
-    return reads;
+
+    const fresh = new Set<Declaration>();
+    const reached = new Set<Declaration>();
+    // The queue grows as the walk reaches functions and templates, each once, so cycles end.
+    for (const sites of queue) {
+      for (const site of sites) {
+        // A handler is module code, which reads the slots itself.
+        if (site.kind === 'event') {
+          continue;
+        }
+        const used = [...site.calls];
+        for (const read of site.reads) {
+          used.push(read.declaration);
+        }
+        for (const declaration of used) {
+          // These keep the value that the render gave them: a `const`, a `let` or a signal that
+          // nothing writes or binds, and the value of `$getContext`, which is read once.
+          const fixed =
+            declaration.kind === 'const' ||
+            declaration.contextSource !== undefined ||
+            (declaration.kind === 'let' && declaration.writes.length === 0) ||
+            (declaration.kind === 'signal' &&
+              declaration.writes.length === 0 &&
+              !declaration.bound &&
+              declaration.refs.length === 0 &&
+              !declaration.searchParam &&
+              declaration.optimistic === undefined);
+          // A name of a block in the children is not visible here: its render declares it.
+          if (
+            !fixed &&
+            slotted.has(declaration) &&
+            lookup(holder, declaration.name) === declaration
+          ) {
+            fresh.add(declaration);
+          }
+          if (reached.has(declaration)) {
+            continue;
+          }
+          reached.add(declaration);
+          const template = templateScopes.get(declaration);
+          if (declaration.kind === 'function' && declaration.site) {
+            queue.push([declaration.site]);
+          } else if (template) {
+            const body: Site[] = [];
+            for (const item of model.sites) {
+              if (isWithin(item.scope, template)) {
+                body.push(item);
+              }
+            }
+            queue.push(body);
+          }
+        }
+      }
+    }
+    return [...fresh];
   };
 }
 
@@ -394,6 +503,7 @@ export function clientState(
   isLiveSite: (site: Site) => boolean;
   clientSites: Set<Site>;
   slots: Map<Scope, Declaration[]>;
+  childrenRanges: Map<ComponentNode | DynamicTagNode, ChildrenRange>;
 } {
   const model = graph.model;
   const siteNodes = new Map<Site, boolean>();
@@ -406,6 +516,70 @@ export function clientState(
     return siteNodes.get(site) === true;
   }
 
+  // The children end before a last `#portal` or `#key` body, until the state without it is known.
+  const childrenRanges = new Map<ComponentNode | DynamicTagNode, ChildrenRange>();
+  const cuts: { node: ComponentNode | DynamicTagNode; block: KeyBlock | PortalBlock }[] = [];
+  function cut(node: ComponentNode | DynamicTagNode): ChildrenRange {
+    const { range, block } = cutRange(node);
+    childrenRanges.set(node, range);
+    if (block) {
+      cuts.push({ node, block });
+    }
+    return range;
+  }
+  const holders = file ? childrenHolders(file) : [];
+  const compiled: ChildrenRange[] = [];
+  for (const node of holders) {
+    compiled.push(cut(node));
+  }
+  // A `#template` of a block has children too, whose code this does not add to the state.
+  for (const scope of file ? model.scopes : []) {
+    if (scope.template && scope.body) {
+      forEachNode(scope.body.children, (node) => {
+        if (
+          (node.kind === 'component' || node.kind === 'dynamic') &&
+          node.children.length > 0 &&
+          !childrenRanges.has(node)
+        ) {
+          cut(node);
+        }
+      });
+    }
+  }
+  let state = collectState(graph, isLiveSite, compiled);
+  if (cuts.length > 0) {
+    const sent = new Set<Declaration>();
+    for (const slots of state.slots.values()) {
+      for (const declaration of slots) {
+        sent.add(declaration);
+      }
+    }
+    let widened = false;
+    for (const { node, block } of cuts) {
+      const range = childrenRanges.get(node)!;
+      if (readsOnlySent(model, block, range.end, sent)) {
+        childrenRanges.set(node, { start: range.start, end: block.end });
+        widened = true;
+      }
+    }
+    if (widened) {
+      const ranges: ChildrenRange[] = [];
+      for (const node of holders) {
+        ranges.push(childrenRanges.get(node)!);
+      }
+      state = collectState(graph, isLiveSite, ranges);
+    }
+  }
+  return { isLiveSite, ...state, childrenRanges };
+}
+
+/** The client code and the slots of a file, when the client compiles these ranges of children. */
+function collectState(
+  graph: Graph,
+  isLiveSite: (site: Site) => boolean,
+  ranges: ChildrenRange[],
+): { clientSites: Set<Site>; slots: Map<Scope, Declaration[]> } {
+  const model = graph.model;
   // Code on the client: reached sites, live nodes, and the functions they call.
   const clientSites = new Set<Site>();
   function addClientSite(site: Site): void {
@@ -429,10 +603,6 @@ export function clientState(
     addClientSite(site);
   }
   // Children render in the browser each time a component inserts them, so their code is there.
-  const ranges: { start: number; end: number }[] = [];
-  for (const node of file ? childrenHolders(file) : []) {
-    ranges.push({ start: node.children[0]!.start, end: node.children.at(-1)!.end });
-  }
   if (ranges.length > 0) {
     for (const site of model.sites) {
       const node = site.node as { start?: number; end?: number };
@@ -515,7 +685,7 @@ export function clientState(
     }
     slots.set(scope, needed);
   }
-  return { isLiveSite, clientSites, slots };
+  return { clientSites, slots };
 }
 
 /** @internal */
@@ -535,7 +705,7 @@ export function createPlan(
     }
   }
 
-  const { isLiveSite, clientSites, slots: slotLists } = clientState(graph, file);
+  const { isLiveSite, clientSites, slots: slotLists, childrenRanges } = clientState(graph, file);
   const blockHolders = new Map<Block, { node: ComponentNode; scope: Scope }>();
   // The components whose children are being visited, innermost last.
   const holders: ComponentNode[] = [];
@@ -608,10 +778,15 @@ export function createPlan(
     }
   }
 
-  const passesExport = checkExports(model, slotted);
+  const readFresh = listFresh(model, slotted);
+  const refreshed = new Set<Declaration>();
   function addChildrenRender(node: ComponentNode | DynamicTagNode, scope: Scope): void {
     const symbol = `n${childrenRenders.size}`;
-    childrenRenders.set(node, { symbol, scope, again: passesExport(node) });
+    const fresh = readFresh(node, scope);
+    for (const declaration of fresh) {
+      refreshed.add(declaration);
+    }
+    childrenRenders.set(node, { symbol, scope, fresh, range: childrenRanges.get(node)! });
   }
 
   const contents = new Set<Markup>();
@@ -944,6 +1119,7 @@ export function createPlan(
     elementItems,
     symbols,
     childrenRenders,
+    refreshed,
     scripts: false,
     rawPlaces: false,
     viewTransitions: false,
