@@ -29,6 +29,11 @@ export function portalTo(
   holderKind?: number,
   holderAnchor?: number,
 ): void {
+  // The body renders from a callback that runs after the markup around it, so the block of the
+  // `#portal` can be closed by then. Nothing would remove its content.
+  if (scope.gone) {
+    return;
+  }
   disposeKinds(scope, kinds);
   const element = typeof target === 'string' ? document.querySelector(target) : target;
   if (!(element instanceof Element)) {
