@@ -1,7 +1,7 @@
 ---
 id: portal-leftovers
 title: Portals and heads in children leave nothing behind
-status: active
+status: done
 priority: should
 type: fix
 early: false
@@ -20,6 +20,7 @@ exclusive: []
 fulfilled_by:
 gate: false
 added: 2026-12-27
+spent: 710798
 owns:
   - packages/brumate/src/runtime/client/**
   - packages/brumate/src/runtime/client-routes.ts

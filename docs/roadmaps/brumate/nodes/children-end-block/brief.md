@@ -1,7 +1,7 @@
 ---
 id: children-end-block
 title: Children that end in a block show current values
-status: active
+status: done
 priority: should
 type: fix
 early: false
@@ -20,6 +20,7 @@ exclusive: []
 fulfilled_by:
 gate: false
 added: 2026-12-27
+spent: 1493033
 owns:
   - packages/brumate/src/plan.ts
   - packages/brumate/src/ast.ts

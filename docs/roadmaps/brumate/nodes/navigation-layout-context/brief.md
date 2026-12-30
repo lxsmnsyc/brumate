@@ -1,7 +1,7 @@
 ---
 id: navigation-layout-context
 title: A route finds the contexts of its layout after a navigation
-status: active
+status: done
 priority: must
 type: fix
 early: false
@@ -20,6 +20,7 @@ exclusive: []
 fulfilled_by:
 gate: false
 added: 2026-12-27
+spent: 1720182
 owns:
   - packages/brumate/src/runtime/navigate.ts
   - packages/brumate/src/runtime/client-routes.ts
