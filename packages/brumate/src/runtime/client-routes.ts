@@ -175,18 +175,35 @@ function moveState(
   return result;
 }
 
-/** Removes the content of the portals at the end of the body whose start comments are listed. */
+/**
+ * Removes the content of the portals whose start comments are listed, wherever it is: at the end of
+ * the body, in the target of a portal, or in the head.
+ */
 function removePortals(starts: Set<string>): void {
-  let inside = false;
-  let following: ChildNode | null;
-  for (let node = document.body.firstChild; node; node = following) {
-    following = node.nextSibling;
-    const data = node.nodeType === 8 ? (node as Comment).data : '';
-    inside ||= starts.has(data);
-    if (inside) {
-      node.remove();
+  const found: ChildNode[] = [];
+  const walker = document.createTreeWalker(document, NodeFilter.SHOW_COMMENT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (starts.has((node as Comment).data)) {
+      found.push(node as Comment);
     }
-    inside &&= data !== '/P';
+  }
+  for (const start of found) {
+    // The content of a portal can hold that of another, whose target is in it.
+    let depth = 0;
+    let following: ChildNode | null;
+    for (let node: ChildNode | null = start; node; node = following) {
+      following = node.nextSibling;
+      const data = node.nodeType === 8 ? (node as Comment).data : '';
+      node.remove();
+      if (data === '/P') {
+        depth--;
+      } else if (/^P-?[\d.]+$/.test(data)) {
+        depth++;
+      }
+      if (depth === 0) {
+        break;
+      }
+    }
   }
 }
 

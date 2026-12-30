@@ -158,7 +158,7 @@ The server renders the route again with that base, and the `#loading` and `#defe
 
 The content of a portal is between `<!--P<scope>-->` and `<!--/P-->`, where the number is the scope ID of the portal's body. The server writes it after the rest of the page. When the scope is removed, the client removes the content by its markers. A portal into a target has a `<template b-client="load=…">` in its place, and the client renders it into the target.
 
-`<!--q<kind>:<scope>-->` is at the place where a portal is written, with or without a target. The numbers are the kind of the portal's body and the ID of the scope that writes it. When scopes are removed, the client reads the content of the portal at that place, so cleanups run in the order of the markup.
+A comment is at each place where a portal is written. Without a target it is `<!--q<scope>-->`, with the scope ID of the body, and the body's content goes when the client removes the comment. With a target it is `<!--q<kind>:<scope>-->`, with the kind of the body and the ID of the scope that writes it. The client records which body it rendered for that comment. A `#head` in children or in a `#template` has the first form. The client reads the content at the place of the comment, so cleanups run in the order of the markup. The swap of a `#loading` fallback does not read the comment of a portal with a target in children, so that content stays until the block around it goes.
 
 ### Listeners and `$client` callbacks
 

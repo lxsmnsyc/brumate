@@ -2374,12 +2374,17 @@ class ClientGenerator {
       return code;
     }
     const base = templates[0]!.parent!;
+    const exported = new Set<string>();
     const emitter = new Emitter(this.file, this.plan, this.valuePatch, {
       mode: 'client',
       outer: { inside: templates, base, baseVar: '$$p' },
       hoist: (code) => this.shareConstant(code),
-      // This code can land in another part than the update part, which has the exports of children.
-      childrenExport: () => undefined,
+      // This code can land in another part than the update part, which has the exports of
+      // children, so it reads them from the loaded module.
+      childrenExport: (symbol) => {
+        exported.add(symbol);
+        return `$$${symbol}`;
+      },
     });
     for (const line of this.prologue(templates, base)) {
       emitter.line(line);
@@ -2388,8 +2393,13 @@ class ClientGenerator {
       emitter.emitTemplate(template.template!);
     }
     emitter.flush();
+    const exports: string[] = [];
+    for (const symbol of exported) {
+      const ref = JSON.stringify(`${this.plan.id}#${symbol}`);
+      exports.push(`const $$${symbol} = ($$f) => $$b.loadedFunction(${ref})($$f);\n`);
+    }
     const parent = scopePath(this.plan, '$$s', site.scope, base);
-    return `(($$p) => {\n${emitter.lines.join('\n')}\nreturn ${code};\n})(${parent})`;
+    return `(($$p) => {\n${exports.join('')}${emitter.lines.join('\n')}\nreturn ${code};\n})(${parent})`;
   }
 
   /** Declares the outer values that a render function reads, as local variables. */

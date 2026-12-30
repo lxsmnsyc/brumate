@@ -3582,26 +3582,40 @@ export class Emitter {
    */
   private emitPortal(block: Block & { kind: 'portal' | 'head' }, scope: Scope): void {
     const body = this.plan.bodyScopes.get(block.body)!;
-    if (block.kind === 'portal') {
-      // The place where the portal is written, for the order of the cleanups of its content.
+    // A comment marks the place where a portal is written, so its content goes when the place
+    // does, and its cleanups run in the order of the markup. A `#head` needs one only where its
+    // place can leave while the scope that writes it stays.
+    const target = block.kind === 'portal' && block.target;
+    const marked = block.kind === 'portal' || this.movesAway(block);
+    if (target) {
+      // The client makes the body later, so the comment names what writes it.
       const owner = instanceScope(this.plan, body.parent!);
       const name = this.scopeVar(owner);
       this.html(`<!--q${body.id}:`);
       this.code(this.isInside(owner) ? name : `${name}.id`);
       this.html('-->');
-    }
-    if (block.kind === 'portal' && block.target) {
       const anchor = this.anchor(scope, block)!;
       this.html('<template b-b="');
       this.code(anchor.scope);
       this.html(`:${anchor.index}" b-client="load=${this.plan.id}#k${body.id}"></template>`);
+      this.plan.portals = true;
       return;
+    }
+    if (marked) {
+      // Each body has its own place, which the comment names.
+      this.createScope(body);
+      this.html('<!--q');
+      this.code(this.scopeVar(body));
+      this.html('-->');
+      this.plan.portals = true;
     }
     const name = this.unique('portal');
     this.line(`const ${name} = ${this.wait}(${this.async}() => {`);
     const fn = this.currentFn;
     this.line(`let $$html = '';`);
-    this.createScope(body);
+    if (!marked) {
+      this.createScope(body);
+    }
     this.html('<!--P');
     this.code(this.scopeVar(body));
     this.html('-->');
@@ -3619,6 +3633,21 @@ export class Emitter {
     this.close('})();');
     // `#head` content goes to the document's head, and portal content to the end of the page.
     this.line(`${this.helper(block.kind === 'head' ? 'head' : 'portal')}(${name});`);
+  }
+
+  /** True for a block in the children of a component or in a `#template`, which can go anywhere. */
+  private movesAway(block: Block): boolean {
+    for (const node of this.plan.childrenRenders.keys()) {
+      if (node.start <= block.start && block.end <= node.end) {
+        return true;
+      }
+    }
+    for (const template of this.file.templates) {
+      if (template.start <= block.start && block.end <= template.end) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /**

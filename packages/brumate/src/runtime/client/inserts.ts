@@ -5,21 +5,30 @@ import { HAS_BINDINGS, HAS_CHILDREN, HAS_DYNAMIC, HAS_TEMPLATES } from '../featu
 import { attributeText, onValue, textValue } from '../html.ts';
 import { isBinding, isSlotReference, parseId } from '../shared.ts';
 import type { ScopeId } from '../shared.ts';
-import { MARKER, findComment, findElement, nameComment, rangeEnd } from './blocks.ts';
+import {
+  MARKER,
+  findComment,
+  findElement,
+  nameComment,
+  portalBodies,
+  portalPlaces,
+  rangeEnd,
+} from './blocks.ts';
 import type { Render } from './branches.ts';
 import { RenderedChildren, TemplateCall, insertOut, linkCalls } from './children.ts';
 import { loadedFunction } from './code.ts';
-import { spreadEntries } from './handlers.ts';
+import { running, spreadEntries } from './handlers.ts';
 import { insertHTML, refreshing } from './insert.ts';
 import { prop, spreadProps } from './props.ts';
-import { afterInsert, destroyNodes, disposeKinds, inPlace, nextId } from './scopes.ts';
+import { afterInsert, destroy, destroyNodes, inPlace, nextId } from './scopes.ts';
 import { hiding, options, scopes, templateNodes } from './state.ts';
 import type { Scope } from './state.ts';
 import { give, set, take } from './updates.ts';
 
 /**
- * Renders a `#portal` body into its target, between markers with its scope
- * ID. `kinds` names the body, so a new target first removes it from the old one.
+ * Renders a `#portal` body into its target, between markers with its scope ID. The first render
+ * of a place gives no kind: its place is the comment before the `template` that runs. A new
+ * target gives the kind of the body, and renders each place of it again.
  */
 export function portalTo(
   scope: Scope,
@@ -34,25 +43,49 @@ export function portalTo(
   if (scope.gone) {
     return;
   }
-  disposeKinds(scope, kinds);
   const element = typeof target === 'string' ? document.querySelector(target) : target;
-  if (!(element instanceof Element)) {
+  const places = portalPlaces.get(scope) ?? new Set<Comment>();
+  portalPlaces.set(scope, places);
+  if (kinds.length === 0) {
+    // A place that left the page is marked, or its template lost the comment.
+    const place = running!.previousSibling as Comment | null;
+    if (place && portalBodies.get(place) !== null) {
+      places.add(place);
+      renderPortal(place);
+    }
     return;
   }
-  // The body's scope is the first scope that the render creates.
-  const id = nextId;
-  const body = inPlace(scope, render, holderKind, holderAnchor)!;
-  const out = body(scope);
-  if (typeof out === 'string') {
-    insertHTML({ parent: element }, `<!--P${id}-->${out}<!--/P-->`);
-    return;
+  for (const place of places) {
+    if (place.data.startsWith(`q${kinds[0]}:`)) {
+      const old = portalBodies.get(place);
+      if (old) {
+        destroy(old);
+      }
+      renderPortal(place);
+    }
   }
-  // A clone gets its markers as nodes, and the start is indexed as the scope looks for it.
-  const start = document.createComment('');
-  nameComment(start, `P${id}`);
-  out.prepend(start);
-  out.append(document.createComment('/P'));
-  insertHTML({ parent: element }, out);
+
+  // Renders the body of one place into the target of this call.
+  function renderPortal(place: Comment): void {
+    if (!(element instanceof Element)) {
+      return;
+    }
+    // The body's scope is the first scope that the render creates.
+    const id = nextId;
+    const body = inPlace(scope, render, holderKind, holderAnchor)!;
+    const out = body(scope);
+    portalBodies.set(place, scopes.get(id)!);
+    if (typeof out === 'string') {
+      insertHTML({ parent: element }, `<!--P${id}-->${out}<!--/P-->`);
+      return;
+    }
+    // A clone gets its markers as nodes, and the start is indexed as the scope looks for it.
+    const start = document.createComment('');
+    nameComment(start, `P${id}`);
+    out.prepend(start);
+    out.append(document.createComment('/P'));
+    insertHTML({ parent: element }, out);
+  }
 }
 
 /** Writes an inserted value between `<!--t…-->` and `<!--/t-->`. */

@@ -106,6 +106,8 @@ export interface Plan {
   rawPlaces: boolean;
   /** True when markup holds `viewTransition` or `viewTransitionName`, which the emit sets. */
   viewTransitions: boolean;
+  /** True if the emit writes the place of a `#portal` or of a `#head`. */
+  portals: boolean;
   /**
    * True when an insert of the server can print raw HTML between markers, which the page state
    * reads back, which the emit sets. See `Emitter.place`.
@@ -946,6 +948,7 @@ export function createPlan(
     rawPlaces: false,
     viewTransitions: false,
     printed: false,
+    portals: false,
     blockHolders,
     clientSites,
     diagnostics,

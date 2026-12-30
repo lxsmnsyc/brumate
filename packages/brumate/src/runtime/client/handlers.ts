@@ -1,7 +1,14 @@
 // Handlers of events: the handler of an element, the handlers that one event merges from spreads
 // and props, and the calls of server functions from forms and `rpc`.
 
-import { HAS_BINDINGS, HAS_CHILDREN, HAS_STORES, HAS_STREAMS, HAS_TEMPLATES } from '../features.ts';
+import {
+  HAS_BINDINGS,
+  HAS_CHILDREN,
+  HAS_PORTALS,
+  HAS_STORES,
+  HAS_STREAMS,
+  HAS_TEMPLATES,
+} from '../features.ts';
 import { TRACE } from '../trace-flag.ts';
 import { traceContext, traceRequest } from '../trace-browser.ts';
 import type { EventTrace, RequestTrace, TraceContext } from '../trace-browser.ts';
@@ -194,6 +201,9 @@ export function wakeWaiting(): void {
   }
 }
 
+/** The element whose handler runs, which tells `portalTo` the place that its template renders. */
+export let running: Element | undefined;
+
 /**
  * Runs the handler `ref` for an element. The scope comes from the element's
  * `b-b` anchor, or from the nearest element around it that has one, which
@@ -290,6 +300,9 @@ export function handle(
   const started = lastHandler
     .then(() => loaded)
     .then((handler) => {
+      if (HAS_PORTALS) {
+        running = element;
+      }
       if (!DEV) {
         return {
           value:
