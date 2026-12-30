@@ -301,11 +301,6 @@ export interface EmitterOptions {
    */
   hoist?: (code: string) => string;
   /**
-   * For code outside the update part of the client entry: the name of an export of children, or
-   * nothing where the code cannot name it. Without this, the export is in the module being written.
-   */
-  childrenExport?: (symbol: string) => string | undefined;
-  /**
    * For a client render function: the reads of memos that a `#try` body makes alone, by the scope
    * of the body. They run in the body, so a memo that holds an error throws inside the `#try`.
    */
@@ -936,6 +931,37 @@ export class Emitter {
     return `$$s${scope.id}`;
   }
 
+  /**
+   * `let` for a declaration that a render of children assigns, and `const` for the rest. `at` is
+   * the range of the name or of the pattern.
+   */
+  keyword(at: { start: number; end: number }): 'const' | 'let' {
+    if (this.options.mode === 'client') {
+      for (const declaration of this.plan.refreshed) {
+        if (declaration.range.start >= at.start && declaration.range.end <= at.end) {
+          return 'let';
+        }
+      }
+    }
+    return 'const';
+  }
+
+  /** True if a render outside the render module reads the outer value into a variable. */
+  private declaresOuter(declaration: Declaration, node: ComponentNode | DynamicTagNode): boolean {
+    const start = node.children[0]!.start;
+    const end = node.children.at(-1)!.end;
+    for (const read of declaration.reads) {
+      const at = read.site.node as { start: number; end: number };
+      if (
+        read.site.kind !== 'event' &&
+        (this.isInside(read.site.scope) || (start <= at.start && at.end <= end))
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   /** True if a client render function renders the scope, so its variables are local. */
   private isInside(scope: Scope): boolean {
     const outer = this.options.outer;
@@ -1156,7 +1182,9 @@ export class Emitter {
   private awaitRun(run: Declaration[]): void {
     if (run.length === 1) {
       const [declaration] = run as [Declaration];
-      this.line(`const ${declaration.name} = ${this.memoValue(declaration.name)};`);
+      this.line(
+        `${this.keyword(declaration.range)} ${declaration.name} = ${this.memoValue(declaration.name)};`,
+      );
       return;
     }
     const names: string[] = [];
@@ -1495,13 +1523,18 @@ export class Emitter {
           partial = true;
         }
       }
-      if (index < lastAwait && statement.type === 'VariableDeclaration') {
+      const waited = index < lastAwait && statement.type === 'VariableDeclaration';
+      const refreshed =
+        statement.type === 'VariableDeclaration' && this.keyword(statement) === 'let';
+      if ((waited || refreshed) && statement.type === 'VariableDeclaration') {
         if (statement.kind === 'const') {
           // The patch can rewrite the keyword, so a statement that is whole starts at its offset.
           code = partial
             ? `let${code.slice('const'.length)}`
             : `let${this.patch.slice(statement.start + 'const'.length, statement.end)}`;
         }
+      }
+      if (waited) {
         for (const declaration of scope.declarations.values()) {
           if (
             declaration.range.start >= statement.start &&
@@ -1612,7 +1645,9 @@ export class Emitter {
       }
       if (!own) {
         // A pattern, as a clone of the rest reads the value, not the name of the scope around.
-        this.line(`const [${','.repeat(at)}${declaration.name}] = $$v;`);
+        this.line(
+          `${this.keyword(declaration.range)} [${','.repeat(at)}${declaration.name}] = $$v;`,
+        );
       }
       this.splitMemos.add(declaration);
     }
@@ -1977,7 +2012,7 @@ export class Emitter {
         }
         const more = rest.map((item) => `, ${item ?? 'undefined'}`).join('');
         this.line(
-          `const ${declarator.id.name} = ${ask}${this.helper('consumeStore')}(${this.source(source)}, ${target}, ${slot}${more})${otherwise};`,
+          `${this.keyword(declarator.id)} ${declarator.id.name} = ${ask}${this.helper('consumeStore')}(${this.source(source)}, ${target}, ${slot}${more})${otherwise};`,
         );
         continue;
       }
@@ -2001,7 +2036,7 @@ export class Emitter {
         more = `, ${this.fallback(init.arguments[1]!)}`;
       }
       this.line(
-        `const ${declarator.id.name} = ${ask}${this.helper('consume')}(${context}, ${target}${more})${otherwise};`,
+        `${this.keyword(declarator.id)} ${declarator.id.name} = ${ask}${this.helper('consume')}(${context}, ${target}${more})${otherwise};`,
       );
     }
     return true;
@@ -2221,10 +2256,12 @@ export class Emitter {
     // An item whose markup is one element is marked by the element's `b-b`.
     const anchored = this.plan.anchors.has(block) && !this.plan.elementItems.has(block);
     if (block.kind === 'for') {
-      this.line(`const ${copy(this.file.source, block.item.start, block.item.end)} = ${item};`);
+      this.line(
+        `${this.keyword(block.item)} ${copy(this.file.source, block.item.start, block.item.end)} = ${item};`,
+      );
     }
     if (block.index) {
-      this.line(`const ${block.index.name} = ${index};`);
+      this.line(`${this.keyword(block.index)} ${block.index.name} = ${index};`);
     }
     // An item that waits at `await $memo` has its value before the wait, as the range of the
     // wait marks the item, and its start marker is in the rest of the render.
@@ -3130,6 +3167,23 @@ export class Emitter {
     this.elements.push(...elements);
   }
 
+  /**
+   * Brings the variables that the children read up to date, for a render after the first one. A
+   * value with no slot never changes, so its variable has it.
+   */
+  private refresh(node: ComponentNode | DynamicTagNode): void {
+    for (const declaration of this.plan.childrenRenders.get(node)!.fresh) {
+      const owner = instanceScope(this.plan, declaration.scope);
+      // Code outside the render module declares only what it reads itself.
+      if (!this.isInside(owner) && !this.declaresOuter(declaration, node)) {
+        continue;
+      }
+      const slot = slotIndex(this.plan, declaration);
+      const { name } = declaration;
+      this.line(`${name} = $$b.latest(${this.scopeVar(owner)}, ${slot}, ${name});`);
+    }
+  }
+
   /** Renders children into a variable, for a component or a dynamic tag. */
   private emitChildren(node: ComponentNode | DynamicTagNode, scope: Scope): string | undefined {
     const nodes = node.children;
@@ -3157,21 +3211,14 @@ export class Emitter {
     );
     const fn = this.currentFn;
     this.line(`let $$html = '';`);
+    this.refresh(node);
     this.atTopLevel(() => this.emitNodes(nodes, scope));
     this.flush();
     // Children whose markup can clone give the clone, which the insert puts in place.
     const cloned =
       this.options.hoist !== undefined && cloneLines(this, this.options.hoist, fn, node);
     this.line(this.returnLine(fn, cloned));
-    // The export of the children renders them again with the values of that time.
-    const render = this.plan.childrenRenders.get(node)!;
-    const { symbol } = render;
-    let again: string | undefined;
-    if (render.again) {
-      // A `$$` name, which no name of the source can hide.
-      again = this.options.childrenExport ? this.options.childrenExport(symbol) : `$$${symbol}`;
-    }
-    this.close(again ? `}, ${again});` : '});');
+    this.close('});');
     return name;
   }
 
@@ -4056,7 +4103,7 @@ export class Emitter {
       error,
       () => {
         if (block.error) {
-          this.line(`const ${block.error.name} = ${error};`);
+          this.line(`${this.keyword(block.error)} ${block.error.name} = ${error};`);
         }
         if (block.reset) {
           this.line(`const ${block.reset.name} = undefined;`);
@@ -4282,7 +4329,7 @@ export class Emitter {
         if (block.error) {
           // On the server the page state carries this value, so production sends a safe error.
           this.line(
-            `const ${block.error.name} = ${server ? `$$b.caught(${error}, $$ctx)` : error};`,
+            `${this.keyword(block.error)} ${block.error.name} = ${server ? `$$b.caught(${error}, $$ctx)` : error};`,
           );
         }
         if (block.reset) {

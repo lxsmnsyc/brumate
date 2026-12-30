@@ -1997,7 +1997,7 @@ class ClientGenerator {
     emitter.line(`let $$html = '';`);
     if (block.kind === 'try' && isCatch) {
       if (block.error) {
-        emitter.line(`const ${block.error.name} = $$error;`);
+        emitter.line(`${emitter.keyword(block.error)} ${block.error.name} = $$error;`);
       }
       if (block.reset) {
         emitter.line(`const ${block.reset.name} = undefined;`);
@@ -2116,15 +2116,19 @@ class ClientGenerator {
    * them again, so they get new scopes, as the body of a block does.
    */
   private emitChildrenRenders(): void {
-    for (const [node, { symbol, scope, again }] of this.plan.childrenRenders) {
-      const range = { start: node.children[0]!.start, end: node.children.at(-1)!.end };
+    for (const [node, { symbol, scope, range }] of this.plan.childrenRenders) {
       function within(item: { start: number; end: number } | undefined): boolean {
         return item !== undefined && range.start <= item.start && item.end <= range.end;
       }
-      // The scopes of the blocks in the children, and of the templates that the children call.
+      // The scopes of the blocks in the children, and of the templates that the children call. A
+      // block that the range ends in has its scope, though not the templates that its body calls.
       const nested: Scope[] = [];
       for (const item of this.model.scopes) {
-        if (item.parent === scope && item.kind === 'body' && within(item.block)) {
+        const at = item.block;
+        if (item.parent === scope && item.kind === 'body' && at && at.start >= range.start) {
+          if (at.end > node.children.at(-1)!.end) {
+            continue;
+          }
           nested.push(item);
         }
       }
@@ -2208,9 +2212,7 @@ class ClientGenerator {
       const cloned = cloneLines(emitter, (code) => this.hoist(code), 0, node);
       emitter.line(emitter.returnLine(0, cloned));
       emitter.close();
-      // The renders of the module pass the export to `$$b.children` by this name.
-      const alias = again ? `\nconst $$${symbol} = ${symbol};` : '';
-      this.emit(emitter.lines.join('\n') + alias);
+      this.emit(emitter.lines.join('\n'));
     }
   }
 
@@ -2374,17 +2376,10 @@ class ClientGenerator {
       return code;
     }
     const base = templates[0]!.parent!;
-    const exported = new Set<string>();
     const emitter = new Emitter(this.file, this.plan, this.valuePatch, {
       mode: 'client',
       outer: { inside: templates, base, baseVar: '$$p' },
       hoist: (code) => this.shareConstant(code),
-      // This code can land in another part than the update part, which has the exports of
-      // children, so it reads them from the loaded module.
-      childrenExport: (symbol) => {
-        exported.add(symbol);
-        return `$$${symbol}`;
-      },
     });
     for (const line of this.prologue(templates, base)) {
       emitter.line(line);
@@ -2393,13 +2388,8 @@ class ClientGenerator {
       emitter.emitTemplate(template.template!);
     }
     emitter.flush();
-    const exports: string[] = [];
-    for (const symbol of exported) {
-      const ref = JSON.stringify(`${this.plan.id}#${symbol}`);
-      exports.push(`const $$${symbol} = ($$f) => $$b.loadedFunction(${ref})($$f);\n`);
-    }
     const parent = scopePath(this.plan, '$$s', site.scope, base);
-    return `(($$p) => {\n${exports.join('')}${emitter.lines.join('\n')}\nreturn ${code};\n})(${parent})`;
+    return `(($$p) => {\n${emitter.lines.join('\n')}\nreturn ${code};\n})(${parent})`;
   }
 
   /** Declares the outer values that a render function reads, as local variables. */

@@ -72,9 +72,7 @@ function markup(nodes: Node[], rows: string[], next: { id: number }): string {
       out += `${header}\n${markup(node.children, rows, next)}</Modal>\n`;
     } else if (node.kind === 'host') {
       const header = `<Host name=${name} open=inner>`;
-      // An element ends the children. Children that end in a block pass no export, so they keep
-      // the values of their first render, which is not what these pages check.
-      out += `${header}\n${markup(node.children, rows, next)}<br />\n</Host>\n`;
+      out += `${header}\n${markup(node.children, rows, next)}</Host>\n`;
     } else if (node.kind === 'head') {
       out += '#head {\n<meta name="held" />\n}\n';
     } else if (node.kind === 'text') {
