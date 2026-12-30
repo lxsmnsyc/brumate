@@ -1,7 +1,7 @@
 ---
 id: route-slot-again
 title: A layout can hide its route and show it again
-status: todo
+status: active
 priority: must
 type: fix
 early: false

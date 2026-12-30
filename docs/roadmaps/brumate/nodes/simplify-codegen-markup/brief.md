@@ -1,7 +1,7 @@
 ---
 id: simplify-codegen-markup
 title: Trim the code generators
-status: todo
+status: active
 priority: must
 type: refactor
 story: simplify
