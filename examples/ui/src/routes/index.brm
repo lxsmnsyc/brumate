@@ -10,6 +10,11 @@
 <h1>@brumate/ui</h1>
 <p>Every part of the package, with the styles of this page only. Tab from the top of the page to see the link that skips to the content.</p>
 
+<nav aria-label="Pages">
+  <a href="/theme">Theme</a>
+  <a href="/about">About</a>
+</nav>
+
 <Sections />
 
 <style>

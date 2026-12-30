@@ -84,6 +84,33 @@ it('finds the children that the browser renders, the templates that it calls, ti
   expect(bound.bindings).toBe(true);
 });
 
+// The content of a `#portal` or a `#head` leaves with its place, also when nothing else of the app
+// turns a feature on.
+it('finds the places of the portals and heads that the client removes', () => {
+  for (const content of ['#portal { <i>p</i> }', '#head { <meta name="n" /> }']) {
+    const templated = use(`<script>
+  import { $signal } from 'brumate/signals';
+  let a = $signal(true);
+</script>
+<button onClick=(() => (a = !a))>a</button>
+#if (a) { <div>{row()}</div> }
+#template row() {
+  ${content}
+}
+`);
+    expect(templated.portals).toBe(true);
+  }
+  // A `#head` of a component's own markup leaves with its scope.
+  const titled = use(`<script>
+  import { $signal } from 'brumate/signals';
+  let count = $signal(0);
+</script>
+#head { <title>Page</title> }
+<button onClick=(() => count++)>{count}</button>
+`);
+  expect(titled.portals).toBe(false);
+});
+
 it('writes the features into the code that reads them, and keeps their declarations', () => {
   const code = [
     'declare const __BRUMATE_HAS_TITLES__: boolean | undefined;',

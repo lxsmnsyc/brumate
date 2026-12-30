@@ -96,13 +96,15 @@ function viewComponent(view: ResolvedView, props: Record<string, unknown>): Comp
   return (_props, ctx, place) => {
     const own: Record<string, unknown> = { ...props };
     for (const [name, slot] of Object.entries(view.slots)) {
-      // Comments mark the slot, its layout's scope, the scope of its route and the route's key,
-      // so the client can replace only the routes that change. The view renders at the place of
-      // the insert of the layout.
+      // Comments mark the slot, its layout's scope, the scope of its route, the route's key and
+      // the scope that holds the slot, so the client can replace only the routes that change.
+      // The view renders at the place of the insert of the layout.
       own[name] = lazy(async (at, scope, _tag, _anchor, inserted) => {
         const root = at.peek();
+        const holder = at.slotHolder(scope);
         const html = await renderView(slot, props, at, scope, inserted);
-        return `<!--R${scope ?? -1}:${name}:${root}:${encodeURIComponent(slot.key)}-->${html}<!--/R-->`;
+        const held = holder === undefined ? '' : `:${holder}`;
+        return `<!--R${scope ?? -1}:${name}:${root}:${encodeURIComponent(slot.key)}${held}-->${html}<!--/R-->`;
       });
     }
     return view.component(own, ctx, place);

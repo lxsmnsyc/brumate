@@ -6,6 +6,10 @@ export type Node =
   | { kind: 'box'; children: Node[] }
   /** A component that renders its children in a portal of its own, whose target changes. */
   | { kind: 'modal'; children: Node[] }
+  /** A component that inserts its children in a block that `inner` drives. */
+  | { kind: 'host'; children: Node[] }
+  /** A `#head` block, whose markup is in the head of the document. */
+  | { kind: 'head' }
   /** Markup of the page that shows a signal of the page. */
   | { kind: 'text' }
   | { kind: 'portal'; moves: boolean; children: Node[] }
@@ -23,8 +27,9 @@ function component(body: string): string {
   return `<script>
   import { $client, $props } from 'brumate/signals';
 
-  const { name, target, children } = $props<{
+  const { name, open, target, children } = $props<{
     name: string;
+    open?: boolean;
     target?: string;
     children?: unknown;
   }>();
@@ -65,6 +70,11 @@ function markup(nodes: Node[], rows: string[], next: { id: number }): string {
     } else if (node.kind === 'modal') {
       const header = `<Modal name=${name} target=target>`;
       out += `${header}\n${markup(node.children, rows, next)}</Modal>\n`;
+    } else if (node.kind === 'host') {
+      const header = `<Host name=${name} open=inner>`;
+      out += `${header}\n${markup(node.children, rows, next)}</Host>\n`;
+    } else if (node.kind === 'head') {
+      out += '#head {\n<meta name="held" />\n}\n';
     } else if (node.kind === 'text') {
       out += '<p class="value">{count}</p>\n';
     } else if (node.kind === 'portal') {
@@ -87,6 +97,7 @@ export function pageFiles(nodes: Node[]): Record<string, string> {
   import Leaf from './Leaf.brm';
   import Box from './Box.brm';
   import Modal from './Modal.brm';
+  import Host from './Host.brm';
 
   const { startShow, startInner, startRows } = $props<{
     startShow: boolean;
@@ -115,15 +126,37 @@ ${markup(nodes, [], { id: 0 })}}
     'Leaf.brm': component('<i>{name}</i>'),
     'Box.brm': component('<div>{children}</div>'),
     'Modal.brm': component('#portal (target) {\n  <div>{children}</div>\n}'),
+    'Host.brm': component('#if (open) {\n  {children}\n}'),
   };
+}
+
+/** True if `inner` can close a part of the nodes on its own, in a block or a host. */
+function closesInParts(nodes: Node[]): boolean {
+  for (const node of nodes) {
+    if (node.kind === 'if' || node.kind === 'host') {
+      return true;
+    }
+    if ('children' in node && closesInParts(node.children)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /**
  * The names of the components that the nodes show, in the order their cleanups run: each after
  * what is in it, and siblings in the order of the source. With `moving`, it also collects the
- * names in each portal that has a target that changes, one list for each portal.
+ * names in each portal that has a target that changes, one list for each portal. `heads` gets one
+ * entry for each `#head` that shows. `hosted` gets the names in each host that only `inner` closes,
+ * with no block of its own in it, one list for each host.
  */
-export function closingOrder(nodes: Node[], state: PageState, moving: string[][] = []): string[] {
+export function closingOrder(
+  nodes: Node[],
+  state: PageState,
+  moving: string[][] = [],
+  heads: number[] = [],
+  hosted: string[][] = [],
+): string[] {
   const names: string[] = [];
   const next = { id: 0 };
   // Numbers the nodes as `markup` does, and takes the names of those that show.
@@ -151,6 +184,20 @@ export function closingOrder(nodes: Node[], state: PageState, moving: string[][]
         }
       } else if (node.kind === 'text') {
         continue;
+      } else if (node.kind === 'head') {
+        if (shown) {
+          heads.push(id);
+        }
+      } else if (node.kind === 'host') {
+        const own: string[] = [];
+        visit(node.children, rows, shown && state.inner, own);
+        out.push(...own);
+        if (own.length > 0 && !closesInParts(node.children)) {
+          hosted.push(own);
+        }
+        if (shown) {
+          out.push(nameOf(id, rows));
+        }
       } else if (node.kind === 'portal') {
         const own: string[] = [];
         visit(node.children, rows, shown, own);
@@ -186,7 +233,8 @@ function arbitraryNodes(
   const leaf = fc.constant<Node>({ kind: 'leaf' });
   const text = fc.constant<Node>({ kind: 'text' });
   if (depth === 0) {
-    return fc.array(fc.oneof(leaf, text), { minLength: 1, maxLength: 2 });
+    const head = fc.constant<Node>({ kind: 'head' });
+    return fc.array(fc.oneof(leaf, text, head), { minLength: 1, maxLength: 2 });
   }
   function inner(
     allowMoves: boolean,
@@ -198,6 +246,11 @@ function arbitraryNodes(
   const options: { weight: number; arbitrary: fc.Arbitrary<Node> }[] = [
     { weight: 3, arbitrary: leaf },
     { weight: 1, arbitrary: text },
+    { weight: 1, arbitrary: fc.constant<Node>({ kind: 'head' }) },
+    {
+      weight: 2,
+      arbitrary: inner(moves, rows, portals).map((children): Node => ({ kind: 'host', children })),
+    },
     {
       weight: 3,
       arbitrary: inner(moves, rows, portals).map((children): Node => ({ kind: 'box', children })),
@@ -215,6 +268,22 @@ function arbitraryNodes(
         moves: false,
         children,
       })),
+    });
+  }
+  // A host with a portal between two components, whose cleanups must keep that order.
+  if (portals) {
+    options.push({
+      weight: 2,
+      arbitrary: fc
+        .record({ moved: fc.boolean(), children: inner(false, rows, true) })
+        .map(({ moved, children }): Node => ({
+          kind: 'host',
+          children: [
+            { kind: 'leaf' },
+            { kind: 'portal', moves: moved && moves, children },
+            { kind: 'leaf' },
+          ],
+        })),
     });
   }
   if (moves && portals) {

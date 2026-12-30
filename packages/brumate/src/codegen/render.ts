@@ -245,7 +245,10 @@ export function generateRender(
   for (const name of names) {
     const found = model.module.declarations.get(name);
     if (found?.kind === 'module') {
-      moduleNames.push(name);
+      // The instance script can declare the name again, and the render reads its own.
+      if (!model.component.declarations.has(name)) {
+        moduleNames.push(name);
+      }
     } else if (found?.kind === 'server-function') {
       serverNames.push(name);
     }
@@ -379,7 +382,6 @@ export function generateRender(
       functions: true,
       fills: fill ? fills : undefined,
       hoist,
-      childrenExport: local,
       waits: true,
     });
     emitter.line(signature);

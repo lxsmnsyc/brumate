@@ -610,7 +610,11 @@ export function analyzeProjectDefers(
     const graph = graphs.get(filename)!;
     // The children of a component that renders them in the browser.
     for (const { node, target } of list) {
-      const names = browser.get(target)!;
+      const names = browser.get(target);
+      // A file with errors has no entry, and its compile reports the error.
+      if (!names) {
+        continue;
+      }
       if (names.has('children')) {
         report(node.children, node.name);
       }

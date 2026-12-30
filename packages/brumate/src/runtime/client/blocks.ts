@@ -54,6 +54,15 @@ export const insertedScopes: WeakMap<Node, Scope[]> = new WeakMap();
  */
 export const parkedRows: WeakMap<Node, () => { scope: Scope; nodes: Node }[]> = new WeakMap();
 
+/**
+ * The body that the client rendered for the `#portal` with a target at a place, which is the
+ * comment `<!--q…-->`, or null once the place left the page.
+ */
+export const portalBodies: WeakMap<Node, Scope | null> = new WeakMap();
+
+/** The places of the portals with a target that each scope writes, which a new target renders. */
+export const portalPlaces: WeakMap<Scope, Set<Comment>> = new WeakMap();
+
 /** How many `#portal` markers the page has had, so a scope looks for its own only when any have. */
 export let portals = 0;
 

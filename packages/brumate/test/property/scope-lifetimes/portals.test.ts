@@ -82,6 +82,13 @@ interface Steps {
   clicks: ('inner' | 'reverse' | 'move' | 'count')[];
 }
 
+/** Checks that the head of the document holds one element for each `#head` that shows. */
+function expectHeads(nodes: Node[], state: PageState): void {
+  const heads: number[] = [];
+  closingOrder(nodes, state, [], heads);
+  expect(document.querySelectorAll('meta[name="held"]'), 'the heads').toHaveLength(heads.length);
+}
+
 /**
  * Opens the page, runs the clicks, and closes the block. It checks the order of the cleanups of
  * each portal that moves to another target, and of the block that closes.
@@ -103,6 +110,11 @@ async function expectOrder(compiled: Prepared, nodes: Node[], steps: Steps): Pro
   }
   for (const name of steps.clicks) {
     const moving: string[][] = [];
+    // The hosts that the step closes run the cleanups of what they hold in the order of the markup.
+    const closing: string[][] = [];
+    if (name === 'inner' && state.inner) {
+      closingOrder(nodes, state, [], [], closing);
+    }
     if (name === 'inner') {
       state.inner = !state.inner;
     } else if (name === 'reverse') {
@@ -123,6 +135,11 @@ async function expectOrder(compiled: Prepared, nodes: Node[], steps: Steps): Pro
       got.push(ran.filter((down) => names.includes(down)));
     }
     expect(got, 'the portals that move').toEqual(want);
+    const hosted: string[][] = [];
+    for (const names of closing) {
+      hosted.push(ran.filter((down) => names.includes(down)));
+    }
+    expect(hosted, 'the hosts that close').toEqual(closing);
     // A move keeps the scopes of the page, so its signals still update what shows.
     const values: string[] = [];
     for (const value of document.querySelectorAll('.value')) {
@@ -130,10 +147,12 @@ async function expectOrder(compiled: Prepared, nodes: Node[], steps: Steps): Pro
     }
     expect(values, 'the count').toEqual(values.map(() => `${count}`));
     expect(errors).toEqual([]);
+    expectHeads(nodes, state);
   }
   const start = log().length;
   await click('toggle', []);
   expect(downs(start), 'the block closes').toEqual(shown);
+  expect(document.querySelectorAll('meta[name="held"]'), 'the heads').toHaveLength(0);
   expect(errors).toEqual([]);
   page.stop();
   page = undefined;
@@ -149,6 +168,10 @@ function modal(...children: Node[]): Node {
   return { kind: 'modal', children };
 }
 
+function host(...children: Node[]): Node {
+  return { kind: 'host', children };
+}
+
 function portal(moves: boolean, ...children: Node[]): Node {
   return { kind: 'portal', moves, children };
 }
@@ -159,6 +182,37 @@ const cases: [string, Node[], Steps['clicks']][] = [
   ['nested components in a portal that moves', [portal(true, box(box(leaf)))], ['move']],
   ['a portal between siblings', [leaf, portal(false, leaf), leaf], []],
   ['a portal with a target between siblings', [leaf, portal(true, leaf), leaf], ['move']],
+  ['a portal in children that a block inserts', [host(portal(false, leaf))], ['inner', 'inner']],
+  [
+    'a portal with a target in children that a block inserts',
+    [host(portal(true, leaf))],
+    ['inner', 'move', 'inner', 'inner'],
+  ],
+  [
+    'a portal between siblings in children that a block inserts',
+    [host(leaf, portal(false, leaf), leaf)],
+    ['inner', 'inner', 'inner'],
+  ],
+  [
+    'a portal with a target between siblings in children that a block inserts',
+    [host(leaf, portal(true, leaf), leaf)],
+    ['inner', 'move', 'inner', 'inner'],
+  ],
+  [
+    'a value in a portal at the end of children that a block inserts',
+    [host(leaf, portal(false, { kind: 'text' }))],
+    ['count', 'inner', 'count', 'inner'],
+  ],
+  [
+    'a head in children that a block inserts',
+    [host({ kind: 'head' }, leaf)],
+    ['inner', 'inner', 'inner'],
+  ],
+  [
+    'a head in the children of a modal that moves',
+    [modal({ kind: 'head' }, leaf)],
+    ['move', 'move'],
+  ],
   [
     'a modal that moves with a value of the page in it',
     [modal({ kind: 'text' }, leaf)],

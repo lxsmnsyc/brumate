@@ -1,7 +1,14 @@
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { parseSync } from 'oxc-parser';
+import { build as viteBuild, createServer } from 'vite';
 import { describe, expect, it } from 'vitest';
 import { CompileError, compile } from '../src/index.ts';
 import type { CompileResult } from '../src/index.ts';
 import { mayExportFunction } from '../src/modules.ts';
+import { generateShared } from '../src/shared-module.ts';
+import { render } from '../src/runtime/server.ts';
+import brumate from '../src/vite.ts';
 
 const header =
   "<script>\n  import { $signal } from 'brumate/signals';\n  import { counter } from './counter.brm.ts';\n";
@@ -230,5 +237,416 @@ describe('imports that a prop passes', () => {
     );
     expect(result.server).toMatch(/"days": \(?DAYS\)?[ ,}]/);
     expect(Object.values(result.parts).join('\n')).not.toContain('DAYS');
+  });
+});
+
+/** The errors of the three outputs, such as a name that one of them declares twice. */
+function outputErrors(result: CompileResult): string[] {
+  const errors: string[] = [];
+  const outputs = [result.server, result.client, result.render, ...Object.values(result.parts)];
+  for (const output of outputs) {
+    for (const error of parseSync('output.ts', output, { showSemanticErrors: true }).errors) {
+      errors.push(error.message);
+    }
+  }
+  return errors;
+}
+
+/** A module of `useValue()`, with `name` above it and `VALUE` as the start of its signal. */
+function own(name: string): string {
+  return `import { $signal } from 'brumate/signals';\n${name}\nexport function useValue() {\n  let value = $signal<unknown>(VALUE);\n  return { value };\n}\n`;
+}
+
+/** Compiles a component whose `<script module>` holds `module`, and calls `useValue()`. */
+function component(module: string, files: Record<string, string>): CompileResult {
+  return compile(
+    `<script module>\n  ${module}\n</script>\n\n<script>\n  import { useValue } from './state.brm.ts';\n  const { value } = useValue();\n</script>\n\n<p>{value}</p>\n`,
+    {
+      filename: 'App.brm',
+      path: '/app/App.brm',
+      resolveModule: (specifier, importer) => {
+        const path = new URL(specifier, `file://${importer}`).pathname;
+        const source = files[path.slice('/app/'.length)];
+        return source === undefined ? undefined : { path, source };
+      },
+    },
+  );
+}
+
+/** A module of a helper `name` that reads `one` of the module `from`. */
+function helper(name: string, from: string): string {
+  return `import { $signal } from 'brumate/signals';\nimport { one } from './${from}.ts';\nexport function ${name}() {\n  let value = $signal(one);\n  return { value };\n}\n`;
+}
+
+describe('names that <script module> takes', () => {
+  it.each([
+    ['a type import', "import type { Color } from './color.ts';"],
+    ['an inline type import', "import { one, type Color } from './color.ts';"],
+    ['a value import', "import { Color } from './color.ts';"],
+    ['a default import', "import Color from './color.ts';"],
+    ['a namespace import', "import * as Color from './color.ts';"],
+  ])('gives a helper an alias for %s of the same file', (_, module) => {
+    const result = component(module, {
+      'state.brm.ts': own("import { Color } from './color.ts';").replace('VALUE', 'new Color()'),
+    });
+    expect(result.file.source).toContain("import { Color as useValue_Color } from './color.ts';");
+    expect(result.file.source).toContain('new useValue_Color()');
+    expect(outputErrors(result)).toEqual([]);
+  });
+
+  it('keeps the name of another file for the helper', () => {
+    const result = component("import { Color } from './color.ts';", {
+      'state.brm.ts': own("import { Color } from './other.ts';").replace('VALUE', 'Color'),
+    });
+    expect(result.file.source).toContain("import { Color as useValue_Color } from './other.ts';");
+    expect(result.file.source).toContain('$signal<unknown>(useValue_Color)');
+    expect(outputErrors(result)).toEqual([]);
+  });
+
+  it.each([
+    ['a function', 'function Color() {}'],
+    ['a const', 'const Color = 1;'],
+    ['a pattern', 'const { a: Color } = { a: 1 };'],
+    ['an exported const', 'export const Color = 1;'],
+    ['a class', 'class Color {}'],
+    ['an enum', 'enum Color { Red }'],
+    ['a type', 'type Color = number;'],
+    ['an exported type', 'export type Color = number;'],
+    ['an interface', 'interface Color {}'],
+    ['a namespace', 'declare namespace Color {}'],
+  ])('gives a helper an alias when the component declares %s', (_, module) => {
+    const result = component(module, {
+      'state.brm.ts': own('export const Color = 2;').replace('VALUE', 'Color'),
+    });
+    expect(result.file.source).toContain(
+      "import { Color as useValue_Color } from './state.brm.ts';",
+    );
+    expect(result.file.source).toContain('$signal<unknown>(useValue_Color)');
+    expect(outputErrors(result)).toEqual([]);
+  });
+
+  it('gives a type and an interface of the instance script an alias too', () => {
+    for (const declaration of ['type Color = number;', 'interface Color {}']) {
+      const result = build(`  ${declaration}\n  const { count } = counter(1);`, {
+        'counter.brm.ts': `import { $signal } from 'brumate/signals';\nimport { Color } from './color.ts';\nexport function counter(start: number) {\n  let count = $signal(new Color(start));\n  return { count };\n}\n`,
+      });
+      expect(result.file.source).toContain('new counter_Color(1)');
+      expect(outputErrors(result)).toEqual([]);
+    }
+  });
+
+  it.each([
+    ['', '$signal'],
+    [' as signal', 'signal'],
+  ])('reads a compile-time function that it imports%s', (alias, name) => {
+    const result = component(`import { $signal${alias} } from 'brumate/signals';`, {
+      'state.brm.ts': own('').replace('VALUE', '1'),
+    });
+    expect(result.file.source.match(/from 'brumate\/signals'/g)).toHaveLength(1);
+    expect(result.file.source).toContain(`${name}<unknown>(1)`);
+    expect(outputErrors(result)).toEqual([]);
+  });
+
+  it('gives two helpers with one name of different modules two names', () => {
+    const result = compile(
+      "<script module>\n  const one = 0;\n</script>\n\n<script>\n  import { first } from './first.brm.ts';\n  import { second } from './second.brm.ts';\n  const { value: a } = first();\n  const { value: b } = second();\n</script>\n\n<p>{one} {a} {b}</p>\n",
+      {
+        filename: 'App.brm',
+        path: '/app/App.brm',
+        resolveModule: (specifier, importer) => {
+          const path = new URL(specifier, `file://${importer}`).pathname;
+          const files: Record<string, string> = {
+            '/app/first.brm.ts': helper('first', 'a'),
+            '/app/second.brm.ts': helper('second', 'b'),
+          };
+          const source = files[path];
+          return source === undefined ? undefined : { path, source };
+        },
+      },
+    );
+    expect(result.file.source).toContain("import { one as first_one } from './a.ts';");
+    expect(result.file.source).toContain("import { one as second_one } from './b.ts';");
+    expect(outputErrors(result)).toEqual([]);
+  });
+
+  it.each([
+    ['a type import', "import type { Shade } from './color.ts';"],
+    ['an inline type import', "import { type Shade } from './color.ts';"],
+  ])('imports %s of a helper as a type', (_, line) => {
+    const result = component("import type { Shade } from './color.ts';", {
+      'state.brm.ts': own(line).replace('unknown>(VALUE', 'Shade>(1'),
+    });
+    expect(result.file.source).toContain(
+      "import type { Shade as useValue_Shade } from './color.ts';",
+    );
+    expect(result.file.source).toContain('$signal<useValue_Shade>(1)');
+    expect(outputErrors(result)).toEqual([]);
+  });
+
+  it('imports a name as a value when one function reads its type and another its value', () => {
+    const result = build(
+      "  import { kind } from './kind.brm.ts';\n  const { count } = counter(1);\n  const { made } = kind();",
+      {
+        'counter.brm.ts': `import { $signal } from 'brumate/signals';\nimport type { Color } from './color.ts';\nexport function counter(a: number) {\n  let count = $signal<Color | number>(a);\n  return { count };\n}\n`,
+        'kind.brm.ts': `import { Color } from './color.ts';\nexport function kind() {\n  const made = new Color();\n  return { made };\n}\n`,
+      },
+    );
+    expect(result.file.source).toContain("\nimport { Color } from './color.ts';");
+    expect(result.file.source).not.toContain('import type');
+    expect(result.file.source).toContain('new Color()');
+    expect(outputErrors(result)).toEqual([]);
+  });
+
+  it('imports an interface that a module declares as a type', () => {
+    const result = build('  const { count } = counter(1);', {
+      'counter.brm.ts': `import { $signal } from 'brumate/signals';\nexport interface Item {\n  a: number;\n}\nexport function counter(a: number) {\n  let count = $signal<Item>({ a });\n  return { count };\n}\n`,
+    });
+    expect(result.file.source).toContain("import type { Item } from './counter.brm.ts';");
+    expect(outputErrors(result)).toEqual([]);
+  });
+
+  it.each([
+    ['an exported type', 'export type Item = number;'],
+    ['a type that export lists', 'type Item = number;\nexport type { Item };'],
+  ])('imports %s that a module declares as a type', (_, declaration) => {
+    const result = build('  const { count } = counter(1);', {
+      'counter.brm.ts': `import { $signal } from 'brumate/signals';\n${declaration}\nexport function counter(a: number) {\n  let count = $signal<Item>(a);\n  return { count };\n}\n`,
+    });
+    expect(result.file.source).toContain("import type { Item } from './counter.brm.ts';");
+    expect(outputErrors(result)).toEqual([]);
+  });
+
+  it('imports a value that shares its name with an interface as a value', () => {
+    const result = build('  const { count } = counter();', {
+      'counter.brm.ts': `import { $signal } from 'brumate/signals';\nexport const Item = 1;\nexport interface Item {}\nexport function counter() {\n  let count = $signal(Item);\n  return { count };\n}\n`,
+    });
+    expect(result.file.source).toContain("import { Item } from './counter.brm.ts';");
+    expect(outputErrors(result)).toEqual([]);
+  });
+
+  it.each([
+    ['the instance script', '', "import type { Bindable } from 'brumate/signals';"],
+    ['<script module>', "import type { Bindable } from 'brumate/signals';", ''],
+  ])('keeps `type` of an import of brumate/signals in %s', (_, module, instance) => {
+    const result = compile(
+      `<script module>\n  ${module}\n</script>\n\n<script>\n  ${instance}\n  const { value }: { value?: Bindable<number> } = $props();\n</script>\n\n<p>{value}</p>\n`.replace(
+        '$props()',
+        '{}',
+      ),
+      { filename: 'App.brm' },
+    );
+    expect(result.server).toContain("import type { Bindable } from 'brumate/signals';");
+  });
+
+  it('keeps `type` of a type that a module imports from brumate/signals', () => {
+    const result = build('  const { count } = counter(1);', {
+      'counter.brm.ts': `import { $signal, type Signal } from 'brumate/signals';\nexport function counter(a: number) {\n  let count = $signal<Signal<number> | number>(a);\n  return { count };\n}\n`,
+    });
+    expect(result.server).not.toMatch(/import \{[^}]*Signal[^}]*\} from 'brumate\/signals'/);
+    expect(outputErrors(result)).toEqual([]);
+  });
+
+  it('imports a name that an interface and a namespace share as a value', () => {
+    const result = build('  const { count } = counter();', {
+      'counter.brm.ts': `import { $signal } from 'brumate/signals';\nexport interface N {}\nexport namespace N {\n  export const x = 5;\n}\nexport function counter() {\n  let count = $signal(N.x);\n  return { count };\n}\n`,
+    });
+    expect(result.file.source).toContain("import { N } from './counter.brm.ts';");
+    expect(outputErrors(result)).toEqual([]);
+  });
+
+  it.each([['export '], ['']])('does not import a %snamespace that holds types only', (keyword) => {
+    const result = build('  const { count } = counter(1);', {
+      'counter.brm.ts': `import { $signal } from 'brumate/signals';\n${keyword}namespace N {\n  export type Id = number;\n  export namespace M {\n    export interface Item {}\n  }\n}\nexport function counter(a: number) {\n  let count = $signal<N.Id>(a);\n  return { count };\n}\n`,
+    });
+    expect(result.file.source).not.toContain('{ N }');
+    expect(outputErrors(result)).toEqual([]);
+  });
+
+  it('does not import an ambient namespace, which the module does not export at run time', () => {
+    const result = build('  const { count } = counter(1);', {
+      'counter.brm.ts': `import { $signal } from 'brumate/signals';\nexport declare namespace N {\n  const x: number;\n  type Id = number;\n}\nexport function counter(a: number) {\n  let count = $signal<N.Id>(a);\n  return { count };\n}\n`,
+    });
+    expect(result.file.source).not.toContain('{ N }');
+  });
+
+  it.each([
+    ['a type', 'type Color = number;'],
+    ['an interface', 'interface Color {\n    a: number;\n  }'],
+    ['an enum', 'enum Color {\n    Red,\n  }'],
+  ])('renames %s in the body of a function', (_, declaration) => {
+    const files = {
+      'counter.brm.ts': `import { $signal } from 'brumate/signals';\nexport function counter(a: number) {\n  ${declaration}\n  let count = $signal<Color | number>(a);\n  return { count };\n}\n`,
+    };
+    const twice = build(
+      '  const { count } = counter(1);\n  const { count: other } = counter(2);',
+      files,
+    );
+    expect(twice.file.source).toContain('$signal<counter_Color | number>');
+    expect(twice.file.source).toContain('$signal<counter_Color2 | number>');
+    expect(outputErrors(twice)).toEqual([]);
+    const shared = component('type Color = string;', {
+      'state.brm.ts': `import { $signal } from 'brumate/signals';\nexport function useValue() {\n  ${declaration}\n  let value = $signal<Color | number>(1);\n  return { value };\n}\n`,
+    });
+    expect(shared.file.source).toContain('$signal<useValue_Color | number>');
+    expect(outputErrors(shared)).toEqual([]);
+  });
+
+  it('renames each class in the body of a function once', () => {
+    const result = build('  const { count } = counter();', {
+      'counter.brm.ts': `export function counter() {\n  class A {\n    static one = 1;\n    static two = A.one + 1;\n  }\n  class B extends A {}\n  const C = class Named {\n    static self() {\n      return Named;\n    }\n  };\n  const D = class A {\n    static self() {\n      return A;\n    }\n  };\n  const count = new B() instanceof A && C.self() === C && D.self() === D ? B.two : 0;\n  return { count };\n}\n`,
+    });
+    expect(result.file.source).toContain('class counter_A {');
+    expect(result.file.source).toContain('class counter_B extends counter_A {}');
+    expect(result.file.source).toContain('counter_A.one + 1');
+    expect(result.file.source).toContain('new counter_B() instanceof counter_A');
+    expect(result.file.source).toContain('class Named {');
+    expect(outputErrors(result)).toEqual([]);
+  });
+
+  it('keeps an enum member that has the name of a local', () => {
+    const result = build('  const { count } = counter();', {
+      'counter.brm.ts': `export function counter() {\n  type Text = string;\n  enum Kind {\n    Text = 2,\n  }\n  const count: number = Kind.Text;\n  return { count };\n}\n`,
+    });
+    expect(result.file.source).toContain('Text = 2');
+    expect(outputErrors(result)).toEqual([]);
+  });
+
+  it('reads a member of the enum, not a local of the same name, in an initializer', () => {
+    const result = build('  const { count } = counter();', {
+      'counter.brm.ts': `export function counter() {\n  const A = 10;\n  const base = 100;\n  enum K {\n    A = 1,\n    'a-b' = 2,\n    B = A,\n    C = A + base,\n  }\n  const count = K.B + K.C + A;\n  return { count };\n}\n`,
+    });
+    expect(result.file.source).toContain('B = A,');
+    expect(result.file.source).toContain('C = A + counter_base,');
+    expect(result.file.source).toContain("'a-b' = 2,");
+    expect(result.file.source).toContain('counter_K.B + counter_K.C + counter_A');
+    expect(outputErrors(result)).toEqual([]);
+  });
+
+  it('does not import an export of the module that an enum member hides', () => {
+    const result = component('const A = 3;', {
+      'state.brm.ts': `export const A = 10;\nexport function useValue() {\n  enum K {\n    A = 1,\n    B = A,\n  }\n  const value = K.B;\n  return { value };\n}\n`,
+    });
+    expect(result.file.source).toContain('B = A,');
+    expect(result.file.source).not.toContain('useValue_A');
+    expect(outputErrors(result)).toEqual([]);
+  });
+
+  it('does not import types into the shared module of a module', () => {
+    const { code } = generateShared({
+      path: '/app/counter.brm.ts',
+      source: `import { $signal, type Signal } from 'brumate/signals';\nimport type { Kind } from './kind.ts';\nimport { type Unit, format } from './unit.ts';\nexport interface Item {}\nexport function counter() {\n  let count = $signal(0);\n  const log = () => {\n    const all: [Signal<number>, Kind, Unit, Item] | undefined = undefined;\n    return format(all, count);\n  };\n  return { count, log };\n}\n`,
+    });
+    expect(code).toMatch(/import \{ format \} from ["']\.\/unit\.ts["'];/);
+    expect(code).not.toMatch(/import .*(Signal|Kind|Item)\b/);
+    expect(code).not.toMatch(/import .*Unit /);
+  });
+
+  it('reads an enum of a function body from the call in the shared module', () => {
+    const { code } = generateShared({
+      path: '/app/counter.brm.ts',
+      source: `export function counter() {\n  enum Kind {\n    One = 1,\n  }\n  const read = () => Kind.One;\n  return { read };\n}\n`,
+    });
+    expect(code).toContain('$$c.Kind.One');
+  });
+
+  it('does not import a name of <script module> that the instance script declares again', () => {
+    const result = compile(
+      '<script module>\n  const v = 2;\n</script>\n\n<script>\n  const v = 3;\n</script>\n\n<p>{v}</p>\n',
+      { filename: 'App.brm' },
+    );
+    expect(result.render).not.toContain('part=shared');
+  });
+
+  it('builds with verbatimModuleSyntax and renders the value of each name', async () => {
+    const root = fileURLToPath(new URL('./.output/module-script-names/', import.meta.url));
+    rmSync(root, { recursive: true, force: true });
+    mkdirSync(root, { recursive: true });
+    writeFileSync(
+      `${root}tsconfig.json`,
+      '{ "compilerOptions": { "verbatimModuleSyntax": true } }',
+    );
+    writeFileSync(
+      `${root}color.ts`,
+      [
+        "export const Color = { name: 'red' };",
+        'export interface Shade {\n  name: string;\n}',
+        'export interface Hue {\n  name: string;\n}',
+        "export class Tone {\n  static tone = 'dark';\n}",
+        '',
+      ].join('\n'),
+    );
+    writeFileSync(
+      `${root}state.brm.ts`,
+      [
+        "import { $signal } from 'brumate/signals';",
+        "import { Color, type Shade } from './color.ts';",
+        "import type { Hue, Tone } from './color.ts';",
+        "export const size = 'large';",
+        'export interface Unit {}',
+        "export namespace Unit {\n  export const x = 'px';\n}",
+        'export interface Label {\n  text: string;\n}',
+        'type Count = number;',
+        'export type { Count };',
+        'export function useColor() {',
+        '  let color = $signal<Shade & Hue>(Color);',
+        '  let label = $signal<Label>({ text: size });',
+        '  let count = $signal<Count | Tone>(1);',
+        '  class Base {\n    static one = Unit.x;\n  }',
+        '  enum Kind {\n    Flat = 1,\n  }',
+        '  type Extra = Kind;',
+        '  const extra: Extra = Kind.Flat;',
+        '  const unit = extra ? Base.one : extra;',
+        '  return { color, label, count, unit };',
+        '}',
+        '',
+      ].join('\n'),
+    );
+    writeFileSync(
+      `${root}tone.brm.ts`,
+      "import { $signal } from 'brumate/signals';\nimport { Tone } from './color.ts';\nexport function useTone() {\n  let tone = $signal(Tone.tone);\n  return { tone };\n}\n",
+    );
+    writeFileSync(
+      `${root}App.brm`,
+      "<script module>\n  import { Color, type Shade } from './color.ts';\n  import type { Hue } from './color.ts';\n\n  const size: Shade & Hue = { name: 'small' };\n  const first = Color;\n  const tone = 'module';\n</script>\n\n<script>\n  import { useColor } from './state.brm.ts';\n  import { useTone } from './tone.brm.ts';\n  const { color, label, count, unit } = useColor();\n  const { tone } = useTone();\n\n  function reset() {\n    color = first;\n  }\n</script>\n\n<button onClick=reset>{color.name} {label.text} {size.name} {count} {tone} {unit}</button>\n",
+    );
+    const config = {
+      root,
+      configFile: false as const,
+      logLevel: 'silent' as const,
+      plugins: [brumate()],
+      resolve: {
+        alias: {
+          'brumate/server': fileURLToPath(new URL('../src/runtime/server.ts', import.meta.url)),
+          'brumate/client': fileURLToPath(new URL('../src/runtime/client.ts', import.meta.url)),
+          'brumate/signals': fileURLToPath(new URL('../src/runtime/signals.ts', import.meta.url)),
+        },
+      },
+    };
+    const server = await createServer({
+      ...config,
+      appType: 'custom',
+      server: { middlewareMode: true, ws: false },
+    });
+    try {
+      const module = await server.ssrLoadModule('/App.brm');
+      const { html } = await render(module.default, {});
+      expect(html.replace(/<!--.*?-->/g, '')).toContain('>red large small 1 dark px</button>');
+    } finally {
+      await server.close();
+    }
+    for (const output of ['server', 'client', 'render']) {
+      await viteBuild({
+        ...config,
+        build: {
+          write: false,
+          ssr: output === 'server',
+          rollupOptions: {
+            input: `${root}App.brm?brumate-${output}`,
+            external: [/^brumate/],
+            preserveEntrySignatures: 'strict',
+          },
+        },
+      });
+    }
   });
 });

@@ -1,0 +1,23 @@
+<script>
+  import { $bind, $props, $signal } from 'brumate/signals';
+  import Dialog from '../../src/Dialog.brm';
+  import Modal from '../../src/Modal.brm';
+  import ModalOverlay from '../../src/ModalOverlay.brm';
+  import Popover from '../../src/Popover.brm';
+
+  const { kind } = $props<{ kind: 'modal' | 'popover' }>();
+  let open = $signal(false);
+</script>
+
+<button class="toggle" type="button" onClick=(() => (open = !open))>Toggle</button>
+#if (kind === 'modal') {
+  <ModalOverlay class="overlay" isOpen=$bind(open)>
+    <Modal>
+      <Dialog aria-label="Settings">Settings</Dialog>
+    </Modal>
+  </ModalOverlay>
+} #else {
+  <Popover class="overlay" isOpen=$bind(open)>
+    <Dialog aria-label="Settings">Settings</Dialog>
+  </Popover>
+}

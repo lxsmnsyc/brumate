@@ -150,7 +150,8 @@ export async function open(
   // The server render settles every load at once.
   resetGate('auto');
   const server = await import(/* @vite-ignore */ file('Page.brm.ts'));
-  const { html, state, pending } = await render(server.default, props);
+  const { html, state, pending, head } = await render(server.default, props);
+  document.head.innerHTML = head;
   document.body.innerHTML = html + state;
   for (const script of document.body.querySelectorAll('script[b-state]')) {
     runState(script);

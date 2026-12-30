@@ -1,7 +1,14 @@
 // Handlers of events: the handler of an element, the handlers that one event merges from spreads
 // and props, and the calls of server functions from forms and `rpc`.
 
-import { HAS_BINDINGS, HAS_CHILDREN, HAS_STORES, HAS_STREAMS, HAS_TEMPLATES } from '../features.ts';
+import {
+  HAS_BINDINGS,
+  HAS_CHILDREN,
+  HAS_PORTALS,
+  HAS_STORES,
+  HAS_STREAMS,
+  HAS_TEMPLATES,
+} from '../features.ts';
 import { TRACE } from '../trace-flag.ts';
 import { traceContext, traceRequest } from '../trace-browser.ts';
 import type { EventTrace, RequestTrace, TraceContext } from '../trace-browser.ts';
@@ -128,7 +135,11 @@ export function callable(value: unknown, seen: Set<object>): unknown {
     if (Array.isArray(value) || prototype === Object.prototype || prototype === null) {
       const record = value as Record<string, unknown>;
       for (const key of Object.keys(record)) {
-        record[key] = callable(record[key], seen);
+        const next = callable(record[key], seen);
+        // A frozen object that holds a store has nothing to change, and cannot be written.
+        if (!HAS_STORES || next !== record[key]) {
+          record[key] = next;
+        }
       }
       // The parts of a merged handler.
       if (PARTS in record) {
@@ -189,6 +200,9 @@ export function wakeWaiting(): void {
     run();
   }
 }
+
+/** The element whose handler runs, which tells `portalTo` the place that its template renders. */
+export let running: Element | undefined;
 
 /**
  * Runs the handler `ref` for an element. The scope comes from the element's
@@ -286,6 +300,9 @@ export function handle(
   const started = lastHandler
     .then(() => loaded)
     .then((handler) => {
+      if (HAS_PORTALS) {
+        running = element;
+      }
       if (!DEV) {
         return {
           value:

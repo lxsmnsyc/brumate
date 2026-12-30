@@ -48,5 +48,6 @@ export const parts = [
   () => import('./color-swatch-picker.mjs'),
   () => import('./color-picker.mjs'),
   () => import('./color-scheme.mjs'),
+  () => import('./navigation.mjs'),
   () => import('./axe.mjs'),
 ];

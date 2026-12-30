@@ -38,13 +38,11 @@ export function switchTheme(from?: { x: number; y: number }): void {
   root.classList.add('theme-switching');
   const transition = document.startViewTransition(apply);
   void transition.finished.finally(() => root.classList.remove('theme-switching'));
-  void transition.ready.then(() => {
+  const center = `${from.x}px ${from.y}px`;
+  function reveal(): void {
     root.animate(
       {
-        clipPath: [
-          `circle(0 at ${from.x}px ${from.y}px)`,
-          `circle(${radius}px at ${from.x}px ${from.y}px)`,
-        ],
+        clipPath: [`circle(0 at ${center})`, `circle(${radius}px at ${center})`],
       },
       {
         duration: 520,
@@ -52,5 +50,7 @@ export function switchTheme(from?: { x: number; y: number }): void {
         pseudoElement: '::view-transition-new(root)',
       },
     );
-  });
+  }
+  // A newer transition skips this one, and `ready` then rejects. The theme has changed anyway.
+  transition.ready.then(reveal, () => {});
 }
