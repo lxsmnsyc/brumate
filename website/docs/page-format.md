@@ -158,7 +158,7 @@ The server renders the route again with that base, and the `#loading` and `#defe
 
 The content of a portal is between `<!--P<scope>-->` and `<!--/P-->`, where the number is the scope ID of the portal's body. The server writes it after the rest of the page. When the scope is removed, the client removes the content by its markers. A portal into a target has a `<template b-client="load=…">` in its place, and the client renders it into the target.
 
-`<!--q<kind>:<scope>-->` is at the place where a portal is written, with or without a target. The numbers are the kind of the portal's body and the ID of the scope that writes it. When scopes are removed, the client reads the content of the portal at that place, so cleanups run in the order of the markup.
+A comment is at each place where a portal is written. Without a target it is `<!--q<scope>-->`, with the scope ID of the body, and the body's content goes when the client removes the comment. With a target it is `<!--q<kind>:<scope>-->`, with the kind of the body and the ID of the scope that writes it. The client records which body it rendered for that comment. A `#head` in children or in a `#template` has the first form. The client reads the content at the place of the comment, so cleanups run in the order of the markup. The swap of a `#loading` fallback does not read the comment of a portal with a target in children, so that content stays until the block around it goes.
 
 ### Listeners and `$client` callbacks
 
@@ -177,9 +177,10 @@ The content of a portal is between `<!--P<scope>-->` and `<!--/P-->`, where the 
 <!--R0:children:3:%2Ftodos%2F%5Bid%5D%20%7B%22id%22%3A%223%22%7D--><article>…</article><!--/R-->
 ```
 
-Each slot of a layout that a route renders into is marked with `<!--R<layout scope>:<name>:<route scope>:<route key>-->` and `<!--/R-->`.
+Each slot of a layout that a route renders into is marked with `<!--R<layout scope>:<name>:<route scope>:<route key>-->` and `<!--/R-->`. A slot that a component holds, such as the `{children}` of a layout inside `<Frame>`, has one more field: `<!--R<layout scope>:<name>:<route scope>:<route key>:<holder scope>-->`.
 
 - The layout scope is `-1` when the slot is not inside a scope.
+- The holder scope is the scope of the component that renders the slot. A route in the slot reads its contexts from there.
 - The route key is the file and the params of the route, encoded with `encodeURIComponent`, such as `/todos/[id] {"id":"3"}`. Two pages with the same key for a layout render the same layout.
 
 ### Styles
@@ -290,22 +291,22 @@ See [Serialization](./reference-serialization.md) for what each kind of value do
 
 ### Attributes of records
 
-| Attribute  | On                                             | Meaning                                                                                                        |
-| ---------- | ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `nonce`    | Every record, with the `nonce` option          | The Content Security Policy nonce of the render.                                                               |
-| `b-state`  | Every record                                   | The script is a state record.                                                                                  |
-| `b-scopes` | Records with scopes                            | The record adds scopes.                                                                                        |
-| `b-next`   | Every record with scopes                       | A number above every scope and boundary ID of the render.                                                      |
-| `b-route`  | The first record of a page from routes         | The key of the root route.                                                                                     |
-| `b-load`   | Records of a page that has bundles             | The URLs of the bundles that the components of the record need, separated by spaces. The browser imports them. |
-| `b-fail`   | The record of a `#loading` body that failed    | The boundary ID. The record is the error, and the fallback stays.                                              |
-| `b-catch`  | The record after a `<template b-c="<key>">`    | The key of a `#try` whose `#catch` body replaced its body while the page streamed.                             |
-| `b-gone`   | The record of a `#loading` body                | The IDs of the scopes of the fallback that the body replaced, separated by spaces. The core destroys them.     |
-| `b-root`   | Every record of a render with a `base` above 0 | The base, or `d<boundary>` for a `#defer` body. The core keeps a `refs` map for each root.                     |
-| `b-offset` | Records that the client moved                  | The number the client added to the IDs in the markup. The core adds it to the scope IDs in the record.         |
-| `b-drop`   | Set by the client on navigation                | The route scopes that the new page replaces. The core drops them and the scopes inside them.                   |
-| `b-roots`  | Set by the client on navigation                | The route scopes of the new page. The core adds only them and the scopes inside them.                          |
-| `b-alias`  | Set by the client on navigation                | Pairs `<new>:<kept>`: layout scopes of the new page that stand for layouts the client keeps.                   |
+| Attribute  | On                                             | Meaning                                                                                                           |
+| ---------- | ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `nonce`    | Every record, with the `nonce` option          | The Content Security Policy nonce of the render.                                                                  |
+| `b-state`  | Every record                                   | The script is a state record.                                                                                     |
+| `b-scopes` | Records with scopes                            | The record adds scopes.                                                                                           |
+| `b-next`   | Every record with scopes                       | A number above every scope and boundary ID of the render.                                                         |
+| `b-route`  | The first record of a page from routes         | The key of the root route.                                                                                        |
+| `b-load`   | Records of a page that has bundles             | The URLs of the bundles that the components of the record need, separated by spaces. The browser imports them.    |
+| `b-fail`   | The record of a `#loading` body that failed    | The boundary ID. The record is the error, and the fallback stays.                                                 |
+| `b-catch`  | The record after a `<template b-c="<key>">`    | The key of a `#try` whose `#catch` body replaced its body while the page streamed.                                |
+| `b-gone`   | The record of a `#loading` body                | The IDs of the scopes of the fallback that the body replaced, separated by spaces. The core destroys them.        |
+| `b-root`   | Every record of a render with a `base` above 0 | The base, or `d<boundary>` for a `#defer` body. The core keeps a `refs` map for each root.                        |
+| `b-offset` | Records that the client moved                  | The number the client added to the IDs in the markup. The core adds it to the scope IDs in the record.            |
+| `b-drop`   | Set by the client on navigation                | The route scopes that the new page replaces. The core drops them and the scopes inside them.                      |
+| `b-roots`  | Set by the client on navigation                | The route scopes of the new page. The core adds only them and the scopes inside them.                             |
+| `b-alias`  | Set by the client on navigation                | Pairs `<new>:<kept>`: scopes of the new page that stand for layouts, and holders of slots, that the client keeps. |
 
 ## Props
 
@@ -318,7 +319,7 @@ When the loader loads another page, it keeps the layouts that are the same on bo
 1. The request sends `x-brumate-base`, a number above every ID in the current page: the largest `b-next`.
 2. The server renders the page with that base, so its IDs never mix with the current page's. Its records carry `b-root` with the base.
 3. The client compares the route slots of the two pages. A slot whose route key is the same keeps its content. A slot whose key changed is replaced with the new content.
-4. The client marks the state record with `b-drop`, `b-roots` and `b-alias`, and the core adds only the new routes' scopes. New routes read contexts from the kept layouts through the aliases.
+4. The client marks the state record with `b-drop`, `b-roots` and `b-alias`, and the core adds only the new routes' scopes. New routes read contexts from the kept layouts through the aliases. The core pairs the scopes above the aliased ones too, and gives the kept IDs to the records and the `b-on` references of this page and of its later records. It removes the markers in the head whose scope is a copy of a kept one, so their `$client` callbacks do not run again. A store that a new record holds from a copy is replaced by the live store: a store of `$toStore` by the scope and site that made it, and a store of `store()` or `bridge()` by its keys in the value of the context. Such a store in an array, a `Map` or a `Set` stays a copy. The client writes the kept IDs into the comment of each replaced slot.
 5. The client makes a copy of each state script with the nonce of the loaded page, so the browser runs it. A page parsed with `DOMParser` does not run its scripts. The core reads the records when it starts again.
 
 The client keeps the layouts only when the root route of both pages is the same, and the new page started its IDs at the requested base.

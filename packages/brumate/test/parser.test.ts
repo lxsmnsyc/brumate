@@ -242,3 +242,29 @@ describe('attribute values', () => {
     expect(actual).toBe(code);
   });
 });
+
+describe('the range of a block', () => {
+  /** Each kind of block, as source. */
+  const blocks = [
+    '#if (a) { b } #else if (c) { d } #else { e }',
+    '#for (x of y) { b } #else { c }',
+    '#repeat (2) { b } #else { c }',
+    '#switch { #case (a) { b } #default { c } }',
+    '#key (a) { b }',
+    '#try { b } #catch (e) { c }',
+    '#loading { b } #else { c }',
+    "#client ('load') { b } #else { c }",
+    "#defer ('load') { b } #else { c }",
+    '#portal { b }',
+    '#portal (a) { b }',
+    '#head { <title>b</title> }',
+    '#offscreen (a) { b }',
+  ];
+
+  for (const source of blocks) {
+    it(`ends after its last body: ${source}`, () => {
+      const [block] = parse(`${source}\n`).children;
+      expect(source.slice(block!.start, block!.end)).toBe(source);
+    });
+  }
+});

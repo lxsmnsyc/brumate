@@ -52,12 +52,10 @@ export function n0($$p) {
   $$b.setContent($$e[0], (label));
   return $$f;
 }
-const $$n0 = n0;
 
 # Render module
 import * as $$b from 'brumate/client';
 import Child from "./Child.brm?brumate-render";
-import { n0 as $$n0 } from "./parent.brm?brumate-client";
 const $$t0 = $$b.template("<em b-x=\"0\"></em>", 1);
 const $$t1 = $$b.template("<!--x0--><!--x1-->", 2);
 
@@ -71,7 +69,7 @@ export default function Parent($$props: Record<string, never>): string | Documen
     const $$e = $$b.clone($$t0), $$f = $$e[1];
     $$b.setContent($$e[0], (label));
     return $$f;
-  }, $$n0);
+  });
   const $$e = $$b.clone($$t1), $$f = $$e[2];
   $$b.place($$e[0], $$b.componentNodes(Child, { "value": (count), "onChange": $$b.handlerProp(((value) => (count = value)), "Parent_4bs4t8#h3", $$s1), children: $$children0 }, undefined, $$s1, 0));
   $$b.place($$e[1], $$b.componentNodes(Child, { "value": (5), "onChange": $$b.handlerProp(((value) => console.log(value)), "Parent_4bs4t8#h6", $$s1) }, undefined, $$s1));

@@ -1,7 +1,7 @@
 // The tree of scopes: finding a scope, making one for markup that the client renders, and
 // removing one with what it owns.
 
-import { HAS_TEMPLATES, HAS_WINDOWS } from '../features.ts';
+import { HAS_PORTALS, HAS_TEMPLATES, HAS_WINDOWS } from '../features.ts';
 import { parseId } from '../shared.ts';
 import type { ScopeId } from '../shared.ts';
 import {
@@ -9,6 +9,8 @@ import {
   clear,
   insertedScopes,
   parkedRows,
+  portalBodies,
+  portalPlaces,
   portals,
   rangeEnd,
   rendered,
@@ -209,35 +211,31 @@ export function destroyNodes(
         const data = (current as Comment).data;
         if (MARKER.test(data)) {
           note(scopes.get(parseId(data.slice(1).split(':')[0]!)));
-        } else if (portals > 0 && data[0] === 'q') {
-          // The place of a `#portal`: the kind of its body, and the scope that writes it.
-          const [kind, id] = data.slice(1).split(':');
-          const writer = scopes.get(parseId(id!));
-          note(writer);
-          // Of a scope that stays, such as the one of a block with no scope of its own, only
-          // the portals that the block removes: its own, and those in children that a scope
-          // which leaves inserted.
-          for (const child of writer?.children ?? []) {
-            if (
-              child.k === Number(kind) &&
-              (leaving.has(child) || !above.has(writer!) || isLeaving(child.t))
-            ) {
-              scanPortal(child);
+        } else if (HAS_PORTALS && data[0] === 'q') {
+          // The place of a `#portal`, so its content leaves with it, in the order of the markup.
+          // It names the body, or with a target the kind of the body and what writes it.
+          const [name, writerId] = data.slice(1).split(':');
+          let body: Scope | null | undefined;
+          if (writerId === undefined) {
+            body = scopes.get(parseId(name!));
+            note(body?.p);
+          } else {
+            const writer = scopes.get(parseId(writerId));
+            note(writer);
+            body = portalBodies.get(current);
+            // A render that still waits finds that the place left.
+            portalBodies.set(current, null);
+            if (writer) {
+              portalPlaces.get(writer)?.delete(current as Comment);
             }
+          }
+          if (body) {
+            note(body);
+            scanPortal(body);
           }
         }
       }
     }
-  }
-
-  /** True if the scope leaves, or a scope that holds it does. */
-  function isLeaving(found: Scope | undefined): boolean {
-    for (let up = found; up && !above.has(up); up = holderOf(up)) {
-      if (leaving.has(up)) {
-        return true;
-      }
-    }
-    return false;
   }
 
   /** Reads the markup of the body of a `#portal`, which is elsewhere in the page, once. */

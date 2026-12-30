@@ -51,6 +51,7 @@ A link keeps the layouts that both pages share, with their markup and their stat
 - A layout stays when it is the same file with the same params. A layout of `posts/[slug]` renders again when the slug changes. The root layout always stays.
 - Inputs, scroll positions inside the layout, and its signals keep their values.
 - New routes read the contexts that a kept layout provides.
+- A layout that shows one slot several times, such as `{children}` in a `#for`, does not stay: a navigation replaces the whole page.
 - A form post replaces the whole page, because what it changed can show anywhere on it.
 
 This works on static hosts too, such as a site written by [prerendering](./deploying.md#prerendering).

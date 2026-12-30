@@ -21,6 +21,7 @@ import {
   SOURCE,
   isPropWrapper,
   isSlotReference,
+  madeStores,
   parseId,
   stateValues,
   useSerialEntry,
@@ -343,6 +344,7 @@ function addScopes(state: PageState, root: string): Scope[] {
   if (HAS_STORES) {
     // The stores of providers write their signals, and each reader of a store subscribes and
     // reads the value that the store has now, which can be newer than the server's.
+    hooks.stores?.(added, madeStores);
     linkMadeStores();
     resumeStoreReads(added, (scope) => state[scope.id]!.z);
   }

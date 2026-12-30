@@ -181,6 +181,8 @@ export const hooks: {
   record?: (script: Element, state: PageState) => PageState;
   /** Runs after the scopes of a state record are added. */
   added?: (added: Scope[]) => void;
+  /** Runs before the stores of added scopes are linked and read, with those still to link. */
+  stores?: (added: Scope[], made: Store<unknown>[]) => void;
   /**
    * Reads a bound element that a part owns, such as a `contenteditable`, when the core starts.
    * Returns `{ value }` when the user changed it since the server rendered it, `false` when

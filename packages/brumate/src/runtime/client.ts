@@ -147,6 +147,7 @@ export {
   gate,
   get,
   isBound,
+  latest,
   memo,
   pend,
   pending,

@@ -39,6 +39,7 @@ const layout = `<script>
 <a class="next" href="/next">Next</a>
 <a class="back" href="/">Back</a>
 <main>{children}</main>
+<div id="slot"></div>
 #portal {
   <Leaf name="layout" />
 }
@@ -57,6 +58,9 @@ const next = `<script>
 </script>
 
 <p>next</p>
+#portal ("#slot") {
+  <Leaf name="targeted" />
+}
 #portal {
   <Leaf name="route" />
 }
@@ -188,7 +192,7 @@ describe('a page that client navigation shows', () => {
         await vi.waitFor(
           () =>
             expect(portals()).toEqual(
-              [...stays, 'nested route', 'plain route', 'route'].toSorted(),
+              [...stays, 'nested route', 'plain route', 'route', 'targeted'].toSorted(),
             ),
           {
             timeout: 5000,
@@ -197,13 +201,16 @@ describe('a page that client navigation shows', () => {
         // The comment of the new page does not arrive with its portals.
         expect(comments('Please')).toBe(1);
         // oxlint-disable-next-line no-await-in-loop -- Waits for the page.
-        await vi.waitFor(() => expect(log().at(-1)).toBe('up:route'), { timeout: 5000 });
+        await vi.waitFor(
+          () => expect(log()).toEqual(expect.arrayContaining(['up:route', 'up:targeted'])),
+          { timeout: 5000 },
+        );
         document.querySelector<HTMLElement>('.back')!.click();
         // oxlint-disable-next-line no-await-in-loop -- Waits for the page.
         await vi.waitFor(() => expect(portals()).toEqual(stays), { timeout: 5000 });
         // oxlint-disable-next-line no-await-in-loop -- Waits for the page.
         await idle();
-        expect(log().at(-1)).toBe('down:route');
+        expect(log().slice(-2).toSorted()).toEqual(['down:route', 'down:targeted']);
       }
     },
   );

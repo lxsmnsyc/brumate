@@ -79,7 +79,7 @@ let controller: AbortController | undefined;
 
 const STATE = 'script[b-state]';
 // A route that a block of its layout renders has a scope ID with a dot, such as `3.0`.
-const REGION = /^R(-?[\d.]+):([^:]+):([\d.]+):(.*)$/;
+const REGION = /^R(-?[\d.]+):([^:]+):([\d.]+):([^:]*)(?::([\d.]+))?$/;
 
 /** A route slot in the page, between `<!--R…-->` and `<!--/R-->`. */
 interface Region {
@@ -89,6 +89,8 @@ interface Region {
   /** The scope of the route in the slot. */
   root: string;
   key: string;
+  /** The scope that holds the slot, when a component around it does. */
+  holder: string | undefined;
   start: Comment;
   end: Comment;
   children: Region[];
@@ -111,6 +113,7 @@ function regions(root: Node): Region[] {
         name: match[2]!,
         root: match[3]!,
         key: decodeURIComponent(match[4]!),
+        holder: match[5],
         start: node,
         end: node,
         children: [],
@@ -136,18 +139,33 @@ interface Plan {
  * replaced. Returns undefined when the pages do not line up.
  */
 function plan(old: Region[], next: Region[], result: Plan): Plan | undefined {
+  // The slots of one list are of one layout: those of a nested layout are in the `children` of
+  // the slot that holds it.
   for (const region of next) {
+    // A slot that a layout shows more than once has no one place to pair, so the whole page is
+    // replaced.
     let before: Region | undefined;
     for (const item of old) {
       if (item.name === region.name) {
+        if (before) {
+          return undefined;
+        }
         before = item;
-        break;
+      }
+    }
+    for (const other of next) {
+      if (other !== region && other.name === region.name) {
+        return undefined;
       }
     }
     if (!before) {
       return undefined;
     }
     result.alias.set(region.layout, before.layout);
+    // The component around the slot, whose contexts the new route reads.
+    if (region.holder && before.holder) {
+      result.alias.set(region.holder, before.holder);
+    }
     if (before.key === region.key && region.children.length > 0) {
       // The layout stays, so its new scope stands for the old one.
       result.alias.set(region.root, before.root);
@@ -310,6 +328,12 @@ function replaceRoutes(next: Document, state: Element, result: Plan): Node[] {
       added.push(node);
       parent.insertBefore(document.adoptNode(node), before.start);
     }
+    // The slot stays in the kept layout, so its comment names the scopes of this page. The next
+    // navigation reads them.
+    const held = before.holder ? `:${before.holder}` : '';
+    const key = encodeURIComponent(region.key);
+    (region.start as Comment).data =
+      `R${before.layout}:${region.name}:${region.root}:${key}${held}`;
   }
   // The links of the new routes are in the page now, so a URL that both had stays once.
   const copies = copySheets(old);
@@ -451,7 +475,7 @@ function shiftFor(state: Element | null, requested: number): Shift | undefined {
 }
 
 // An ID inside a `#loading` body is the boundary's ID, a dot and more, such as `5.1`.
-const COMMENT_IDS = /^([tb])([\d.]+)(:.*)$|^([ilP]|q\d+:)([\d.]+)$/;
+const COMMENT_IDS = /^([tb])([\d.]+)(:.*)$|^([ilPq]|q\d+:)([\d.]+)$/;
 /** Attributes that hold a scope ID, then `:` and more. */
 const SCOPED = ['b-b', 'b-result'];
 /** Attributes that hold only a scope or boundary ID. */
@@ -476,7 +500,8 @@ function shiftIds(root: Node, shift: Shift): void {
       const region = REGION.exec(comment.data);
       if (region) {
         const layout = region[1]!.startsWith('-') ? region[1]! : add(region[1]!);
-        comment.data = `R${layout}:${region[2]}:${add(region[3]!)}:${region[4]}`;
+        const held = region[5] ? `:${add(region[5])}` : '';
+        comment.data = `R${layout}:${region[2]}:${add(region[3]!)}:${region[4]}${held}`;
         return;
       }
       const match = COMMENT_IDS.exec(comment.data);

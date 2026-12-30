@@ -382,7 +382,6 @@ export function generateRender(
       functions: true,
       fills: fill ? fills : undefined,
       hoist,
-      childrenExport: local,
       waits: true,
     });
     emitter.line(signature);

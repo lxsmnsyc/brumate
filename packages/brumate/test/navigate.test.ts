@@ -449,8 +449,9 @@ describe('navigate', () => {
     // The root layout stayed. It is outside every slot.
     expect(navigated.mock.calls[0]![0].kept).toEqual(['root']);
     expect(document.querySelector('nav')).toBe(nav);
+    // The comment of the slot names the layout scope that stayed, for the next navigation.
     expect(document.querySelector('main')!.innerHTML).toBe(
-      `<!--R2:children:3:${encodeURIComponent('/b')}--><p>/b</p><!--/R-->`,
+      `<!--R0:children:3:${encodeURIComponent('/b')}--><p>/b</p><!--/R-->`,
     );
     // The core drops the old route, adds the new one, and reads the new layout scope as the old one.
     const state = document.querySelectorAll('script[b-state]')[1]!;
@@ -548,8 +549,9 @@ describe('navigate', () => {
     expect(navigated.mock.calls[0]![0].shift).toBe(2);
     expect(document.querySelector('nav')).toBe(nav);
     // The IDs of the new route start above the IDs of the page: 2.
+    // The comment of the slot names the layout scope that stayed, for the next navigation.
     expect(document.querySelector('main')!.innerHTML).toBe(
-      `<!--R2:children:3:${encodeURIComponent('/b')}--><p>/b</p><!--/R-->`,
+      `<!--R0:children:3:${encodeURIComponent('/b')}--><p>/b</p><!--/R-->`,
     );
     const state = document.querySelectorAll('script[b-state]')[1]!;
     expect(state.getAttribute('b-offset')).toBe('2');
