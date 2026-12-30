@@ -1,0 +1,20 @@
+<script>
+  import { colorScheme } from '@brumate/ui/color-scheme.brm.ts';
+
+  // The ColorScheme is in the layout, so this page reads and changes the choice of every page.
+  const { value, setValue } = colorScheme();
+</script>
+
+#head {
+  <title>Theme - @brumate/ui</title>
+}
+
+<h1>Theme</h1>
+<p>The choice for every page of this example is <strong class="theme-value">{value}</strong>.</p>
+<button type="button" class="theme-light" onClick=(() => setValue('light'))>Light</button>
+<button type="button" class="theme-dark" onClick=(() => setValue('dark'))>Dark</button>
+
+<nav aria-label="Pages">
+  <a href="/">Parts</a>
+  <a href="/about">About</a>
+</nav>

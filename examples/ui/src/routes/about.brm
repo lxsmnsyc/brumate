@@ -1,0 +1,11 @@
+#head {
+  <title>About - @brumate/ui</title>
+}
+
+<h1>About</h1>
+<p>This example shows the parts of @brumate/ui on one page. Its pages share a layout, which keeps the color scheme while you move between them.</p>
+
+<nav aria-label="Pages">
+  <a href="/">Parts</a>
+  <a href="/theme">Theme</a>
+</nav>
